@@ -1,0 +1,4 @@
+[
+  { "file": "welcome.md", "title": "Welcome", "tags": ["test"] },
+  { "file": "example-revision.md", "title": "Example: Spaced Repetition", "tags": ["learning"] }
+]
