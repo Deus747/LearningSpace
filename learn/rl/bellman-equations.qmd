@@ -1,0 +1,1661 @@
+---
+title: "L02 — Bellman Equations and Value Iteration"
+subtitle: "Turn the return recursion into self-consistency equations, solve them exactly on small chains, and iterate them to convergence on a gridworld."
+description: "The Bellman expectation and optimality equations, backup diagrams, matrix solutions, the γ-contraction proof, and an interactive gridworld value-iteration lab."
+categories: [RL]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Define the state value $v_\pi(s)$ and the action value $q_\pi(s,a)$, and explain how they differ from a sampled return.</li>
+      <li>Derive the Bellman expectation equation in three labelled steps, naming the law of total expectation and the Markov property.</li>
+      <li>Write the Bellman optimality equations and explain why a maximum replaces the policy average.</li>
+      <li>Solve $v=r_\pi+\gamma P_\pi v$ exactly on small chains, and check the solution by synchronous iteration.</li>
+      <li>Prove that the Bellman optimality operator is a $\gamma$-contraction in the sup norm, and use the bound to justify a stopping rule.</li>
+      <li>Run policy evaluation and value iteration on a gridworld, read the change $\Delta$, and extract a greedy policy.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Lesson L01: the return recursion $G_t=R_{t+1}+\gamma G_{t+1}$, the Markov property, policies and the terminal-state convention.</li>
+      <li>Conditional expectation and the law of total expectation: average over the first step, then average what follows.</li>
+      <li>Matrices: matrix-vector multiplication, the identity matrix, and the idea of an eigenvalue or spectral radius.</li>
+      <li>Python lists, dictionaries and loops; no third-party libraries are used.</li>
+    </ul>
+  </div>
+</div>
+
+## Motivation and intuition
+
+A value is an expectation over every trajectory that can follow a state. Written out directly, it is an infinite sum over exponentially many paths. The Bellman equations replace that enumeration with a **self-consistency condition**: the value of a state is the expected immediate reward plus the discounted value of the states you land in. The same value appears on both sides of the equation, but on the right it appears one step later.
+
+This is the central trick of dynamic programming. Instead of asking "what is the total reward of this whole future?", ask "what is the reward of the next step, and what is the value of the situation I land in?". The second question is the same kind of question as the first, only smaller. For a fixed policy the resulting equations are linear, so they can be solved by linear algebra. For optimal control the average over actions becomes a maximum, so the equations are nonlinear, but they are still contractions and can be solved by iteration.
+
+The running environment in this lesson is a tiny **3 × 3 maze**:
+
+| | column 0 | column 1 | column 2 |
+|:--|:--|:--|:--|
+| **row 0** | start $(0,0)$ | $(0,1)$ | $(0,2)$ |
+| **row 1** | $(1,0)$ | wall | $(1,2)$ |
+| **row 2** | $(2,0)$ | $(2,1)$ | goal $(2,2)$ |
+
+Entering the goal pays $+10$ instead of the usual step reward and ends the episode; every other transition pays $-1$. The discount factor is $\gamma=0.9$. The goal itself is terminal, so its value is fixed at $0$; the $+10$ is paid on the transition *into* it. This maze is used in the backup inspector, the dry run, the Python value-iteration example and the contraction lab. The main lab also contains the classic $4\times4$ gridworld from Sutton and Barto's Example 4.1, which is a useful second benchmark.
+
+::: {.callout-note}
+## Intuition
+
+The value of a state is its expected immediate reward plus the discounted value of the next state. Write it as a sentence before writing it as an equation:
+
+$$
+\text{value now} = \text{expected reward of one step} + \gamma \times \text{expected value where you land}.
+$$
+
+The expectation is over the policy and the transition kernel. The only thing that makes the optimal-control version different is that, at each state, the agent may choose the action with the largest right-hand side.
+:::
+
+A first prediction: in the maze, which states should have positive value? Only states from which the agent can reach the goal quickly enough for the $+10$ to outweigh the $-1$ step costs. At $\gamma=0.9$, one step away is worth $10$, two steps away is worth $-1+0.9(10)=8$, three steps away is worth $-1-0.9+0.81(10)=6.2$, and the start, four steps away, is worth $-1-0.9-0.81+0.729(10)=4.58$. The lab and dry run confirm these numbers exactly.
+
+## Formal definitions
+
+A finite Markov decision process is a tuple $(\mathcal S,\mathcal A,p,\gamma)$. At each step the agent observes $S_t$, chooses $A_t\sim\pi(\cdot\mid S_t)$, and the environment produces $(S_{t+1},R_{t+1})\sim p(\cdot,\cdot\mid S_t,A_t)$. The return from time $t$ is
+
+$$
+G_t = R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\cdots
+= \sum_{k=0}^{\infty}\gamma^k R_{t+k+1},
+$$
+
+with the episodic convention $G_T=0$ after a terminal state. The **state value** and **action value** of a policy $\pi$ are the conditional expectations
+
+$$
+v_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s],
+\qquad
+q_\pi(s,a)=\mathbb E_\pi[G_t\mid S_t=s,\,A_t=a].
+$$
+
+A value is not a reward and not a sampled return: it is the expected return, averaged over the policy and the transition kernel. The two values are linked by the law of total expectation:
+
+$$
+v_\pi(s)=\sum_{a\in\mathcal A}\pi(a\mid s)\,q_\pi(s,a).
+$$
+
+The **Bellman expectation equation** for $v_\pi$ is
+
+$$
+v_\pi(s)
+= \sum_a \pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_\pi(s')\bigr].
+\tag{1}
+$$
+
+The **Bellman expectation equation** for $q_\pi$ is
+
+$$
+q_\pi(s,a)
+= \sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_\pi(s')\bigr].
+\tag{2}
+$$
+
+The **Bellman optimality equations** replace the policy average by a maximum:
+
+$$
+v_*(s)=\max_a\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_*(s')\bigr],
+\tag{3}
+$$
+
+$$
+q_*(s,a)=\sum_{s',r}p(s',r\mid s,a)\Bigl[r+\gamma\max_{a'}q_*(s',a')\Bigr],
+\qquad
+v_*(s)=\max_a q_*(s,a).
+\tag{4}
+$$
+
+| Symbol | Meaning | Domain |
+|:--|:--|:--|
+| $\mathcal S$ | finite set of states | non-empty |
+| $\mathcal A$ | finite set of actions | non-empty |
+| $p(s',r\mid s,a)$ | joint probability of the next state and reward | $[0,1]$, sums to $1$ |
+| $\pi(a\mid s)$ | probability of choosing $a$ in $s$ | $[0,1]$, sums to $1$ |
+| $\gamma$ | discount factor | $[0,1)$ in the contraction results; $\gamma=1$ is discussed separately |
+| $v_\pi(s)$ | expected discounted return from $s$ under $\pi$ | real number |
+| $q_\pi(s,a)$ | expected discounted return after taking $a$ in $s$ under $\pi$ | real number |
+| $v_*(s),q_*(s,a)$ | suprema over policies; attained by a deterministic optimal policy in a finite MDP | real numbers |
+
+The derivation uses three assumptions. First, the **Markov property**: given $S_t$ and $A_t$, the pair $(S_{t+1},R_{t+1})$ is independent of earlier history. Second, the policy and transition kernel are **stationary**: they do not depend on $t$. Third, rewards are bounded and $\gamma<1$, so all expectations and sums converge absolutely. The terminal convention is a modelling choice: a terminal state is absorbing, pays no further reward, and has value $0$.
+
+<div class="lab-quiz" data-title="Random variable or expectation?">
+<script type="application/json">
+{
+  "question": "Before a trajectory is sampled, which list contains only random variables?",
+  "options": [
+    {"text": "G_t, R_(t+1), S_(t+1)", "correct": true, "why": "These are outcomes of the stochastic process. Their values are unknown until the policy and environment are sampled."},
+    {"text": "v_π(s), q_π(s,a), G_t", "correct": false, "why": "v and q are expectations (numbers once s, a and π are fixed), not random variables."},
+    {"text": "p(s′,r | s,a), R_(t+1), S_t", "correct": false, "why": "p is a probability from the model, not a random variable. S_t is random, but the whole list is not."},
+    {"text": "γ, G_t, R_(t+1)", "correct": false, "why": "γ is a fixed parameter, not a random variable."}
+  ],
+  "hint": "Ask which quantities change when you re-run the same policy in the same environment."
+}
+</script></div>
+
+## Visual model
+
+The first picture expands the return into nested brackets. The outer level contributes $R_{t+1}$; everything else is multiplied by $\gamma$.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: the discounted return is a nested problem</figcaption>
+  <svg viewBox="0 0 760 320" style="width:100%;height:auto" role="img" aria-labelledby="fig-nest-title fig-nest-desc">
+    <title id="fig-nest-title">Nested decomposition of the discounted return</title>
+    <desc id="fig-nest-desc">Three reward cards for R at t plus 1, R at t plus 2 and R at t plus 3, followed by an ellipsis. Below them, the equation G at t equals the first reward plus gamma times an open bracket containing the second reward plus gamma times another bracket, and so on.</desc>
+    <g class="role-active">
+      <rect x="55" y="28" width="160" height="64" rx="12" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="135" y="54" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">Rₜ₊₁</text>
+      <text x="135" y="76" text-anchor="middle" font-size="12" fill="currentColor">reward now</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="275" y="28" width="160" height="64" rx="12" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="355" y="54" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">Rₜ₊₂</text>
+      <text x="355" y="76" text-anchor="middle" font-size="12" fill="currentColor">one step later</text>
+    </g>
+    <g class="role-extra">
+      <rect x="495" y="28" width="160" height="64" rx="12" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-extra-fill)"></rect>
+      <text x="575" y="54" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">Rₜ₊₃</text>
+      <text x="575" y="76" text-anchor="middle" font-size="12" fill="currentColor">two steps later</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <path d="M 215 60 L 267 60" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+      <path d="M 259 55 L 269 60 L 259 65" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+      <path d="M 435 60 L 487 60" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+      <path d="M 479 55 L 489 60 L 479 65" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+      <text x="655" y="55" font-size="22" fill="currentColor">…</text>
+      <text x="245" y="24" text-anchor="middle" font-size="13" fill="currentColor">γ⁰</text>
+      <text x="465" y="24" text-anchor="middle" font-size="13" fill="currentColor">γ¹</text>
+      <text x="675" y="24" text-anchor="middle" font-size="13" fill="currentColor">γ²</text>
+    </g>
+    <text x="380" y="178" text-anchor="middle" font-size="23" fill="currentColor">
+      <tspan>Gₜ = </tspan><tspan class="role-active" fill="currentColor">Rₜ₊₁</tspan><tspan> + γ ( </tspan><tspan class="role-candidate" fill="currentColor">Rₜ₊₂</tspan><tspan> + γ ( </tspan><tspan class="role-extra" fill="currentColor">Rₜ₊₃</tspan><tspan> + γ ( … ) ) )</tspan>
+    </text>
+    <text x="380" y="222" text-anchor="middle" font-size="14" fill="currentColor" style="color:var(--lab-muted)">Each parenthesis is the same problem, one step later.</text>
+    <text x="380" y="248" text-anchor="middle" font-size="14" fill="currentColor" style="color:var(--lab-muted)">The first reward is undiscounted; every nesting level multiplies the tail by γ.</text>
+    <path d="M 180 270 L 580 270" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="5 4" style="color:var(--lab-border)"></path>
+    <text x="380" y="296" text-anchor="middle" font-size="13" fill="currentColor" style="color:var(--lab-muted)">Gₜ = Rₜ₊₁ + γGₜ₊₁</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">R₁</span><span class="lab-legend-label">immediate reward</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">R₂</span><span class="lab-legend-label">reward one step later</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">R₃</span><span class="lab-legend-label">reward two steps later</span></li>
+  </ul>
+  <p class="lab-card-caption">The recursion \(G_t=R_{t+1}+\gamma G_{t+1}\) is the algebraic version of the nesting. It is an identity for every realised trajectory, not yet an expectation.</p>
+</figure>
+```
+
+The backup diagram is the standard way to draw one Bellman backup. A hollow circle is a state, a solid dot is an action, and a leaf shows the value $r+\gamma v_\pi(s')$ that the backup accumulates. For a fixed policy, the root averages over actions with $\pi(a\mid s)$ and over outcomes with $p(s',r\mid s,a)$.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 2: backup diagram for the state value vπ(s)</figcaption>
+  <svg viewBox="0 0 760 430" style="width:100%;height:auto" role="img" aria-labelledby="fig-vpi-title fig-vpi-desc">
+    <title id="fig-vpi-title">Backup diagram for a state value under a policy</title>
+    <desc id="fig-vpi-desc">A hollow state circle s at the top branches to two solid action dots labelled pi of a1 given s equals 0.6 and pi of a2 given s equals 0.4. Each action dot branches to two successor states, with transition probabilities and rewards on the edges. The leaves are the values r plus gamma times the successor state value.</desc>
+    <defs>
+      <marker id="fig-vpi-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-active)"></path>
+      </marker>
+      <marker id="fig-vpi-head-candidate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-candidate)"></path>
+      </marker>
+    </defs>
+    <g class="role-active">
+      <circle cx="380" cy="62" r="28" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></circle>
+      <text x="380" y="70" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">s</text>
+      <text x="418" y="58" font-size="14" fill="currentColor">vπ(s)</text>
+    </g>
+    <g style="color:var(--lab-active)">
+      <path d="M 362 86 L 212 151" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-vpi-head)"></path>
+      <path d="M 398 86 L 548 151" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-vpi-head)"></path>
+      <text x="275" y="112" text-anchor="middle" font-size="13" fill="currentColor">π(a₁ | s) = 0.6</text>
+      <text x="485" y="112" text-anchor="middle" font-size="13" fill="currentColor">π(a₂ | s) = 0.4</text>
+      <circle cx="200" cy="160" r="9" fill="currentColor"></circle>
+      <circle cx="560" cy="160" r="9" fill="currentColor"></circle>
+      <text x="216" y="152" font-size="14" font-weight="700" fill="currentColor">a₁</text>
+      <text x="576" y="152" font-size="14" font-weight="700" fill="currentColor">a₂</text>
+    </g>
+    <g class="role-active">
+      <path d="M 193 168 L 143 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-vpi-head)"></path>
+      <path d="M 207 168 L 327 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-vpi-head)"></path>
+      <text x="150" y="236" text-anchor="middle" font-size="12.5" fill="currentColor">p = 0.8, r = +1</text>
+      <text x="305" y="236" text-anchor="middle" font-size="12.5" fill="currentColor">p = 0.2, r = −1</text>
+    </g>
+    <g class="role-candidate">
+      <path d="M 553 168 L 515 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-vpi-head-candidate)"></path>
+      <path d="M 567 168 L 679 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-vpi-head-candidate)"></path>
+      <text x="512" y="236" text-anchor="middle" font-size="12.5" fill="currentColor">p = 0.5, r = 0</text>
+      <text x="650" y="236" text-anchor="middle" font-size="12.5" fill="currentColor">p = 0.5, r = +2</text>
+    </g>
+    <g class="role-active">
+      <rect x="55" y="285" width="170" height="80" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-active-fill)"></rect>
+      <text x="140" y="309" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">s′₁</text>
+      <text x="140" y="330" text-anchor="middle" font-size="12.5" fill="currentColor">r = +1</text>
+      <text x="140" y="351" text-anchor="middle" font-size="12" fill="currentColor">γ vπ(s′₁)</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="245" y="285" width="170" height="80" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="330" y="309" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">s′₂</text>
+      <text x="330" y="330" text-anchor="middle" font-size="12.5" fill="currentColor">r = −1</text>
+      <text x="330" y="351" text-anchor="middle" font-size="12" fill="currentColor">γ vπ(s′₂)</text>
+    </g>
+    <g class="role-extra">
+      <rect x="425" y="285" width="170" height="80" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-extra-fill)"></rect>
+      <text x="510" y="309" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">s′₃</text>
+      <text x="510" y="330" text-anchor="middle" font-size="12.5" fill="currentColor">r = 0</text>
+      <text x="510" y="351" text-anchor="middle" font-size="12" fill="currentColor">γ vπ(s′₃)</text>
+    </g>
+    <g class="role-default">
+      <rect x="615" y="285" width="130" height="80" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-surface)"></rect>
+      <text x="680" y="309" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">s′₄</text>
+      <text x="680" y="330" text-anchor="middle" font-size="12.5" fill="currentColor">r = +2</text>
+      <text x="680" y="351" text-anchor="middle" font-size="12" fill="currentColor">γ vπ(s′₄)</text>
+    </g>
+    <text x="380" y="404" text-anchor="middle" font-size="15" fill="currentColor">vπ(s) = Σₐ π(a | s) Σₛ′,ᵣ p(s′, r | s, a) [ r + γ vπ(s′) ]</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">state, action dot or leaf</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">╌</span><span class="lab-legend-label">alternative branch</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">…</span><span class="lab-legend-label">further outcomes</span></li>
+  </ul>
+  <p class="lab-card-caption">Read from the top: first average over actions with \(\pi(a\mid s)\), then over next states and rewards with \(p(s',r\mid s,a)\). Each leaf contributes \(r+\gamma v_\pi(s')\).</p>
+</figure>
+```
+
+The action-value backup starts at an action node instead of a state. The policy does not appear at the root, because the action is given; it reappears one level later through $v_\pi(s')=\sum_{a'}\pi(a'\mid s')q_\pi(s',a')$.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 3: backup diagram for the action value qπ(s,a)</figcaption>
+  <svg viewBox="0 0 760 400" style="width:100%;height:auto" role="img" aria-labelledby="fig-qpi-title fig-qpi-desc">
+    <title id="fig-qpi-title">Backup diagram for an action value</title>
+    <desc id="fig-qpi-desc">A solid action node for state-action pair s,a branches to two next states with probabilities 0.7 and 0.3 and rewards plus one and zero. Each next state leaf shows reward plus gamma times the state value, and the state value is written as a policy-weighted sum of action values.</desc>
+    <defs>
+      <marker id="fig-qpi-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-active)"></path>
+      </marker>
+      <marker id="fig-qpi-head-candidate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-candidate)"></path>
+      </marker>
+      <marker id="fig-qpi-head-extra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-extra)"></path>
+      </marker>
+    </defs>
+    <g class="role-active">
+      <circle cx="380" cy="55" r="11" fill="currentColor"></circle>
+      <text x="405" y="52" font-size="16" font-weight="700" fill="currentColor">(s, a)</text>
+      <text x="405" y="74" font-size="12.5" fill="currentColor" style="color:var(--lab-muted)">the action is fixed</text>
+      <path d="M 372 63 L 214 158" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-qpi-head)"></path>
+      <path d="M 388 63 L 546 158" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-qpi-head)"></path>
+      <text x="256" y="106" text-anchor="middle" font-size="13" fill="currentColor">p(s′₁, r = +1 | s, a) = 0.7</text>
+      <text x="512" y="106" text-anchor="middle" font-size="13" fill="currentColor">p(s′₂, r = 0 | s, a) = 0.3</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="190" cy="180" r="31" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></circle>
+      <text x="190" y="187" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">s′₁</text>
+    </g>
+    <g class="role-extra">
+      <circle cx="570" cy="180" r="31" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-extra-fill)"></circle>
+      <text x="570" y="187" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">s′₂</text>
+    </g>
+    <g class="role-candidate">
+      <path d="M 190 211 L 175 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-qpi-head-candidate)"></path>
+      <rect x="65" y="285" width="220" height="86" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="175" y="311" text-anchor="middle" font-size="16" fill="currentColor">r + γ vπ(s′₁)</text>
+      <text x="175" y="334" text-anchor="middle" font-size="12.5" fill="currentColor">= +1 + γ vπ(s′₁)</text>
+      <text x="175" y="356" text-anchor="middle" font-size="12" fill="currentColor">vπ(s′₁) = Σ π qπ(s′₁, ·)</text>
+    </g>
+    <g class="role-extra">
+      <path d="M 570 211 L 585 278" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fig-qpi-head-extra)"></path>
+      <rect x="475" y="285" width="220" height="86" rx="12" fill="none" stroke="currentColor" stroke-width="1.6" style="fill:var(--lab-extra-fill)"></rect>
+      <text x="585" y="311" text-anchor="middle" font-size="16" fill="currentColor">r + γ vπ(s′₂)</text>
+      <text x="585" y="334" text-anchor="middle" font-size="12.5" fill="currentColor">= 0 + γ vπ(s′₂)</text>
+      <text x="585" y="356" text-anchor="middle" font-size="12" fill="currentColor">vπ(s′₂) = Σ π qπ(s′₂, ·)</text>
+    </g>
+    <text x="380" y="394" text-anchor="middle" font-size="15" fill="currentColor">qπ(s, a) = Σₛ′,ᵣ p(s′, r | s, a) [ r + γ vπ(s′) ]</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">action node (s, a)</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">s′₁</span><span class="lab-legend-label">next state outcome</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">s′₂</span><span class="lab-legend-label">alternative outcome</span></li>
+  </ul>
+  <p class="lab-card-caption">The action value is the expected value of the leaf \(r+\gamma v_\pi(s')\). Substituting the state value back into the leaf produces the fully action-based form \(q_\pi(s,a)=\sum_{s',r}p(s',r\mid s,a)[r+\gamma\sum_{a'}\pi(a'\mid s')q_\pi(s',a')]\).</p>
+</figure>
+```
+
+## Derivation of the expectation equation
+
+The derivation has three steps. Each step is labelled with what it uses, so that a mistaken implementation can be traced back to the step it violates.
+
+### Step 1 — write down the definition
+
+For a fixed policy $\pi$, the state value is the expected return:
+
+$$
+v_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s].
+$$
+
+This is a definition, not an assumption. The expectation is over the policy's action choices and the environment's transitions.
+
+### Step 2 — split the return recursively
+
+For any realised trajectory, split the first reward from the rest:
+
+$$
+G_t=R_{t+1}+\gamma R_{t+2}+\gamma^2R_{t+3}+\cdots
+= R_{t+1}+\gamma\bigl(R_{t+2}+\gamma R_{t+3}+\cdots\bigr)
+= R_{t+1}+\gamma G_{t+1}.
+$$
+
+The factor $\gamma$ is pulled out once; the bracket is exactly the return starting one step later. This step is an identity for each trajectory. It does not yet involve any expectation.
+
+### Step 3 — take the conditional expectation
+
+Apply the recursion inside the expectation:
+
+$$
+v_\pi(s)
+=\mathbb E_\pi[G_t\mid S_t=s]
+=\mathbb E_\pi\bigl[R_{t+1}+\gamma G_{t+1}\mid S_t=s\bigr].
+$$
+
+By linearity of expectation,
+
+$$
+v_\pi(s)
+=\mathbb E_\pi[R_{t+1}\mid S_t=s]
++\gamma\,\mathbb E_\pi[G_{t+1}\mid S_t=s].
+\tag{5}
+$$
+
+Now condition on the first action and the first transition. The law of total expectation says that for any random variable $X$ and any partition of the conditioning event,
+
+$$
+\mathbb E[X\mid S_t=s]
+=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\,
+\mathbb E\bigl[X\mid S_t=s,A_t=a,S_{t+1}=s',R_{t+1}=r\bigr].
+$$
+
+Apply this to $X=G_{t+1}$. The Markov property makes the inner expectation independent of the earlier state and action once $S_{t+1}=s'$ is known, and stationarity makes it equal to $v_\pi(s')$. Concretely,
+
+$$
+\mathbb E_\pi\bigl[G_{t+1}\mid S_t=s,A_t=a,S_{t+1}=s',R_{t+1}=r\bigr]
+=v_\pi(s').
+\tag{6}
+$$
+
+This is the only place where the Markov property enters. If the future depended on how the agent arrived at $s'$, the right-hand side would need extra history, and $v_\pi(s')$ alone would not be a sufficient summary.
+
+For the immediate reward, the same conditioning gives
+
+$$
+\mathbb E_\pi[R_{t+1}\mid S_t=s]
+=\sum_a\pi(a\mid s)\sum_{s',r}r\,p(s',r\mid s,a).
+$$
+
+Substitute the two pieces into (5):
+
+$$
+v_\pi(s)
+=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_\pi(s')\bigr].
+\tag{7}
+$$
+
+This is the Bellman expectation equation. It is a system of $|\mathcal S|$ linear equations in the $|\mathcal S|$ unknowns $v_\pi(s)$, one equation per state. It is linear because the policy and transition probabilities are fixed; the unknown values appear only to the first power.
+
+<div class="lab-quiz" data-title="Which backup is correct for a fixed policy?">
+<script type="application/json">
+{
+  "question": "A fixed policy π is being evaluated. Which backup is correct?",
+  "options": [
+    {"text": "V(s) = max_a Σ p(s′,r | s,a) [r + γV(s′)]", "correct": false, "why": "The maximum belongs to the optimality operator. For a fixed policy, the action is averaged with π, not maximised."},
+    {"text": "V(s) = Σ_a π(a | s) Σ p(s′,r | s,a) [r + γV(s′)]", "correct": true, "why": "This is the expectation equation: average over the policy's actions and the environment's outcomes."},
+    {"text": "V(s) = Σ_a Σ p(s′,r | s,a) [r + γV(s′)]", "correct": false, "why": "This omits the policy weights; it is only correct for a uniform policy."},
+    {"text": "V(s) = r(s,a) + γ max_s′ V(s′)", "correct": false, "why": "It neither averages over the transition distribution nor keeps the correct next-state dependence."}
+  ],
+  "hint": "Ask what the agent controls and what the environment controls."
+}
+</script></div>
+
+## The action-value form and the optimality equations
+
+The action value satisfies a closely related equation. Condition on $S_t=s$ and $A_t=a$, then average over the next state and reward:
+
+$$
+q_\pi(s,a)
+=\mathbb E_\pi[G_t\mid S_t=s,A_t=a]
+=\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_\pi(s')\bigr].
+\tag{8}
+$$
+
+Substituting $v_\pi(s')=\sum_{a'}\pi(a'\mid s')q_\pi(s',a')$ gives the form that contains only action values:
+
+$$
+q_\pi(s,a)
+=\sum_{s',r}p(s',r\mid s,a)\Bigl[r+\gamma\sum_{a'}\pi(a'\mid s')q_\pi(s',a')\Bigr].
+\tag{9}
+$$
+
+Conversely, averaging (8) over actions gives
+
+$$
+\sum_a\pi(a\mid s)q_\pi(s,a)
+=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]
+=v_\pi(s),
+\tag{10}
+$$
+
+which is the same identity $v_\pi(s)=\sum_a\pi(a\mid s)q_\pi(s,a)$ used earlier. Equations (8) and (10) are two views of one system; neither adds a new assumption.
+
+For optimal control, the agent may choose the best first action. The **Bellman optimality equation** for $v_*$ is
+
+$$
+v_*(s)=\max_{a}\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v_*(s')\bigr].
+\tag{11}
+$$
+
+The maximum is taken after averaging over the next state and reward; the agent chooses the action, not the outcome. At state $s$, choose the action $a$ that maximises the expected immediate reward plus the discounted optimal value of the successor. Once the successor $s'$ is reached, the agent again chooses optimally; this is Bellman's **principle of optimality**. In a finite MDP an optimal policy can be chosen deterministic and stationary, so the supremum over policies is attained by a greedy choice with respect to $v_*$.
+
+The action-value version is
+
+$$
+q_*(s,a)=\sum_{s',r}p(s',r\mid s,a)\Bigl[r+\gamma\max_{a'}q_*(s',a')\Bigr],
+\qquad
+v_*(s)=\max_a q_*(s,a).
+\tag{12}
+$$
+
+The difference between (7) and (11) is exactly one symbol: the policy average $\sum_a\pi(a\mid s)$ becomes the maximum $\max_a$. That symbol is the difference between evaluating a policy and finding the best one.
+
+::: {.callout-warning}
+## The maximum is not a policy average
+
+A common bug is to use the max backup while claiming to evaluate a fixed policy. The result is not $v_\pi$; it is an optimistic fixed point that can exceed the true value of every policy. Conversely, using the mean backup for control finds the best *randomising* policy under a uniform action distribution, not the optimal deterministic policy. Check which object you are computing before choosing the operator.
+:::
+
+## Worked example: an exact two-state chain
+
+Consider two states $S_1,S_2$. From either state, the policy moves to $S_1$ with probability $1/2$ and to $S_2$ with probability $1/2$. The expected immediate rewards are $r(S_1)=1$ and $r(S_2)=0$. The discount factor is $\gamma=2/3$. The transition matrix and reward vector are
+
+$$
+P=\begin{pmatrix}1/2 & 1/2\\[2pt]1/2 & 1/2\end{pmatrix},
+\qquad
+r=\begin{pmatrix}1\\[2pt]0\end{pmatrix}.
+$$
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 4: the two-state chain used for the exact solution</figcaption>
+  <svg viewBox="0 0 620 300" style="width:100%;height:auto" role="img" aria-labelledby="fig-chain2-title fig-chain2-desc">
+    <title id="fig-chain2-title">Two-state Markov chain with rewards</title>
+    <desc id="fig-chain2-desc">State S1 on the left and state S2 on the right. Each state has a self-loop with probability 0.5 and a transition to the other state with probability 0.5. Rewards are plus one in S1 and zero in S2.</desc>
+    <defs>
+      <marker id="fig-chain2-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-candidate)"></path>
+      </marker>
+    </defs>
+    <g class="role-candidate">
+      <path d="M 146 110 C 158 52, 202 52, 214 110" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-chain2-head)"></path>
+      <text x="180" y="46" text-anchor="middle" font-size="13" fill="currentColor">0.5, r = 1</text>
+      <path d="M 406 110 C 418 52, 462 52, 474 110" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-chain2-head)"></path>
+      <text x="440" y="46" text-anchor="middle" font-size="13" fill="currentColor">0.5, r = 0</text>
+      <path d="M 224 145 L 392 145" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-chain2-head)"></path>
+      <text x="310" y="132" text-anchor="middle" font-size="13" fill="currentColor">0.5</text>
+      <path d="M 440 189 C 420 250, 200 250, 180 189" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#fig-chain2-head)"></path>
+      <text x="310" y="238" text-anchor="middle" font-size="13" fill="currentColor">0.5</text>
+    </g>
+    <g class="role-active">
+      <circle cx="180" cy="145" r="44" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></circle>
+      <text x="180" y="150" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">S₁</text>
+      <text x="180" y="205" text-anchor="middle" font-size="12.5" fill="currentColor">r = 1</text>
+      <circle cx="440" cy="145" r="44" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></circle>
+      <text x="440" y="150" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">S₂</text>
+      <text x="440" y="205" text-anchor="middle" font-size="12.5" fill="currentColor">r = 0</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">S</span><span class="lab-legend-label">state with expected reward</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">→</span><span class="lab-legend-label">stochastic transition</span></li>
+  </ul>
+  <p class="lab-card-caption">Both rows of \(P\) are \((1/2,1/2)\). The chain never terminates, which matters at \(\gamma=1\).</p>
+</figure>
+```
+
+The Bellman expectation equations are
+
+$$
+v_1 = 1+\frac{2}{3}\left(\frac{1}{2}v_1+\frac{1}{2}v_2\right),
+\qquad
+v_2 = 0+\frac{2}{3}\left(\frac{1}{2}v_1+\frac{1}{2}v_2\right).
+\tag{13}
+$$
+
+Subtracting the second equation from the first gives $v_1-v_2=1$, so $v_1=v_2+1$. Substitute into the second equation:
+
+$$
+v_2=\frac{2}{3}\cdot\frac{1}{2}\bigl((v_2+1)+v_2\bigr)
+=\frac{1}{3}(2v_2+1).
+$$
+
+Hence $3v_2=2v_2+1$, so $v_2=1$ and $v_1=2$. The exact solution is
+
+$$
+v=\begin{pmatrix}v_1\\[2pt]v_2\end{pmatrix}
+=\begin{pmatrix}2\\[2pt]1\end{pmatrix}.
+$$
+
+### The same answer from the matrix inverse
+
+The matrix form is $(I-\gamma P)v=r$. For $\gamma=2/3$,
+
+$$
+I-\gamma P
+=\begin{pmatrix}2/3 & -1/3\\[2pt]-1/3 & 2/3\end{pmatrix},
+\qquad
+\det(I-\gamma P)=\frac{4}{9}-\frac{1}{9}=\frac{1}{3}.
+$$
+
+The inverse is
+
+$$
+(I-\gamma P)^{-1}
+=3\begin{pmatrix}2/3 & 1/3\\[2pt]1/3 & 2/3\end{pmatrix}
+=\begin{pmatrix}2 & 1\\[2pt]1 & 2\end{pmatrix}.
+$$
+
+Therefore
+
+$$
+v=(I-\gamma P)^{-1}r
+=\begin{pmatrix}2 & 1\\[2pt]1 & 2\end{pmatrix}
+\begin{pmatrix}1\\[2pt]0\end{pmatrix}
+=\begin{pmatrix}2\\[2pt]1\end{pmatrix}.
+$$
+
+### The same answer from the Neumann series
+
+Because $\|\gamma P\|_\infty=2/3<1$, the inverse can be expanded as a geometric series:
+
+$$
+v=r+\gamma Pr+\gamma^2P^2r+\gamma^3P^3r+\cdots.
+$$
+
+Here $r=(1,0)^\top$, $Pr=(1/2,1/2)^\top$, and $P^2r=P(Pr)=(1/2,1/2)^\top$. Thus
+
+$$
+v=\begin{pmatrix}1\\[2pt]0\end{pmatrix}
++\begin{pmatrix}1/2\\[2pt]1/2\end{pmatrix}
+\left(\frac{2}{3}+\frac{4}{9}+\frac{8}{27}+\cdots\right)
+=\begin{pmatrix}1\\[2pt]0\end{pmatrix}
++\begin{pmatrix}1/2\\[2pt]1/2\end{pmatrix}\cdot 2
+=\begin{pmatrix}2\\[2pt]1\end{pmatrix}.
+$$
+
+The series also explains the meaning of the closed form: the $k$-th term is the expected reward received $k$ steps in the future, discounted by $\gamma^k$.
+
+### Synchronous iteration from zero
+
+Starting from $v^{(0)}=(0,0)$, the updates are
+
+| Sweep $k$ | $v_1^{(k)}$ | $v_2^{(k)}$ | $\|v^{(k)}-v\|_\infty$ |
+|--:|--:|--:|--:|
+| 0 | $0$ | $0$ | $2$ |
+| 1 | $1$ | $0$ | $1$ |
+| 2 | $4/3$ | $1/3$ | $2/3$ |
+| 3 | $14/9$ | $5/9$ | $4/9$ |
+| 4 | $46/27$ | $19/27$ | $8/27$ |
+
+After the first sweep the error contracts by the factor $2/3$ each time. This is not a coincidence: the Bellman operator for this chain is a $2/3$-contraction, and the example is a concrete instance of the general theorem proved below.
+
+At $\gamma=1$, the same chain has no finite solution with $r=(1,0)$. The equations become $v_1=1+\frac12(v_1+v_2)$ and $v_2=\frac12(v_1+v_2)$, which imply $v_1-v_2=1$ and also $v_1=v_2$, a contradiction. The matrix $I-P$ is singular because $P$ is row-stochastic. This is the cleanest warning that $\gamma=1$ is not a harmless limit for a non-terminating task.
+
+## Interactive lab: values across a gridworld
+
+::: {.lab-prediction}
+**Predict first.** In the default $4\times4$ random-policy gridworld, every transition pays $-1$, including the transition into a terminal; the two terminal corners (top-left and bottom-right) have value $0$. Predict the sign of every non-terminal value, and which cells should be closest to zero. Then switch the operator to value iteration and predict whether the centre value rises or falls. Finally, increase the slippage and predict what happens to the values.
+:::
+
+```{=html}
+<div class="lab" id="vi-lab">
+  <div class="lab-grid">
+    <div>
+      <p><label for="vi-preset">Environment preset</label></p>
+      <select id="vi-preset">
+        <option value="sb41" selected>4×4 random-policy gridworld (Sutton and Barto, Example 4.1)</option>
+        <option value="maze3">3×3 maze — the running example</option>
+        <option value="maze5">5×5 maze with a goal and a pit</option>
+        <option value="corridor">1×6 slippery corridor</option>
+      </select>
+      <p><label for="vi-mode">Backup operator</label></p>
+      <select id="vi-mode">
+        <option value="evaluate" selected>Policy evaluation — mean over actions</option>
+        <option value="vi">Value iteration — max over actions</option>
+      </select>
+      <p><label><input type="checkbox" id="vi-greedy" checked> Show greedy action arrows</label></p>
+      <p class="lab-readout-label">Arrows are greedy with respect to the displayed values. In evaluation mode they preview one policy-improvement step.</p>
+    </div>
+    <div id="vi-sliders"></div>
+  </div>
+
+  <div class="lab-grid">
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Values and greedy actions</figcaption>
+      <div id="vi-grid-host"></div>
+      <p class="lab-card-caption">The number in each non-terminal cell is its current value \(V(s)\). A terminal cell shows \(V=0\) with ✓ for a goal or ✗ for a pit; entering it pays its terminal reward (the two S&amp;B goal terminals cost \(-1\) on entry). The heat tint encodes the sign of the value: green for positive, red for negative.</p>
+    </figure>
+    <div>
+      <div id="vi-readouts" class="lab-grid"></div>
+      <figure class="lab-card">
+        <figcaption class="lab-card-title">Convergence</figcaption>
+        <div id="vi-plot-host"></div>
+        <p class="lab-card-caption">The vertical line marks the displayed sweep. The dashed horizontal line is the stopping tolerance.</p>
+      </figure>
+    </div>
+  </div>
+
+  <div id="vi-stepper"></div>
+  <div class="lab-controls">
+    <button type="button" id="vi-reset-all">Reset all parameters</button>
+  </div>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> With JavaScript disabled, the default \(4\times4\) random-policy evaluation converges to the following values. Rows are top to bottom, columns left to right. The top-left and bottom-right corners are terminal, pay \(-1\) on entry, and have value \(0\); the other two corners are ordinary cells with value \(-22\).</p>
+    <table class="revision-table">
+      <tr><td>0</td><td>−14</td><td>−20</td><td>−22</td></tr>
+      <tr><td>−14</td><td>−18</td><td>−20</td><td>−20</td></tr>
+      <tr><td>−20</td><td>−20</td><td>−18</td><td>−14</td></tr>
+      <tr><td>−22</td><td>−20</td><td>−14</td><td>0</td></tr>
+    </table>
+    <p>The two non-terminal corners are worst at \(-22\): a random walk that starts there can wander for a long time before reaching a terminal. The central cells are also far from both terminals and have values \(-18\) or \(-20\). Switching the operator to the maximum backup raises the values, because the agent can head for a terminal instead of wandering.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** With the default preset and policy evaluation, every non-terminal value is negative, the two terminal corners have value $0$ (they pay $-1$ on entry), the other two corners are $-22$, and the central cells are $-18$ or $-20$. The change $\Delta$ falls as the values settle. Switch to value iteration and the values rise: the maximum backup lets the agent choose a direction instead of averaging all four. The 3×3 maze preset converges exactly after four sweeps because the goal is at most four deterministic steps away from every cell; watch the positive wavefront move out from the goal. Increase slippage and the backup averages over unintended moves; with a negative step reward the values usually fall. Change the step reward and the sign of the values can change, which is why a value is not a reward.
+:::
+
+## Interactive lab: inspect one backup
+
+::: {.lab-prediction}
+**Predict first.** At sweep $0$ every value is zero. For state $(0,0)$ of the 3×3 maze, predict each action value $Q_0((0,0),a)$ and the resulting $V_1((0,0))$. Then predict which states receive a positive value after the first sweep.
+:::
+
+```{=html}
+<div class="lab" id="backup-lab">
+  <div class="lab-grid">
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Click a state to inspect its backup</figcaption>
+      <div id="backup-grid-host"></div>
+      <p class="lab-card-caption">The running 3×3 maze: wall at \((1,1)\). The goal at \((2,2)\) shows \(V=0\) with ✓; entering it pays \(+10\). Step reward \(-1\), discount \(\gamma=0.9\). Arrows are greedy with respect to the displayed sweep.</p>
+    </figure>
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Backup computation</figcaption>
+      <div id="backup-panel"></div>
+    </figure>
+  </div>
+
+  <div class="lab-controls">
+    <label for="backup-op">Backup operator</label>
+    <select id="backup-op">
+      <option value="max" selected>max — optimality equation</option>
+      <option value="mean">mean — uniform policy evaluation</option>
+    </select>
+  </div>
+
+  <p class="lab-status" id="backup-selection-status" role="status" aria-live="polite"></p>
+  <div id="backup-stepper"></div>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> At sweep \(0\), \(V_0(s)=0\) for every state. At \((0,0)\), every action either stays in \((0,0)\) or moves to a non-terminal cell, so every transition pays \(-1\) and has successor value \(0\). Thus \(Q_0((0,0),a)=-1\) for all four actions and \(V_1((0,0))=\max_a Q_0((0,0),a)=-1\). After one sweep, only the two states adjacent to the goal, \((1,2)\) and \((2,1)\), receive \(10\); all other non-terminal values are \(-1\).</p>
+    <table class="revision-table">
+      <tr><th>Action from \((0,0)\)</th><th>Next state</th><th>Reward</th><th>\(V_0(s')\)</th><th>Contribution</th></tr>
+      <tr><td>up</td><td>\((0,0)\)</td><td>−1</td><td>0</td><td>−1</td></tr>
+      <tr><td>right</td><td>\((0,1)\)</td><td>−1</td><td>0</td><td>−1</td></tr>
+      <tr><td>down</td><td>\((1,0)\)</td><td>−1</td><td>0</td><td>−1</td></tr>
+      <tr><td>left</td><td>\((0,0)\)</td><td>−1</td><td>0</td><td>−1</td></tr>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** At sweep $0$, every action value from $(0,0)$ is $-1$, so the maximum is $-1$ and the mean is also $-1$. Step to sweep $1$ and click $(1,2)$ or $(2,1)$: the action that enters the goal has $Q=10$, while a blocked move that stays in place gives $-1+0.9(10)=8$, and moving away gives $-1+0.9(-1)=-1.9$. The entering action wins. The table shows each transition term $p\,(r+\gamma V(s'))$; their sum is $Q(s,a)$. Switch from max to mean and the resulting value becomes the uniform average of the four action values. The difference between the two operators is exactly the difference between "choose the best action" and "average over all actions".
+:::
+
+## Matrix form and the closed-form solution
+
+Collect the values into a vector $v\in\mathbb R^{|\mathcal S|}$, the expected immediate rewards into $r_\pi(s)=\sum_a\pi(a\mid s)r(s,a)$, and the policy-weighted transition probabilities into
+
+$$
+P_\pi(s'\mid s)=\sum_a\pi(a\mid s)p(s'\mid s,a).
+$$
+
+Then (7) is the linear system
+
+$$
+v=r_\pi+\gamma P_\pi v
+\qquad\Longleftrightarrow\qquad
+(I-\gamma P_\pi)v=r_\pi.
+\tag{14}
+$$
+
+If $I-\gamma P_\pi$ is invertible, the unique solution is
+
+$$
+v=(I-\gamma P_\pi)^{-1}r_\pi.
+\tag{15}
+$$
+
+### Why the inverse exists when γ is less than 1
+
+The matrix $P_\pi$ is row-stochastic: every row is a probability distribution, so every row sums to $1$. The induced infinity norm is therefore
+
+$$
+\|P_\pi\|_\infty=\max_s\sum_{s'}|P_\pi(s'\mid s)|=1.
+$$
+
+Hence $\|\gamma P_\pi\|_\infty\le\gamma<1$. A matrix with norm strictly less than $1$ has the convergent Neumann series
+
+$$
+(I-\gamma P_\pi)^{-1}
+=\sum_{k=0}^{\infty}(\gamma P_\pi)^k
+=I+\gamma P_\pi+\gamma^2P_\pi^2+\cdots.
+\tag{16}
+$$
+
+The series converges absolutely in the operator norm, so the inverse exists and (15) is well defined. Equivalently, every eigenvalue $\lambda$ of $P_\pi$ satisfies $|\lambda|\le1$, so every eigenvalue of $\gamma P_\pi$ satisfies $|\gamma\lambda|\le\gamma<1$; the spectral radius is strictly below $1$, and $1$ is not an eigenvalue of $\gamma P_\pi$. Applying (16) to $r_\pi$ gives the probabilistic interpretation
+
+$$
+v_\pi=\sum_{k=0}^{\infty}\gamma^k P_\pi^k r_\pi,
+$$
+
+where $P_\pi^k r_\pi$ is the expected reward received exactly $k$ steps after the start.
+
+At $\gamma=1$, $P_\pi$ is still row-stochastic and has eigenvalue $1$ (the all-ones vector is a right eigenvector), so $I-P_\pi$ is singular. The two-state chain above is the smallest example. If the policy terminates with probability one, $P_\pi$ is substochastic and its spectral radius can be strictly below $1$ even at $\gamma=1$, but the simple $\gamma$-contraction argument no longer applies. This distinction is developed in the analysis section.
+
+### Interactive lab: a three-state chain
+
+The lab uses the chain
+
+$$
+P=\begin{pmatrix}
+0 & p & 1-p\\[2pt]
+q & 0 & 1-q\\[2pt]
+1 & 0 & 0
+\end{pmatrix},
+\qquad
+r=\begin{pmatrix}r_0\\[2pt]r_1\\[2pt]r_2\end{pmatrix}.
+$$
+
+Every row sums to $1$. The third state returns to the first with probability $1$. The exact solution is computed by Gaussian elimination on the $3\times3$ system $(I-\gamma P)v=r$; the iterative solution is computed synchronously from $v_0=(0,0,0)$.
+
+::: {.lab-prediction}
+**Predict first.** Start with $p=0.8$, $q=0.5$, $\gamma=0.9$, and rewards $(0,1,2)$. If $p$ increases, does $v(S_0)$ increase or decrease? If $\gamma$ approaches $0.99$, do the values grow or shrink? Write down a prediction before moving a slider.
+:::
+
+```{=html}
+<div class="lab" id="matrix-lab">
+  <div id="matrix-controls" class="lab-grid"></div>
+
+  <div class="lab-grid">
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Three-state chain with labelled transition probabilities</figcaption>
+      <div id="matrix-diagram-host"></div>
+      <p class="lab-card-caption">Each circle is a state; each arrow is one entry of a row of \(P\). From \(S_0\) the chain goes to \(S_1\) with \(p\) and to \(S_2\) with \(1-p\); from \(S_1\) it goes to \(S_0\) with \(q\) and to \(S_2\) with \(1-q\); from \(S_2\) it returns to \(S_0\) with probability \(1\).</p>
+    </figure>
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Current iterate versus exact solution</figcaption>
+      <div id="matrix-bar-host"></div>
+      <p class="lab-card-caption">Bars are the current iterate. The amber annotations are the exact values from the linear solve.</p>
+    </figure>
+  </div>
+
+  <div class="lab-grid">
+    <div id="matrix-readouts" class="lab-grid"></div>
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Error and contraction bound</figcaption>
+      <div id="matrix-plot-host"></div>
+      <p class="lab-card-caption">The solid line is \(\|v_k-v\|_\infty\); the dashed line is the bound \(\gamma^k\|v_0-v\|_\infty\). Both use a logarithmic vertical axis.</p>
+    </figure>
+  </div>
+
+  <div id="matrix-stepper"></div>
+  <p class="lab-status" id="matrix-status" aria-live="off"></p>
+  <div class="lab-controls">
+    <button type="button" id="matrix-reset">Reset parameters</button>
+  </div>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> With \(p=0.8\), \(q=0.5\), \(\gamma=0.9\) and rewards \((0,1,2)\), the iterates from \(v_0=(0,0,0)\) begin:</p>
+    <table class="revision-table">
+      <tr><th>Sweep</th><th>\(v(S_0)\)</th><th>\(v(S_1)\)</th><th>\(v(S_2)\)</th></tr>
+      <tr><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+      <tr><td>1</td><td>0</td><td>1</td><td>2</td></tr>
+      <tr><td>2</td><td>1.080</td><td>1.900</td><td>2.000</td></tr>
+      <tr><td>3</td><td>1.728</td><td>2.386</td><td>2.972</td></tr>
+      <tr><td>exact</td><td>7.770</td><td>8.543</td><td>8.993</td></tr>
+    </table>
+    <p>The exact values solve \((I-\gamma P)v=r\). The iterates approach them geometrically at rate \(\gamma=0.9\).</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The exact readouts never change during iteration: they are the linear-system solution for the current sliders. The bars and the stepper show $v_k$ approaching that fixed point. The residual $\|r+\gamma Pv_k-v_k\|_\infty$ goes to zero, while the error to the exact solution falls below the dashed bound. Increasing $p$ sends more probability from $S_0$ to $S_1$ rather than $S_2$; whether $v(S_0)$ rises depends on the rewards and on the whole chain, which is why the exact solve is useful. As $\gamma$ approaches $0.99$, the effective horizon $1/(1-\gamma)=100$ grows and convergence becomes slow.
+:::
+
+<div class="lab-quiz" data-title="Why is the linear system invertible?">
+<script type="application/json">
+{
+  "question": "Why is I − γPπ invertible when 0 ≤ γ < 1?",
+  "options": [
+    {"text": "Because Pπ is symmetric", "correct": false, "why": "A policy-weighted transition matrix need not be symmetric."},
+    {"text": "Because ‖γPπ‖∞ ≤ γ < 1, so the Neumann series converges", "correct": true, "why": "The norm bound gives a convergent geometric series for the inverse of I minus the matrix."},
+    {"text": "Because all rewards are positive", "correct": false, "why": "The rewards do not affect invertibility; the matrix depends only on γ and Pπ."},
+    {"text": "Because γPπ is singular", "correct": false, "why": "That is the opposite of what is needed. Singularity would prevent the inverse from existing."}
+  ],
+  "hint": "Use the row-stochastic property and the induced infinity norm."
+}
+</script></div>
+
+## Contraction, uniqueness and convergence
+
+The matrix argument gives an exact solution, but it costs $O(|\mathcal S|^3)$ and requires a model in matrix form. Iteration is cheaper per step and generalises to operators that are not linear. The reason iteration works is that the Bellman operator shrinks distances.
+
+### The Bellman operators
+
+For a fixed policy, define
+
+$$
+(T_\pi v)(s)=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v(s')\bigr].
+\tag{17}
+$$
+
+For optimal control, define
+
+$$
+(T_* v)(s)=\max_a\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v(s')\bigr].
+\tag{18}
+$$
+
+Equation (7) says $v_\pi=T_\pi v_\pi$; equation (11) says $v_*=T_*v_*$. Both operators map the finite-dimensional space $\mathbb R^{|\mathcal S|}$ to itself. The space with the sup norm $\|v\|_\infty=\max_s|v(s)|$ is complete.
+
+### Proof that T* is a γ-contraction
+
+Let $v,w\in\mathbb R^{|\mathcal S|}$ and fix a state $s$. For each action $a$, write
+
+$$
+x_a=\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma v(s')\bigr],
+\qquad
+y_a=\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma w(s')\bigr].
+$$
+
+The elementary inequality $|\max_a x_a-\max_a y_a|\le\max_a|x_a-y_a|$ gives
+
+$$
+|(T_*v)(s)-(T_*w)(s)|
+=\left|\max_a x_a-\max_a y_a\right|
+\le\max_a|x_a-y_a|.
+$$
+
+For each action,
+
+$$
+|x_a-y_a|
+=\gamma\left|\sum_{s',r}p(s',r\mid s,a)\bigl(v(s')-w(s')\bigr)\right|
+\le\gamma\sum_{s',r}p(s',r\mid s,a)\,|v(s')-w(s')|.
+$$
+
+The sum is an expectation of $|v(s')-w(s')|$ under a probability distribution, so it is at most the maximum of that quantity:
+
+$$
+\sum_{s',r}p(s',r\mid s,a)|v(s')-w(s')|
+\le\max_{s'}|v(s')-w(s')|
+=\|v-w\|_\infty.
+$$
+
+Combining the inequalities and taking the maximum over $s$,
+
+$$
+\|T_*v-T_*w\|_\infty
+\le\gamma\|v-w\|_\infty.
+\tag{19}
+$$
+
+The same argument with an average instead of a maximum, or simply linearity, gives
+
+$$
+\|T_\pi v-T_\pi w\|_\infty
+\le\gamma\|v-w\|_\infty.
+\tag{20}
+$$
+
+Both operators are $\gamma$-contractions in the sup norm. The key inequality is the one for the maximum; the rest is the triangle inequality and the fact that a probability-weighted average cannot exceed a maximum.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 5: a contraction shrinks every distance by at least γ</figcaption>
+  <svg viewBox="0 0 720 330" style="width:100%;height:auto" role="img" aria-labelledby="fig-contract-title fig-contract-desc">
+    <title id="fig-contract-title">A gamma contraction on the value space</title>
+    <desc id="fig-contract-desc">Two value vectors v and w are shown with distance 8. After applying the Bellman operator, their images Tv and Tw are closer together: the distance is at most gamma times 8, drawn as 4.8 for gamma equal to 0.6. Curved arrows show the operator mapping each point to its image.</desc>
+    <defs>
+      <marker id="fig-contract-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-inactive)"></path>
+      </marker>
+      <marker id="fig-contract-double" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-muted)"></path>
+      </marker>
+    </defs>
+    <g style="color:var(--lab-muted)">
+      <path d="M 170 90 L 550 90" fill="none" stroke="currentColor" stroke-width="1.6" marker-start="url(#fig-contract-double)" marker-end="url(#fig-contract-double)"></path>
+      <text x="360" y="68" text-anchor="middle" font-size="15" fill="currentColor">‖v − w‖∞ = 8</text>
+      <path d="M 250 180 L 470 180" fill="none" stroke="currentColor" stroke-width="1.6" marker-start="url(#fig-contract-double)" marker-end="url(#fig-contract-double)"></path>
+      <text x="360" y="158" text-anchor="middle" font-size="15" fill="currentColor">‖Tv − Tw‖∞ ≤ γ‖v − w‖∞ = 4.8</text>
+    </g>
+    <g class="role-active">
+      <circle cx="170" cy="90" r="8" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></circle>
+      <text x="170" y="118" text-anchor="middle" font-size="14" fill="currentColor">v</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="550" cy="90" r="8" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></circle>
+      <text x="550" y="118" text-anchor="middle" font-size="14" fill="currentColor">w</text>
+    </g>
+    <g class="role-success">
+      <circle cx="250" cy="180" r="8" fill="currentColor"></circle>
+      <text x="250" y="208" text-anchor="middle" font-size="14" fill="currentColor">Tv</text>
+    </g>
+    <g class="role-extra">
+      <circle cx="470" cy="180" r="8" fill="currentColor"></circle>
+      <text x="470" y="208" text-anchor="middle" font-size="14" fill="currentColor">Tw</text>
+    </g>
+    <g style="color:var(--lab-inactive)">
+      <path d="M 170 98 C 170 140, 225 140, 244 173" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fig-contract-arrow)"></path>
+      <path d="M 550 98 C 550 140, 495 140, 476 173" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fig-contract-arrow)"></path>
+      <text x="196" y="148" text-anchor="middle" font-size="13" fill="currentColor">T</text>
+      <text x="524" y="148" text-anchor="middle" font-size="13" fill="currentColor">T</text>
+    </g>
+    <text x="620" y="120" text-anchor="middle" font-size="14" fill="currentColor" style="color:var(--lab-candidate)">γ = 0.6</text>
+    <text x="360" y="275" text-anchor="middle" font-size="16" fill="currentColor">d(Tv, Tw) ≤ γ d(v, w),  0 ≤ γ &lt; 1</text>
+    <text x="360" y="303" text-anchor="middle" font-size="13" fill="currentColor" style="color:var(--lab-muted)">Every application of the operator pulls all value vectors closer together.</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">v</span><span class="lab-legend-label">value vector before the backup</span></li>
+    <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">Tv</span><span class="lab-legend-label">image under the Bellman operator</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">w</span><span class="lab-legend-label">second value vector</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">Tw</span><span class="lab-legend-label">its image under the operator</span></li>
+  </ul>
+  <p class="lab-card-caption">The diagram is schematic: the operator need not preserve the midpoint. The only claim is the distance bound. In sup norm, the largest component-wise difference shrinks by at least the factor \(\gamma\).</p>
+</figure>
+```
+
+### Banach's fixed-point theorem gives uniqueness and geometric convergence
+
+The space $\mathbb R^{|\mathcal S|}$ with the sup norm is complete. If $T$ is a $\gamma$-contraction with $0\le\gamma<1$, Banach's fixed-point theorem gives three conclusions:
+
+1. **Existence:** there is at least one fixed point $v_*$ with $T v_*=v_*$.
+2. **Uniqueness:** there is exactly one such fixed point.
+3. **Geometric convergence:** for every starting vector $v_0$,
+
+$$
+\|T^k v_0-v_*\|_\infty
+\le\gamma^k\|v_0-v_*\|_\infty.
+\tag{21}
+$$
+
+The proof of (21) is induction. For $k=1$, the contraction inequality gives $\|Tv_0-v_*\|=\|Tv_0-Tv_*\|\le\gamma\|v_0-v_*\|$. If the bound holds at $k$, then
+
+$$
+\|T^{k+1}v_0-v_*\|
+=\|T(T^k v_0)-Tv_*\|
+\le\gamma\|T^k v_0-v_*\|
+\le\gamma^{k+1}\|v_0-v_*\|.
+$$
+
+Value iteration is exactly $v_{k+1}=Tv_k$. Therefore it converges to $v_*$ from any starting point, and the error is bounded by a geometric sequence. The same statement holds for policy evaluation with $T_\pi$, whose fixed point is $v_\pi$.
+
+If $\gamma=1$, the operator is nonexpansive but not a contraction. Banach's theorem does not apply, and convergence can fail. A non-terminating chain with a positive reward is the standard counterexample. Episodic tasks can still converge at $\gamma=1$, because the policy transition matrix is substochastic and its spectral radius is below $1$, but the simple $\gamma^k$ bound must be replaced by a bound involving that spectral radius.
+
+### The stopping rule and its proof
+
+Value iteration is usually stopped when the observed change is small. Let
+
+$$
+\Delta=\|v_{k+1}-v_k\|_\infty
+$$
+
+be the largest change produced by the last sweep, and suppose $\Delta<\theta$. Then the new iterate satisfies
+
+$$
+\|v_{k+1}-v_*\|_\infty
+\le\frac{\gamma\theta}{1-\gamma}.
+\tag{22}
+$$
+
+**Proof.** Because $v_*$ is a fixed point, $\|v_{k+1}-v_*\|=\|Tv_k-Tv_*\|\le\gamma\|v_k-v_*\|$. Insert $v_{k+1}$ between $v_k$ and $v_*$ with the triangle inequality:
+
+$$
+\|v_k-v_*\|
+\le\|v_k-v_{k+1}\|+\|v_{k+1}-v_*\|
+=\Delta+\|v_{k+1}-v_*\|.
+$$
+
+Therefore
+
+$$
+\|v_{k+1}-v_*\|
+\le\gamma\bigl(\Delta+\|v_{k+1}-v_*\|\bigr),
+$$
+
+and rearranging gives $(1-\gamma)\|v_{k+1}-v_*\|\le\gamma\Delta$. Dividing by $1-\gamma>0$ proves (22).
+
+The bound applies to the **new** iterate $v_{k+1}$ and uses the change $\Delta=\|v_{k+1}-v_k\|$. If an implementation stops before applying the sweep, the analogous bound is $\Delta/(1-\gamma)$ for $v_k$. The distinction matters when reporting an error estimate; state which iterate the estimate refers to.
+
+A second bound is useful before running: if the rewards satisfy $|r|\le R_{\max}$, then $\|v_*\|_\infty\le R_{\max}/(1-\gamma)$. Starting from $v_0=0$, (21) gives $\|v_k-v_*\|_\infty\le\gamma^k R_{\max}/(1-\gamma)$. This lets you choose the number of sweeps in advance, at the cost of a conservative constant.
+
+### Interactive lab: watch the bound hold
+
+::: {.lab-prediction}
+**Predict first.** Start with $V_0=0$ on every state and $\gamma=0.9$. At sweep $1$, the observed error in the 3×3 maze is $9$, exactly $0.9\times10$. Predict whether the bound is tight at sweep $2$. Then switch $V_0$ to $+1$ and predict whether the bound still holds.
+:::
+
+```{=html}
+<div class="lab" id="contraction-lab">
+  <div class="lab-grid">
+    <div id="contraction-controls"></div>
+    <div id="contraction-readouts" class="lab-grid"></div>
+  </div>
+
+  <figure class="lab-card">
+    <figcaption class="lab-card-title">Observed error and the theoretical bound</figcaption>
+    <div id="contraction-plot-host"></div>
+    <p class="lab-card-caption">Both lines use a logarithmic vertical axis. The observed error must stay on or below the dashed bound at every sweep; the plot uses a floor of \(10^{-16}\) when a value underflows.</p>
+  </figure>
+
+  <p class="lab-status" id="contraction-status" role="status" aria-live="polite"></p>
+  <div class="lab-controls">
+    <button type="button" id="contraction-reset">Reset</button>
+  </div>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> For the 3×3 maze with \(\gamma=0.9\) and \(V_0=0\), the initial sup-norm error is \(\|0-v_*\|_\infty=10\). After one sweep the error is \(9\), after two sweeps \(8.1\), and after three sweeps \(7.29\); each is exactly \(\gamma\) times the previous value. The bound \(\gamma^k\|V_0-v_*\|_\infty\) therefore holds with equality for the first sweeps. After four sweeps the deterministic maze has reached its fixed point, so the observed error drops to \(0\) while the bound continues to decay.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The observed error is always on or below the dashed bound. With $V_0=0$ the bound is tight for the first three sweeps of the deterministic maze: the wavefront from the goal produces the largest possible contraction at each step. Switch to $V_0=+1$ and the error decays more gradually, but it still respects the bound. Increase $\gamma$ toward $0.95$ and both lines become flatter: a discount factor closer to one means slower contraction. The bound is a worst-case guarantee, not a prediction that every sweep achieves it.
+:::
+
+## Algorithms and Python
+
+The two algorithms differ only in the operator applied inside the loop. Policy evaluation averages over actions with the current policy; value iteration maximises over actions. Both use **synchronous** sweeps: every state is updated from the previous sweep's values, and all updates are applied together. The in-place variant, discussed in the analysis, updates each state immediately.
+
+The control flow of value iteration is a single loop with one convergence test:
+
+```{mermaid}
+flowchart TD
+  A["Initialise V(s) = 0"] --> B["Sweep: compute every backup"]
+  B --> C["V_new(s) = max_a Q(s, a)"]
+  C --> D{"largest change below theta?"}
+  D -- "no" --> B
+  D -- "yes" --> E["Return V and greedy policy"]
+```
+
+The condition is tested after the synchronous update. The only state carried between iterations is the value vector; the policy is recovered from the final values by an argmax.
+
+### Iterative policy evaluation
+
+```text
+input: policy π, model p, discount γ, tolerance θ
+V(s) ← 0 for every state s
+repeat
+    Δ ← 0
+    for every state s do
+        v ← Σ_a π(a|s) Σ_{s′,r} p(s′,r|s,a) [r + γ V(s′)]
+        Δ ← max(Δ, |v − V(s)|)
+        V_new(s) ← v
+    V ← V_new
+until Δ < θ
+return V
+```
+
+### Value iteration
+
+```text
+input: model p, discount γ, tolerance θ
+V(s) ← 0 for every state s
+repeat
+    Δ ← 0
+    for every state s do
+        v ← max_a Σ_{s′,r} p(s′,r|s,a) [r + γ V(s′)]
+        Δ ← max(Δ, |v − V(s)|)
+        V_new(s) ← v
+    V ← V_new
+until Δ < θ
+for every state s do
+    π(s) ← argmax_a Σ_{s′,r} p(s′,r|s,a) [r + γ V(s′)]
+return V, π
+```
+
+The first Python block reproduces Sutton and Barto's Example 4.1: a $4\times4$ gridworld with terminal states in the top-left and bottom-right corners, reward $-1$ on every transition (including entry to a terminal), $\gamma=1$, and an equiprobable random policy. The expected converged table is the standard one, rounded to integers. The block prints nothing; it asserts the rounded values.
+
+```python
+ROWS = COLS = 4
+# Example 4.1 has two terminal corners: top-left and bottom-right.
+TERMINALS = {(0, 0), (3, 3)}
+ACTIONS = ("up", "right", "down", "left")
+DELTAS = {"up": (-1, 0), "right": (0, 1), "down": (1, 0), "left": (0, -1)}
+
+
+def move(r, c, action):
+    """Next cell; the grid boundary reflects the move back to the same cell."""
+    dr, dc = DELTAS[action]
+    nr, nc = r + dr, c + dc
+    if 0 <= nr < ROWS and 0 <= nc < COLS:
+        return nr, nc
+    return r, c
+
+
+def next_state_and_reward(state, action):
+    nxt = move(state[0], state[1], action)
+    # Example 4.1 pays -1 on every transition, including the one into a terminal.
+    return nxt, -1.0
+
+
+def evaluate_random_policy(gamma=1.0, theta=1e-10, max_sweeps=10000):
+    states = [(r, c) for r in range(ROWS) for c in range(COLS)
+              if (r, c) not in TERMINALS]
+    values = {state: 0.0 for state in states}
+    for sweep in range(1, max_sweeps + 1):
+        updated = {}
+        delta = 0.0
+        for state in states:
+            total = 0.0
+            for action in ACTIONS:
+                nxt, reward = next_state_and_reward(state, action)
+                v_next = 0.0 if nxt in TERMINALS else values[nxt]
+                total += (reward + gamma * v_next) / len(ACTIONS)
+            updated[state] = total
+            delta = max(delta, abs(total - values[state]))
+        values = updated
+        if delta < theta:
+            return values, delta, sweep
+    raise AssertionError("policy evaluation did not converge in max_sweeps")
+
+
+values, delta, sweeps = evaluate_random_policy(theta=1e-10)
+
+expected = {
+    (0, 0): 0, (0, 1): -14, (0, 2): -20, (0, 3): -22,
+    (1, 0): -14, (1, 1): -18, (1, 2): -20, (1, 3): -20,
+    (2, 0): -20, (2, 1): -20, (2, 2): -18, (2, 3): -14,
+    (3, 0): -22, (3, 1): -20, (3, 2): -14, (3, 3): 0,
+}
+
+for state, want in expected.items():
+    if state in TERMINALS:
+        assert want == 0
+        assert state not in values
+    else:
+        # The textbook table is rounded to integers.
+        assert round(values[state]) == want, (state, values[state], want)
+
+assert delta < 1e-10
+```
+
+The second block runs value iteration on the 3×3 maze. Its fixed point is exact after four sweeps because every state is at most four deterministic steps from the goal. The assertions use the path-length values $-1-\gamma-\gamma^2+\gamma^3(10)$, and so on.
+
+```python
+from math import inf
+
+ROWS = COLS = 3
+WALL = (1, 1)
+GOAL = (2, 2)
+TERMINALS = {GOAL: 10.0}
+STEP_REWARD = -1.0
+GAMMA = 0.9
+ACTIONS = ("up", "right", "down", "left")
+DELTAS = {"up": (-1, 0), "right": (0, 1), "down": (1, 0), "left": (0, -1)}
+
+
+def move(state, action):
+    r, c = state
+    dr, dc = DELTAS[action]
+    nr, nc = r + dr, c + dc
+    if not (0 <= nr < ROWS and 0 <= nc < COLS):
+        return state
+    if (nr, nc) == WALL:
+        return state
+    return (nr, nc)
+
+
+def backup(state, values):
+    best = -inf
+    for action in ACTIONS:
+        nxt = move(state, action)
+        reward = TERMINALS.get(nxt, STEP_REWARD)
+        v_next = 0.0 if nxt in TERMINALS else values[nxt]
+        best = max(best, reward + GAMMA * v_next)
+    return best
+
+
+states = [(r, c) for r in range(ROWS) for c in range(COLS)
+          if (r, c) != WALL and (r, c) not in TERMINALS]
+values = {state: 0.0 for state in states}
+
+for sweep in range(1, 1000):
+    updated = {}
+    delta = 0.0
+    for state in states:
+        updated[state] = backup(state, values)
+        delta = max(delta, abs(updated[state] - values[state]))
+    values = updated
+    if delta < 1e-12:
+        break
+else:
+    raise AssertionError("value iteration did not converge")
+
+expected = {
+    (0, 0): 4.58,
+    (0, 1): 6.2,
+    (0, 2): 8.0,
+    (1, 0): 6.2,
+    (1, 2): 10.0,
+    (2, 0): 8.0,
+    (2, 1): 10.0,
+}
+for state, want in expected.items():
+    assert abs(values[state] - want) < 1e-9, (state, values[state], want)
+```
+
+The third block solves the two-state worked example exactly with `fractions.Fraction`. It checks the linear system, the Bellman equations, the synchronous iteration and the first 100 terms of the Neumann series.
+
+```python
+from fractions import Fraction
+
+P = [[Fraction(1, 2), Fraction(1, 2)],
+     [Fraction(1, 2), Fraction(1, 2)]]
+r = [Fraction(1), Fraction(0)]
+gamma = Fraction(2, 3)
+
+A = [[(Fraction(1) if i == j else Fraction(0)) - gamma * P[i][j]
+      for j in range(2)] for i in range(2)]
+
+assert A == [[Fraction(2, 3), Fraction(-1, 3)],
+             [Fraction(-1, 3), Fraction(2, 3)]]
+
+det = A[0][0] * A[1][1] - A[0][1] * A[1][0]
+assert det == Fraction(1, 3)
+
+inverse = [[A[1][1] / det, -A[0][1] / det],
+           [-A[1][0] / det, A[0][0] / det]]
+v = [inverse[0][0] * r[0] + inverse[0][1] * r[1],
+     inverse[1][0] * r[0] + inverse[1][1] * r[1]]
+assert v == [Fraction(2), Fraction(1)]
+
+for i in range(2):
+    rhs = r[i] + gamma * sum(P[i][j] * v[j] for j in range(2))
+    assert v[i] == rhs
+
+x = [Fraction(0), Fraction(0)]
+for _ in range(100):
+    x = [r[i] + gamma * sum(P[i][j] * x[j] for j in range(2))
+         for i in range(2)]
+assert abs(float(x[0] - v[0])) < 1e-12
+assert abs(float(x[1] - v[1])) < 1e-12
+
+term = r[:]
+total = [Fraction(0), Fraction(0)]
+for k in range(100):
+    for i in range(2):
+        total[i] += (gamma ** k) * term[i]
+    term = [sum(P[i][j] * term[j] for j in range(2)) for i in range(2)]
+
+assert abs(float(total[0] - v[0])) < 1e-12
+assert abs(float(total[1] - v[1])) < 1e-12
+```
+
+### Extracting a greedy policy
+
+After value iteration, the optimal action values are
+
+$$
+Q(s,a)=\sum_{s',r}p(s',r\mid s,a)\bigl[r+\gamma V(s')\bigr].
+$$
+
+Any action in $\arg\max_a Q(s,a)$ is optimal; if several tie, any deterministic tie-break is optimal. Averaging over a set of tied greedy actions is also optimal for the resulting policy, because all of them attain the same maximum. The greedy policy with respect to $v_*$ satisfies $T_{\pi}v_*=T_*v_*=v_*$, so $v_{\pi}=v_*$.
+
+Policy improvement is the missing link to policy iteration. If $\pi$ is a policy, form $\pi'(s)\in\arg\max_a q_\pi(s,a)$. The policy improvement theorem states that $v_{\pi'}\ge v_\pi$ componentwise, with strict improvement at any state where the greedy action is strictly better. Repeating evaluation and improvement terminates in a finite number of steps for a finite MDP because the number of deterministic policies is finite and each strict improvement changes the policy. Value iteration can be viewed as interleaving one evaluation sweep with one improvement step; policy iteration performs a full evaluation before each improvement.
+
+## Dry run: four sweeps on the 3×3 maze
+
+The following table is computed by hand for the running maze with $\gamma=0.9$, step reward $-1$, goal reward $+10$, and $V_0(s)=0$. The goal is terminal and remains $0$. The wall is omitted from the state rows. The last row is the change $\Delta_k=\max_s|V_k(s)-V_{k-1}(s)|$. Values are rounded to two decimals where necessary; the binary floating-point values are within $10^{-12}$ of the displayed numbers.
+
+| State | $V_0$ | $V_1$ | $V_2$ | $V_3$ | $V_4$ | $V_5$ |
+|:--|--:|--:|--:|--:|--:|--:|
+| $(0,0)$ | 0 | −1 | −1.9 | −2.71 | 4.58 | 4.58 |
+| $(0,1)$ | 0 | −1 | −1.9 | 6.2 | 6.2 | 6.2 |
+| $(0,2)$ | 0 | −1 | 8 | 8 | 8 | 8 |
+| $(1,0)$ | 0 | −1 | −1.9 | 6.2 | 6.2 | 6.2 |
+| $(1,2)$ | 0 | 10 | 10 | 10 | 10 | 10 |
+| $(2,0)$ | 0 | −1 | 8 | 8 | 8 | 8 |
+| $(2,1)$ | 0 | 10 | 10 | 10 | 10 | 10 |
+| goal $(2,2)$ | 0 | 0 | 0 | 0 | 0 | 0 |
+| $\Delta_k$ | 0 | 10 | 9 | 8.1 | 7.29 | 0 |
+
+The pattern is a wavefront. The goal reward enters the two adjacent states at sweep $1$; at sweep $2$ it reaches the two cells at distance two; at sweep $3$ it reaches distance three; at sweep $4$ it reaches the start. The largest change in sweeps $1$ through $4$ is $10,9,8.1,7.29$, exactly $10\cdot0.9^{k-1}$. At sweep $5$ every state already equals its fixed point, so $\Delta=0$.
+
+The fixed point can be checked directly from the path lengths:
+
+- $(1,2)$ and $(2,1)$ are one step from the goal: $10$.
+- $(0,2)$ and $(2,0)$ are two steps away: $-1+0.9(10)=8$.
+- $(0,1)$ and $(1,0)$ are three steps away: $-1-0.9+0.81(10)=6.2$.
+- $(0,0)$ is four steps away: $-1-0.9-0.81+0.729(10)=4.58$.
+
+The greedy policy at the fixed point is:
+
+| State | Greedy actions | Best action value |
+|:--|:--|--:|
+| $(0,0)$ | right or down (tie) | $4.58$ |
+| $(0,1)$ | right | $6.2$ |
+| $(0,2)$ | down | $8$ |
+| $(1,0)$ | down | $6.2$ |
+| $(1,2)$ | down | $10$ |
+| $(2,0)$ | right | $8$ |
+| $(2,1)$ | right | $10$ |
+
+Both greedy actions at $(0,0)$ lead to a cell at distance three, so they tie. At $(1,2)$, moving down enters the goal and pays $10$; moving left is blocked by the wall and stays in place, so it is strictly worse. The arrows in the backup lab show this policy.
+
+## Analysis and comparisons
+
+### Cost of one sweep
+
+Let $L(s,a)$ be the number of successor states with positive probability for action $a$ in state $s$, and let $L=\max_{s,a}L(s,a)$.
+
+| Computation | Time per sweep | Extra space | Notes |
+|:--|--:|--:|:--|
+| Policy evaluation, dense model | $O(|\mathcal S|^2|\mathcal A|)$ | $O(|\mathcal S|)$ | One sum over $s'$ for every $(s,a)$ |
+| Policy evaluation, sparse model | $O(|\mathcal S||\mathcal A|L)$ | $O(|\mathcal S|)$ | Only positive-probability successors |
+| Value iteration, dense model | $O(|\mathcal S|^2|\mathcal A|)$ | $O(|\mathcal S|)$ | Same cost, max instead of mean |
+| Value iteration, deterministic model | $O(|\mathcal S||\mathcal A|)$ | $O(|\mathcal S|)$ | $L=1$ |
+| Exact matrix solve | $O(|\mathcal S|^3)$ | $O(|\mathcal S|^2)$ | Gaussian elimination |
+| Storing all frames for replay | $O(K|\mathcal S|)$ | $O(K|\mathcal S|)$ | $K$ sweeps; useful for teaching, unnecessary in production |
+
+The value-iteration loop itself needs only two arrays of length $|\mathcal S|$, so its working memory is $O(|\mathcal S|)$ apart from the model. The teaching lab records every frame so Previous and Next are consistent; that is an interface choice, not part of the algorithm.
+
+### Convergence rate
+
+The contraction bound is
+
+$$
+\|v_k-v_*\|_\infty\le\gamma^k\|v_0-v_*\|_\infty.
+$$
+
+The number of sweeps needed to guarantee an error at most $\epsilon$ is therefore about
+
+$$
+k\ge\frac{\log(\epsilon/\|v_0-v_*\|_\infty)}{\log\gamma}.
+$$
+
+Because $\log\gamma\approx-(1-\gamma)$ for $\gamma$ near $1$, the required number of sweeps grows like $1/(1-\gamma)$. This is the same effective-horizon factor that appeared in L01. A larger $\gamma$ means a longer effective horizon and slower convergence; the reward scale changes the constant $\|v_0-v_*\|_\infty$, not the rate.
+
+The stopping rule is usually more practical than the a priori bound. If the observed change is $\Delta$, the new iterate is within $\gamma\Delta/(1-\gamma)$ of the fixed point. For $\gamma=0.9$ and $\theta=10^{-3}$, the guarantee is $9\times10^{-3}=0.009$. For $\gamma=0.99$, the same $\theta$ guarantees $0.099$, which is much weaker: a tolerance must be chosen together with the discount factor, not independently.
+
+### Synchronous versus in-place sweeps
+
+The algorithms above are **synchronous** (Jacobi): all new values are computed from the old array, then swapped in. The **in-place** or **Gauss–Seidel** variant writes each new value back immediately, so later states in the same sweep use some already-updated values. In practice in-place often converges faster because information propagates within a sweep rather than waiting for the next one. The fixed point is the same, but the intermediate iterates and the recorded $\Delta$ sequence differ. If you compare two implementations, compare their fixed points and final policies, not their frame-by-frame values.
+
+For contraction operators, asynchronous updates converge under mild conditions: every state must be updated infinitely often, and the updates must not be arbitrarily delayed. The simple $\gamma^k$ bound still applies to a suitable subsequence, but the exact monotone rate can change. The lesson uses synchronous updates so that each frame has a clean interpretation: it is exactly one application of the operator to the previous frame.
+
+### Comparison with neighbouring methods
+
+| Method | Model needed? | Backup | Cost per sweep | What it returns |
+|:--|:--|:--|--:|:--|
+| Iterative policy evaluation | yes | expectation over $\pi$ and $p$ | $O(|\mathcal S|^2|\mathcal A|)$ | $v_\pi$ for a fixed policy |
+| Value iteration | yes | maximum over actions | $O(|\mathcal S|^2|\mathcal A|)$ | $v_*$ and a greedy policy |
+| Policy iteration | yes | full evaluation + greedy improvement | evaluation cost + $O(|\mathcal S|^2|\mathcal A|)$ | an optimal policy, often in few iterations |
+| Monte Carlo | no | sample complete returns | $O(\text{episode length})$ per episode | unbiased but high-variance estimates |
+| TD(0) | no | sample one-step backup | $O(1)$ per step | bootstrapped, lower-variance estimates |
+
+Policy iteration and value iteration both use the same Bellman backups. Policy iteration separates the two jobs: evaluate the current policy accurately, then improve it greedily. Value iteration interleaves them aggressively: one evaluation sweep, then the greedy choice is folded into the next backup. Policy iteration can need fewer outer iterations but each iteration is more expensive. Monte Carlo and TD remove the model requirement at the cost of sampling noise; they are the subject of later lessons. The bandit lesson is the special case with one state and no transition dynamics.
+
+## Edge cases and misconceptions
+
+| Mistake | Why it is wrong | Correct rule |
+|:--|:--|:--|
+| Initialising terminal values to $1$ and never updating them | The terminal value is a boundary condition, not a prediction; a nonzero value leaks into every backup that enters the terminal. | Set $V(\text{terminal})=0$ and exclude terminal states from the update. Pay the terminal reward on entry. |
+| Using $\gamma=1$ in a non-terminating task | The return can diverge and $I-P_\pi$ can be singular; the Bellman operator is not a contraction. | Use $\gamma<1$, or prove that termination occurs with probability one and handle the substochastic case separately. |
+| Treating a wall bump as "no transition" | The agent still spends a step; the environment stays in the same state and pays the step reward. | Include the self-loop with its reward and probability. |
+| Ignoring slippage in the backup | A deterministic sum is only correct when the transition is deterministic. | Sum over all successors with their probabilities, including perpendicular slips. |
+| Saying "V is the reward" | A reward is one immediate payoff; a value is an expected discounted sum over the future. | $V$ can be negative even when some rewards are positive, and large $V$ does not mean large immediate reward. |
+| Assuming the greedy action is unique | Ties are common, especially with symmetric grids. | Any action in the argmax is optimal; tie-break deterministically or average over ties. |
+| Mixing synchronous and in-place updates in one comparison | The intermediate frames are not the same operator application. | Compare fixed points and policies; document the update order. |
+| Applying a max backup while claiming to evaluate a fixed policy | The fixed point is an optimistic value, not $v_\pi$. | Use the policy average for evaluation and the max only for optimal control. |
+| Forgetting the reward index | The action at $t$ produces $R_{t+1}$, not $R_t$. | Start the backup with $R_{t+1}$; the first reward is undiscounted. |
+| Using $V(s)$ as the leaf value instead of $r+\gamma V(s')$ | The immediate reward and the discount are both missing. | A leaf contributes $r+\gamma V(s')$, then the action average or max is taken. |
+
+::: {.callout-warning}
+## The gamma-equals-one trap
+
+For the two-state chain with $P=\begin{pmatrix}1/2&1/2\\1/2&1/2\end{pmatrix}$ and $r=(1,0)$, the equations at $\gamma=1$ are $v_1=1+\frac12(v_1+v_2)$ and $v_2=\frac12(v_1+v_2)$. They imply $v_1-v_2=1$ and $v_1=v_2$, a contradiction: the return is infinite and there is no finite fixed point. The matrix $I-P$ is singular. Do not treat $\gamma=1$ as a harmless limit; it is a different problem. In an episodic task with guaranteed termination, the substochastic transition matrix may still give a finite solution, but the contraction proof and the $\gamma^k$ bound no longer apply.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Hint set for the practice questions</summary>
+
+- **P1:** Compute each action's one-step expectation, then take the max.
+- **P2:** Write the two Bellman equations and subtract them.
+- **P3:** Condition on $A_t$ and use the law of total expectation.
+- **P4:** Use $\gamma\theta/(1-\gamma)$.
+- **P5:** Compute $Q(s,a)$ from the fixed-point values and break ties.
+
+</details>
+
+<details>
+<summary>Question 1: derive the Bellman expectation equation, naming every assumption</summary>
+
+Start from $v_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]$. Use $G_t=R_{t+1}+\gamma G_{t+1}$, linearity of expectation, then the law of total expectation over $A_t$ and $(S_{t+1},R_{t+1})$. The Markov property makes the conditional expectation of $G_{t+1}$ equal to $v_\pi(S_{t+1})$; stationarity makes the policy at $t+1$ the same function of state. This gives $v_\pi(s)=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$. The assumptions are the Markov property, stationarity, bounded rewards and $\gamma<1$ for absolute convergence.
+
+</details>
+
+<details>
+<summary>Question 2: prove that the Bellman optimality operator is a γ-contraction</summary>
+
+For each action define $x_a=\sum p[r+\gamma v(s')]$ and $y_a=\sum p[r+\gamma w(s')]$. Use $|\max_a x_a-\max_a y_a|\le\max_a|x_a-y_a|$, then bound $|x_a-y_a|\le\gamma\sum p|v(s')-w(s')|\le\gamma\|v-w\|_\infty$. Taking the maximum over states gives $\|T_*v-T_*w\|_\infty\le\gamma\|v-w\|_\infty$. The proof uses only the triangle inequality, the probability weights and the definition of the sup norm.
+
+</details>
+
+<details>
+<summary>Question 3: why is the fixed point unique, and why does iteration find it?</summary>
+
+Banach's fixed-point theorem applies because $(\mathbb R^{|\mathcal S|},\|\cdot\|_\infty)$ is complete and $T$ is a $\gamma$-contraction with $\gamma<1$. The theorem gives existence, uniqueness and the bound $\|T^k v_0-v_*\|\le\gamma^k\|v_0-v_*\|$. Value iteration is exactly $v_{k+1}=Tv_k$, so it converges to the unique fixed point from any start. At $\gamma=1$ the contraction hypothesis fails; uniqueness and convergence must be proved separately or may fail.
+
+</details>
+
+<details>
+<summary>Question 4: what changes between policy evaluation and value iteration?</summary>
+
+Only the operator inside the sweep. Policy evaluation computes $\sum_a\pi(a\mid s)\sum_{s',r}p[r+\gamma V(s')]$; value iteration computes $\max_a\sum_{s',r}p[r+\gamma V(s')]$. The first is linear in $V$ for a fixed policy; the second is piecewise-linear and convex in $V$. Both are $\gamma$-contractions. Value iteration produces $v_*$; policy evaluation produces $v_\pi$ for the policy you supplied.
+
+</details>
+
+<details>
+<summary>Question 5: a terminal value is initialised to 1 and never updated. What goes wrong?</summary>
+
+Every backup that enters the terminal uses $r+\gamma\cdot1$ instead of $r+\gamma\cdot0$, so the error propagates backward through the grid. The fixed point is shifted, and the greedy policy can change. Terminal values are boundary conditions: set them to $0$, exclude them from the update, and pay the terminal reward on the transition into the terminal state.
+
+</details>
+
+<details>
+<summary>Question 6: when can policy evaluation be well posed at γ = 1?</summary>
+
+When the policy terminates with probability one from every state, the transition matrix restricted to nonterminal states is substochastic with spectral radius below $1$. Then $I-P_\pi$ is invertible and the expected total reward is finite. A continuing chain with a recurrent class has eigenvalue $1$, so $I-P_\pi$ is singular and the return may diverge. The $\gamma$-contraction bound is unavailable at $\gamma=1$ even when the solution exists.
+
+</details>
+
+<details>
+<summary>Practice 1: a 2×2 gridworld with goal (0,0), reward +1, step reward 0, γ = 0.5</summary>
+
+The terminal goal has value $0$. State $(0,1)$ can move left into the goal for $1$, so $V(0,1)=1$. State $(1,0)$ can move up into the goal for $1$, so $V(1,0)=1$. State $(1,1)$ can move up to $(0,1)$ or left to $(1,0)$: both give $0+0.5(1)=0.5$. Its other actions stay in place and give $0.5V(1,1)$, which is lower at the fixed point. Hence $V=(0,1,1,0.5)$ in row-major order, and the greedy actions at $(1,1)$ are up or left.
+
+</details>
+
+<details>
+<summary>Practice 2: solve the two-state chain with γ = 1/2</summary>
+
+With $P=\begin{pmatrix}1/2&1/2\\1/2&1/2\end{pmatrix}$, $r=(1,0)$ and $\gamma=1/2$, the equations are $v_1=1+\frac14(v_1+v_2)$ and $v_2=\frac14(v_1+v_2)$. Subtracting gives $v_1-v_2=1$. Substituting into the second equation gives $v_2=\frac14(2v_2+1)$, so $4v_2=2v_2+1$, $v_2=1/2$, $v_1=3/2$. The matrix inverse is $(I-\frac12P)^{-1}=\begin{pmatrix}1.5&0.5\\0.5&1.5\end{pmatrix}$, which gives the same result.
+
+</details>
+
+<details>
+<summary>Practice 3: prove vπ(s) = Σa π(a|s) qπ(s,a)</summary>
+
+By the law of total expectation, condition on $A_t$:
+$$
+v_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]
+=\sum_a\Pr(A_t=a\mid S_t=s)\,\mathbb E_\pi[G_t\mid S_t=s,A_t=a]
+=\sum_a\pi(a\mid s)q_\pi(s,a).
+$$
+No Markov assumption is needed for this identity; it is just the definition of conditional expectation and the fact that the policy is a conditional distribution over actions.
+
+</details>
+
+<details>
+<summary>Practice 4: stopping-rule arithmetic</summary>
+
+For $\gamma=0.9$ and $\theta=10^{-3}$, the new iterate satisfies $\|v_{k+1}-v_*\|_\infty\le\gamma\theta/(1-\gamma)=0.9\cdot10^{-3}/0.1=9\times10^{-3}=0.009$. For $\theta=10^{-6}$, the bound is $9\times10^{-6}$. For $\gamma=0.99$, the same $\theta=10^{-3}$ gives $0.099$, ten times weaker.
+
+</details>
+
+<details>
+<summary>Practice 5: extract a greedy policy from the 2×2 gridworld</summary>
+
+Using $V=(0,1,1,0.5)$, compute $Q(s,a)=\sum p[r+\gamma V(s')]$. At $(0,1)$, moving left enters the goal: $1+0.5\cdot0=1$; moving down goes to $(1,1)$: $0+0.5\cdot0.5=0.25$; moving up or right stays in place: $0+0.5\cdot1=0.5$. The unique greedy action is left. At $(1,0)$, the unique greedy action is up. At $(1,1)$, up and left both give $0.5$; down and right give $0.25$. The greedy policy is therefore left at $(0,1)$, up at $(1,0)$, and either up or left at $(1,1)$.
+
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:--|:--|
+| Return recursion | $G_t=R_{t+1}+\gamma G_{t+1}$, with $G_T=0$ at a terminal state. |
+| State value | $v_\pi(s)=\mathbb E_\pi[G_t\mid S_t=s]$. |
+| Action value | $q_\pi(s,a)=\mathbb E_\pi[G_t\mid S_t=s,A_t=a]=\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$. |
+| Policy average | $v_\pi(s)=\sum_a\pi(a\mid s)q_\pi(s,a)$. |
+| Expectation equation | $v_\pi(s)=\sum_a\pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$. |
+| Optimality equation | $v_*(s)=\max_a\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_*(s')]$. |
+| Matrix form | $v=r_\pi+\gamma P_\pi v$, so $v=(I-\gamma P_\pi)^{-1}r_\pi$. |
+| Invertibility | $\|\gamma P_\pi\|_\infty\le\gamma<1$; the Neumann series $\sum_k(\gamma P_\pi)^k$ converges. |
+| Contraction | $\|Tv-Tw\|_\infty\le\gamma\|v-w\|_\infty$ for both $T_\pi$ and $T_*$. |
+| Error after $k$ sweeps | $\|v_k-v_*\|_\infty\le\gamma^k\|v_0-v_*\|_\infty$. |
+| Stopping rule | $\Delta=\|v_{k+1}-v_k\|_\infty<\theta\Rightarrow\|v_{k+1}-v_*\|_\infty\le\gamma\theta/(1-\gamma)$. |
+| Cost | $O(|\mathcal S|^2|\mathcal A|)$ per dense sweep; $O(|\mathcal S|^3)$ for the exact solve. |
+| Terminal convention | $V(\text{terminal})=0$; the terminal reward is paid on entry. |
+| Next step | L03 bandits remove the state and study exploration versus exploitation. |
+:::
+
+### Recall questions
+
+<div class="lab-quiz" data-title="Stopping-rule arithmetic">
+<script type="application/json">
+{
+  "question": "Value iteration stops when the observed change is Δ = 0.001, with γ = 0.9. What is the guaranteed error bound for the new iterate?",
+  "options": [
+    {"text": "0.001", "correct": false, "why": "The observed change is not the error; the contraction magnifies it by γ/(1−γ)."},
+    {"text": "0.009", "correct": true, "why": "γΔ/(1−γ) = 0.9 × 0.001 / 0.1 = 0.009."},
+    {"text": "0.0009", "correct": false, "why": "This is γΔ, which omits the division by 1−γ."},
+    {"text": "Infinite, because γ is close to 1", "correct": false, "why": "γ = 0.9 is strictly below 1, so the geometric series converges."}
+  ],
+  "hint": "Use the bound proved after the contraction theorem."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Which operator?">
+<script type="application/json">
+{
+  "question": "You are given a policy π and asked for its state values. Which backup should you use?",
+  "options": [
+    {"text": "max over actions", "correct": false, "why": "That computes optimal values, not the values of the given policy."},
+    {"text": "average over actions with π(a | s), then over p", "correct": true, "why": "Policy evaluation follows the given policy; the action average uses π."},
+    {"text": "average over actions uniformly, regardless of π", "correct": false, "why": "That evaluates the uniform policy, which may differ from π."},
+    {"text": "sample one trajectory and stop", "correct": false, "why": "One sample is not the expectation; it is a Monte Carlo estimate with high variance."}
+  ],
+  "hint": "The policy is part of the expectation, not something to optimise over."
+}
+</script></div>
+
+<details>
+<summary>Recall: why is the maximum outside the expectation in the optimality equation?</summary>
+
+The expectation over $s',r$ describes the environment; the agent does not choose the outcome. The only choice available at state $s$ is the action $a$. Therefore the agent maximises the expected value of each action, not the value of each outcome. The continuation after $s'$ is already optimal, which is Bellman's principle of optimality. Writing $\max_{s'}$ outside the expectation would let the agent choose the outcome after seeing it, which is not allowed.
+
+</details>
+
+<details>
+<summary>Recall: derive qπ from vπ and back again</summary>
+
+Condition on $S_t=s,A_t=a$: $q_\pi(s,a)=\sum_{s',r}p(s',r\mid s,a)[r+\gamma v_\pi(s')]$. Average over actions with the policy: $\sum_a\pi(a\mid s)q_\pi(s,a)=\sum_a\pi(a\mid s)\sum_{s',r}p[r+\gamma v_\pi(s')]=v_\pi(s)$. Substituting the second identity into the first gives the fully action-based form $q_\pi(s,a)=\sum_{s',r}p(s',r\mid s,a)[r+\gamma\sum_{a'}\pi(a'\mid s')q_\pi(s',a')]$.
+
+</details>
+
+<details>
+<summary>Recall: why does the two-state chain fail at γ = 1?</summary>
+
+The equations become $v_1=1+\frac12(v_1+v_2)$ and $v_2=\frac12(v_1+v_2)$. The second gives $v_1=v_2$; the first then gives $v_1=1+v_1$, which is impossible. The return from either state is infinite because the chain never terminates and the reward in $S_1$ is positive. The matrix $I-P$ is singular, so there is no unique finite solution. This is why the contraction results assume $\gamma<1$ or a terminating policy.
+
+</details>
+
+### Flashcards
+
+<div class="lab-flashcards" data-title="Bellman equations and value iteration">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Define the state value vπ(s).", "back": "vπ(s) = Eπ[G_t | S_t = s], the expected discounted return starting from state s under policy π."},
+    {"front": "Define the action value qπ(s,a).", "back": "qπ(s,a) = Eπ[G_t | S_t = s, A_t = a], the expected return after taking action a in state s and then following π."},
+    {"front": "State the Bellman expectation equation for vπ.", "back": "vπ(s) = Σa π(a|s) Σs′,r p(s′,r|s,a) [r + γvπ(s′)]."},
+    {"front": "State the Bellman optimality equation for v*.", "back": "v*(s) = maxa Σs′,r p(s′,r|s,a) [r + γv*(s′)]."},
+    {"front": "Write the matrix form and its solution.", "back": "v = rπ + γPπv, so v = (I − γPπ)⁻¹rπ when the inverse exists."},
+    {"front": "Why is I − γPπ invertible for γ < 1?", "back": "Pπ is row-stochastic, so ‖γPπ‖∞ ≤ γ < 1; the Neumann series Σk (γPπ)^k converges and gives the inverse."},
+    {"front": "State the contraction inequality.", "back": "‖Tv − Tw‖∞ ≤ γ‖v − w‖∞ for both the policy-evaluation operator Tπ and the optimality operator T*."},
+    {"front": "Give the error bound after k sweeps.", "back": "‖vk − v*‖∞ ≤ γ^k ‖v0 − v*‖∞."},
+    {"front": "State the stopping-rule bound.", "back": "If Δ = ‖v(k+1) − vk‖∞ < θ, then ‖v(k+1) − v*‖∞ ≤ γθ/(1 − γ)."},
+    {"front": "What is the terminal-state convention, and where is the terminal reward paid?", "back": "A terminal state has V = 0 and no outgoing update. The terminal reward is paid on the transition into the terminal state."}
+  ]
+}
+</script></div>
+
+## References and next lesson
+
+- Sutton, R. S. and Barto, A. G. *Reinforcement Learning: An Introduction*, 2nd edition. MIT Press, 2018. Chapters 3 and 4 cover MDPs, returns, policies, the Bellman equations and dynamic programming, including Example 4.1.
+- Bellman, R. *Dynamic Programming*. Princeton University Press, 1957. The original source of the recursive decomposition and the principle of optimality.
+- Puterman, M. L. *Markov Decision Processes: Discrete Stochastic Dynamic Programming*. Wiley, 1994. A standard treatment of policy evaluation, optimality equations and convergence assumptions.
+- Bertsekas, D. P. *Dynamic Programming and Optimal Control*, Volumes I and II. Athena Scientific. A detailed treatment of contraction mappings, value iteration and policy iteration.
+
+The next lesson removes the state: a multi-armed bandit has one situation, several actions, and stochastic rewards. The Bellman equations collapse to a set of action values, and the new problem is how to explore without wasting too many pulls.
+
+::: {.lesson-nav}
+[← Previous: L01 — Returns, Discounting and the MDP Framework](discounted-return.qmd) · [Next: L03 — Multi-Armed Bandits](bandits.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/grid-viz.js"></script>
+<script src="../../assets/js/lib/plots.js"></script>
+<script src="../../assets/js/lessons/bellman-equations.js"></script>

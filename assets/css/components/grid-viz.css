@@ -1,0 +1,271 @@
+/* =============================================================================
+ * LearningSpace — grid-viz.css (owner: RLVIZ agent)
+ * Styles for Lab.GridView, Lab.StateDiagram, Lab.NetworkView.
+ * Colours come from the shared --lab-* tokens; every role is also encoded by a
+ * shape, glyph, dash pattern or label in the component itself.
+ * ========================================================================== */
+
+.lab-grid-world,
+.lab-state-diagram,
+.lab-network-view {
+  color: var(--lab-fg);
+  margin: 1rem 0;
+}
+
+.lab-grid-world svg,
+.lab-state-diagram svg,
+.lab-network-view svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lab-grid-world svg text,
+.lab-state-diagram svg text,
+.lab-network-view svg text {
+  font-family: inherit;
+  fill: currentColor;
+}
+
+.lab-grid-world .lab-grid-svg { max-width: 720px; margin: 0 auto; }
+.lab-state-diagram .lab-state-svg { max-width: 760px; margin: 0 auto; }
+.lab-network-view .lab-network-svg { max-width: 760px; margin: 0 auto; }
+
+.lab-viz-caption {
+  margin: 0.5rem 0 0;
+  font-size: 0.84rem;
+  color: var(--lab-muted);
+}
+
+/* ------------------------------------------------------------------ grid */
+.lab-grid-world .lab-grid-cell {
+  fill: var(--lab-surface);
+  stroke: var(--lab-border);
+  stroke-width: 1.5;
+  transition: stroke-width 120ms ease, stroke 120ms ease;
+}
+
+.lab-grid-world .lab-grid-cell-group:not(.is-wall) { cursor: pointer; }
+.lab-grid-world .lab-grid-cell-group:not(.is-wall):hover .lab-grid-cell { stroke-width: 2.5; }
+.lab-grid-world .lab-grid-cell-group:focus { outline: none; }
+.lab-grid-world .lab-grid-cell-group:focus-visible .lab-grid-cell {
+  stroke: var(--lab-active);
+  stroke-width: 3.5;
+}
+
+.lab-grid-world .lab-grid-cell-group.role-active .lab-grid-cell {
+  stroke: var(--lab-active);
+}
+.lab-grid-world .lab-grid-cell-group.role-candidate .lab-grid-cell {
+  stroke: var(--lab-candidate);
+  fill: var(--lab-candidate-fill);
+}
+.lab-grid-world .lab-grid-cell-group.role-success .lab-grid-cell {
+  stroke: var(--lab-success);
+  fill: var(--lab-success-fill);
+}
+.lab-grid-world .lab-grid-cell-group.role-error .lab-grid-cell {
+  stroke: var(--lab-error);
+  fill: var(--lab-error-fill);
+}
+.lab-grid-world .lab-grid-cell-group.role-extra .lab-grid-cell {
+  stroke: var(--lab-extra);
+  fill: var(--lab-extra-fill);
+}
+.lab-grid-world .lab-grid-cell-group.role-inactive .lab-grid-cell {
+  stroke: var(--lab-inactive);
+  stroke-dasharray: 5 3;
+}
+
+.lab-grid-world .lab-grid-tint { pointer-events: none; }
+.lab-grid-world .lab-grid-tint.role-success { fill: var(--lab-success); }
+.lab-grid-world .lab-grid-tint.role-error { fill: var(--lab-error); }
+.lab-grid-world .lab-grid-tint.role-active { fill: var(--lab-active); }
+.lab-grid-world .lab-grid-tint.role-candidate { fill: var(--lab-candidate); }
+.lab-grid-world .lab-grid-tint.role-extra { fill: var(--lab-extra); }
+
+.lab-grid-world .lab-grid-wall-bg {
+  fill: var(--lab-inactive-fill);
+}
+.lab-grid-world .lab-hatch-line {
+  stroke: var(--lab-muted);
+  stroke-width: 1.4;
+  opacity: 0.65;
+}
+
+.lab-grid-world .lab-grid-axis,
+.lab-grid-world .lab-grid-cell-label {
+  fill: var(--lab-muted);
+  font-size: 12px;
+}
+.lab-grid-world .lab-grid-value {
+  font-size: 16px;
+  font-weight: 700;
+  fill: currentColor;
+}
+.lab-grid-world .lab-grid-policy {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--lab-muted);
+  letter-spacing: 0.5px;
+}
+.lab-grid-world .lab-grid-terminal-glyph {
+  font-size: 14px;
+  font-weight: 700;
+  fill: currentColor;
+}
+.lab-grid-world .lab-grid-terminal-reward {
+  font-size: 12px;
+  font-weight: 600;
+  fill: currentColor;
+}
+.lab-grid-world .lab-grid-cell-group.role-success .lab-grid-terminal-glyph { fill: var(--lab-success); }
+.lab-grid-world .lab-grid-cell-group.role-error .lab-grid-terminal-glyph { fill: var(--lab-error); }
+
+.lab-grid-world .lab-grid-selected {
+  fill: none;
+  stroke: var(--lab-candidate);
+  stroke-width: 3;
+  stroke-dasharray: 6 3;
+  pointer-events: none;
+}
+.lab-grid-world .lab-grid-trail {
+  fill: none;
+  stroke: var(--lab-candidate);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.lab-grid-world .lab-grid-trail-dot {
+  fill: var(--lab-candidate);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.lab-grid-world .lab-grid-agent-circle { fill: var(--lab-active); }
+.lab-grid-world .lab-grid-agent-text {
+  fill: var(--lab-bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------- state diagram */
+.lab-state-diagram .lab-edge {
+  fill: none;
+  stroke: var(--lab-inactive);
+  stroke-width: 1.7;
+}
+.lab-state-diagram .lab-edge.role-active { stroke: var(--lab-active); }
+.lab-state-diagram .lab-edge.role-candidate { stroke: var(--lab-candidate); stroke-dasharray: 5 3; }
+.lab-state-diagram .lab-edge.role-success { stroke: var(--lab-success); }
+.lab-state-diagram .lab-edge.role-error { stroke: var(--lab-error); stroke-width: 2.4; }
+.lab-state-diagram .lab-edge.role-extra { stroke: var(--lab-extra); }
+.lab-state-diagram .lab-edge.role-inactive { stroke: var(--lab-inactive); stroke-dasharray: 4 4; }
+
+.lab-state-diagram .lab-arrow-head { fill: var(--lab-inactive); }
+.lab-state-diagram .lab-arrow-head.role-active { fill: var(--lab-active); }
+.lab-state-diagram .lab-arrow-head.role-candidate { fill: var(--lab-candidate); }
+.lab-state-diagram .lab-arrow-head.role-success { fill: var(--lab-success); }
+.lab-state-diagram .lab-arrow-head.role-error { fill: var(--lab-error); }
+.lab-state-diagram .lab-arrow-head.role-extra { fill: var(--lab-extra); }
+.lab-state-diagram .lab-arrow-head.role-inactive { fill: var(--lab-inactive); }
+
+.lab-state-diagram .lab-node-circle {
+  fill: var(--lab-surface);
+  stroke: var(--lab-border);
+  stroke-width: 2;
+}
+.lab-state-diagram .lab-node.role-active .lab-node-circle { stroke: var(--lab-active); }
+.lab-state-diagram .lab-node.role-success .lab-node-circle {
+  stroke: var(--lab-success);
+  fill: var(--lab-success-fill);
+}
+.lab-state-diagram .lab-node.role-error .lab-node-circle {
+  stroke: var(--lab-error);
+  fill: var(--lab-error-fill);
+}
+.lab-state-diagram .lab-node.role-candidate .lab-node-circle {
+  stroke: var(--lab-candidate);
+  fill: var(--lab-candidate-fill);
+}
+.lab-state-diagram .lab-node.role-extra .lab-node-circle {
+  stroke: var(--lab-extra);
+  fill: var(--lab-extra-fill);
+}
+.lab-state-diagram .lab-node.role-inactive .lab-node-circle {
+  stroke: var(--lab-inactive);
+  stroke-dasharray: 5 3;
+}
+
+.lab-state-diagram .lab-node-label {
+  font-weight: 600;
+  fill: currentColor;
+}
+.lab-state-diagram .lab-edge-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: currentColor;
+  paint-order: stroke;
+  stroke: var(--lab-bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+/* -------------------------------------------------------------- network */
+.lab-network-view .lab-network-weight {
+  stroke: var(--lab-inactive);
+  stroke-width: 1;
+  opacity: 0.22;
+}
+.lab-network-view .lab-network-circle {
+  stroke-width: 2;
+  fill: var(--lab-surface);
+  stroke: var(--lab-border);
+}
+.lab-network-view .lab-network-node.kind-input .lab-network-circle {
+  stroke: var(--lab-active);
+  fill: var(--lab-active-fill);
+}
+.lab-network-view .lab-network-node.kind-hidden .lab-network-circle {
+  stroke: var(--lab-extra);
+  fill: var(--lab-extra-fill);
+}
+.lab-network-view .lab-network-node.kind-output .lab-network-circle {
+  stroke: var(--lab-success);
+  fill: var(--lab-success-fill);
+}
+.lab-network-view .lab-network-activation {
+  fill: var(--lab-active);
+  pointer-events: none;
+}
+.lab-network-view .lab-network-highlight {
+  fill: none;
+  stroke: var(--lab-candidate);
+  stroke-width: 2.5;
+  stroke-dasharray: 4 2;
+}
+.lab-network-view .lab-network-column-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  fill: currentColor;
+}
+.lab-network-view .lab-network-shape {
+  font-size: 12px;
+  fill: var(--lab-muted);
+}
+.lab-network-view .lab-network-ellipsis {
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--lab-muted);
+}
+.lab-network-view .lab-network-node title { pointer-events: none; }
+
+.lab-empty {
+  fill: var(--lab-muted);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-grid-world .lab-grid-cell { transition: none; }
+}

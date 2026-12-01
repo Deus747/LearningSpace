@@ -1,0 +1,394 @@
+/*!
+ * Quiz and flashcard blocks — Lab.Quiz / Lab.Flashcards.
+ * Uses the semantic role variables from lab.css; every state is also encoded
+ * with a glyph and words, never colour alone.
+ */
+
+.lab-quiz,
+.lab-flashcards {
+  margin: 1.5rem 0;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: var(--lab-surface, transparent);
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius, 12px);
+  color: var(--lab-fg, inherit);
+}
+
+.lab-quiz-title,
+.lab-flashcards-title {
+  margin: 0 0 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lab-muted, #6b7280);
+}
+
+/* ---------- Quiz ---------- */
+
+.lab-quiz .lab-quiz-fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.lab-quiz .lab-quiz-question {
+  display: block;
+  margin: 0 0 0.7rem;
+  padding: 0;
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--lab-fg, inherit);
+}
+
+.lab-quiz-options {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.lab-quiz-option {
+  padding: 0.55rem 0.7rem;
+  background: var(--lab-bg, transparent);
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius-sm, 8px);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lab-quiz-option:hover {
+  border-color: var(--lab-active, #2563eb);
+}
+
+.lab-quiz-option:focus-within {
+  outline: 2px solid var(--lab-active, #2563eb);
+  outline-offset: 2px;
+}
+
+.lab-quiz .lab-quiz-option-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.lab-quiz input[type="radio"],
+.lab-quiz input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--lab-active, #2563eb);
+}
+
+.lab-quiz-mark {
+  flex: 0 0 1.1em;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--lab-muted, #6b7280);
+}
+
+.lab-quiz-option-text {
+  flex: 1 1 auto;
+}
+
+.lab-quiz-option-state {
+  display: block;
+  margin: 0.35rem 0 0 2.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lab-quiz-option-state:empty {
+  display: none;
+}
+
+.lab-quiz-why {
+  display: block;
+  margin: 0.45rem 0 0 2.85rem;
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--lab-muted, #6b7280);
+}
+
+.lab-quiz-why[hidden] {
+  display: none;
+}
+
+.lab-quiz-option.is-correct {
+  border-color: var(--lab-success, #15803d);
+  background: var(--lab-success-fill, rgba(21, 128, 61, 0.1));
+}
+
+.lab-quiz-option.is-correct .lab-quiz-mark,
+.lab-quiz-option.is-correct .lab-quiz-option-state {
+  color: var(--lab-success, #15803d);
+}
+
+.lab-quiz-option.is-missed {
+  border-style: dashed;
+  border-color: var(--lab-success, #15803d);
+}
+
+.lab-quiz-option.is-missed .lab-quiz-mark,
+.lab-quiz-option.is-missed .lab-quiz-option-state {
+  color: var(--lab-success, #15803d);
+}
+
+.lab-quiz-option.is-incorrect {
+  border-width: 2px;
+  border-color: var(--lab-error, #b91c1c);
+  background: var(--lab-error-fill, rgba(185, 28, 28, 0.1));
+}
+
+.lab-quiz-option.is-incorrect .lab-quiz-mark,
+.lab-quiz-option.is-incorrect .lab-quiz-option-state {
+  color: var(--lab-error, #b91c1c);
+}
+
+.lab-quiz-feedback {
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  background: var(--lab-bg, transparent);
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius-sm, 8px);
+}
+
+.lab-quiz-feedback:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.lab-quiz-feedback.is-correct {
+  border-left: 4px solid var(--lab-success, #15803d);
+  background: var(--lab-success-fill, rgba(21, 128, 61, 0.1));
+}
+
+.lab-quiz-feedback.is-incorrect {
+  border-left: 4px solid var(--lab-error, #b91c1c);
+  background: var(--lab-error-fill, rgba(185, 28, 28, 0.1));
+}
+
+.lab-quiz-hint {
+  margin: 0.85rem 0 0;
+  font-size: 0.9rem;
+}
+
+.lab-quiz-hint summary {
+  cursor: pointer;
+  color: var(--lab-active, #2563eb);
+  font-weight: 600;
+}
+
+.lab-quiz-hint-text {
+  margin: 0.45rem 0 0;
+  color: var(--lab-muted, #6b7280);
+}
+
+.lab-quiz-error,
+.lab-flashcards-error {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  color: var(--lab-error, #b91c1c);
+  background: var(--lab-error-fill, rgba(185, 28, 28, 0.1));
+  border-left: 4px solid var(--lab-error, #b91c1c);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+/* ---------- Controls shared by quiz and flashcards ---------- */
+
+.lab-quiz-controls,
+.lab-flashcards-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.95rem;
+}
+
+.lab-quiz .lab-quiz-controls button,
+.lab-flashcards .lab-flashcards-controls button {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  min-height: 2.5rem;
+  padding: 0.48rem 0.85rem;
+  color: var(--lab-fg, currentColor);
+  background: var(--lab-bg, var(--lab-surface, transparent));
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius-sm, 8px);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lab-quiz .lab-quiz-controls button:hover:not(:disabled),
+.lab-flashcards .lab-flashcards-controls button:hover:not(:disabled) {
+  border-color: var(--lab-active, #2563eb);
+  background: var(--lab-active-fill, rgba(37, 99, 235, 0.12));
+}
+
+.lab-quiz .lab-quiz-controls button:active:not(:disabled),
+.lab-flashcards .lab-flashcards-controls button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.lab-quiz .lab-quiz-controls button:focus-visible,
+.lab-flashcards .lab-flashcards-controls button:focus-visible {
+  outline: 3px solid var(--lab-active, #2563eb);
+  outline-offset: 2px;
+}
+
+.lab-quiz .lab-quiz-controls button:disabled,
+.lab-flashcards .lab-flashcards-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lab-quiz .lab-quiz-controls button.lab-quiz-check {
+  font-weight: 600;
+  color: var(--lab-active, #2563eb);
+  border-color: var(--lab-active, #2563eb);
+  background: var(--lab-active-fill, rgba(37, 99, 235, 0.12));
+}
+
+/* ---------- Flashcards ---------- */
+
+.lab-flashcard-counter {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lab-muted, #6b7280);
+}
+
+.lab-flashcard-stage {
+  margin: 0 0 0.9rem;
+  perspective: 1200px;
+}
+
+.lab-flashcards .lab-flashcard {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(9.5rem, 24vh, 13rem);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font: inherit;
+  text-align: left;
+  color: var(--lab-fg, inherit);
+  background: var(--lab-bg, transparent);
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius, 12px);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.lab-flashcards .lab-flashcard:hover:not(:disabled) {
+  border-color: var(--lab-active, #2563eb);
+}
+
+.lab-flashcards .lab-flashcard:focus-visible {
+  outline: 2px solid var(--lab-active, #2563eb);
+  outline-offset: 3px;
+}
+
+.lab-flashcards .lab-flashcard:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lab-flashcard-inner {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-style: preserve-3d;
+  transition: transform 0.32s ease;
+}
+
+.lab-flashcard.is-flipped .lab-flashcard-inner {
+  transform: rotateY(180deg);
+}
+
+.lab-flashcard-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem 1.4rem;
+  overflow: auto;
+  font-size: clamp(1.02rem, 0.6vw + 0.95rem, 1.3rem);
+  line-height: 1.45;
+  text-align: center;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.lab-flashcard-front {
+  background: var(--lab-bg, transparent);
+}
+
+.lab-flashcard-back {
+  background: var(--lab-surface, transparent);
+  border-radius: var(--lab-radius, 12px);
+  transform: rotateY(180deg);
+}
+
+.lab-flashcards .lab-status {
+  margin: 0.6rem 0 0;
+}
+
+@media (max-width: 32rem) {
+  .lab-quiz,
+  .lab-flashcards {
+    padding: 0.9rem 1rem 1rem;
+  }
+
+  .lab-quiz .lab-quiz-controls button,
+  .lab-flashcards .lab-flashcards-controls button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-quiz-option,
+  .lab-quiz .lab-quiz-controls button,
+  .lab-flashcards .lab-flashcards-controls button {
+    transition: none;
+  }
+
+  /* No 3D rotation: swap faces instantly, keep the same card layout. */
+  .lab-flashcard-inner {
+    transition: none;
+    transform: none !important;
+  }
+
+  .lab-flashcard-back {
+    transform: none;
+    visibility: hidden;
+  }
+
+  .lab-flashcard.is-flipped .lab-flashcard-front {
+    visibility: hidden;
+  }
+
+  .lab-flashcard.is-flipped .lab-flashcard-back {
+    visibility: visible;
+  }
+}

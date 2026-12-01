@@ -1,0 +1,232 @@
+/* =============================================================================
+ * LearningSpace — plots.css (owner: RLVIZ agent)
+ * Styles for Lab.BarChart, Lab.LinePlot, Lab.LossCurve, Lab.Heatmap.
+ * Role colours come from the shared --lab-* tokens; identity is redundant:
+ * signed value labels, dash patterns, marker shapes and printed numbers.
+ * ========================================================================== */
+
+.lab-bar-chart,
+.lab-line-plot,
+.lab-loss-curve,
+.lab-heatmap {
+  color: var(--lab-fg);
+  margin: 1rem 0;
+}
+
+.lab-bar-chart svg,
+.lab-line-plot svg,
+.lab-loss-curve svg,
+.lab-heatmap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.lab-bar-chart svg text,
+.lab-line-plot svg text,
+.lab-loss-curve svg text,
+.lab-heatmap svg text {
+  font-family: inherit;
+  fill: currentColor;
+}
+
+.lab-viz-caption {
+  margin: 0.5rem 0 0;
+  font-size: 0.84rem;
+  color: var(--lab-muted);
+}
+
+.lab-annotations {
+  margin: 0.4rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.82rem;
+  color: var(--lab-muted);
+}
+.lab-annotations li { margin: 0.15rem 0; }
+
+/* --------------------------------------------------------------- shared */
+.lab-plot-axis {
+  stroke: var(--lab-muted);
+  stroke-width: 1;
+}
+.lab-plot-gridline {
+  stroke: var(--lab-border);
+  stroke-width: 1;
+  opacity: 0.75;
+}
+.lab-plot-zero {
+  stroke: var(--lab-fg);
+  stroke-width: 1.25;
+  opacity: 0.55;
+}
+.lab-plot-tick {
+  fill: var(--lab-muted);
+  font-size: 12px;
+}
+.lab-axis-label {
+  fill: var(--lab-muted);
+  font-size: 12.5px;
+}
+.lab-ref-line {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-dasharray: 6 4;
+  opacity: 0.8;
+}
+.lab-ref-line.role-inactive { stroke: var(--lab-inactive); }
+.lab-ref-line.role-active { stroke: var(--lab-active); }
+.lab-ref-line.role-candidate { stroke: var(--lab-candidate); }
+.lab-ref-line.role-success { stroke: var(--lab-success); }
+.lab-ref-line.role-error { stroke: var(--lab-error); }
+.lab-ref-line.role-extra { stroke: var(--lab-extra); }
+.lab-ref-label {
+  font-size: 12px;
+  fill: var(--lab-muted);
+}
+.lab-ref-label.role-candidate { fill: var(--lab-candidate); }
+.lab-ref-label.role-active { fill: var(--lab-active); }
+.lab-ref-label.role-success { fill: var(--lab-success); }
+.lab-ref-label.role-error { fill: var(--lab-error); }
+.lab-ref-label.role-extra { fill: var(--lab-extra); }
+
+/* ------------------------------------------------------------- bar chart */
+.lab-bar-chart .lab-bar-item.role-active .lab-bar-rect { fill: var(--lab-active); }
+.lab-bar-chart .lab-bar-item.role-candidate .lab-bar-rect { fill: var(--lab-candidate); }
+.lab-bar-chart .lab-bar-item.role-success .lab-bar-rect { fill: var(--lab-success); }
+.lab-bar-chart .lab-bar-item.role-error .lab-bar-rect { fill: var(--lab-error); }
+.lab-bar-chart .lab-bar-item.role-extra .lab-bar-rect { fill: var(--lab-extra); }
+.lab-bar-chart .lab-bar-item.role-inactive .lab-bar-rect {
+  fill: var(--lab-inactive);
+  fill-opacity: 0.45;
+}
+.lab-bar-chart .lab-bar-value {
+  font-size: 12px;
+  font-weight: 700;
+  fill: currentColor;
+}
+.lab-bar-chart .lab-bar-category {
+  font-size: 12px;
+  fill: var(--lab-muted);
+}
+.lab-bar-chart .lab-bar-annotation {
+  font-size: 12px;
+  font-weight: 600;
+}
+.lab-bar-chart .lab-bar-annotation.role-candidate { fill: var(--lab-candidate); }
+.lab-bar-chart .lab-bar-annotation.role-success { fill: var(--lab-success); }
+.lab-bar-chart .lab-bar-annotation.role-error { fill: var(--lab-error); }
+.lab-bar-chart .lab-bar-annotation.role-active { fill: var(--lab-active); }
+.lab-bar-chart .lab-bar-annotation.role-extra { fill: var(--lab-extra); }
+
+/* ------------------------------------------------------------- line plot */
+.lab-line-plot .lab-series-line {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lab-line-plot .lab-series-line.role-active { stroke: var(--lab-active); }
+.lab-line-plot .lab-series-line.role-candidate { stroke: var(--lab-candidate); }
+.lab-line-plot .lab-series-line.role-success { stroke: var(--lab-success); }
+.lab-line-plot .lab-series-line.role-error { stroke: var(--lab-error); }
+.lab-line-plot .lab-series-line.role-extra { stroke: var(--lab-extra); }
+.lab-line-plot .lab-series-line.role-inactive { stroke: var(--lab-inactive); }
+
+.lab-line-plot .lab-series-band { stroke: none; }
+.lab-line-plot .lab-series-band.role-active { fill: var(--lab-active-fill); }
+.lab-line-plot .lab-series-band.role-candidate { fill: var(--lab-candidate-fill); }
+.lab-line-plot .lab-series-band.role-success { fill: var(--lab-success-fill); }
+.lab-line-plot .lab-series-band.role-error { fill: var(--lab-error-fill); }
+.lab-line-plot .lab-series-band.role-extra { fill: var(--lab-extra-fill); }
+.lab-line-plot .lab-series-band.role-inactive { fill: var(--lab-inactive-fill); }
+
+.lab-line-plot .lab-series-marker { stroke-width: 1.5; }
+.lab-line-plot .lab-series-marker.role-active { fill: var(--lab-active); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.role-candidate { fill: var(--lab-candidate); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.role-success { fill: var(--lab-success); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.role-error { fill: var(--lab-error); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.role-extra { fill: var(--lab-extra); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.role-inactive { fill: var(--lab-inactive); stroke: var(--lab-bg); }
+.lab-line-plot .lab-series-marker.is-ring { fill: var(--lab-surface); }
+
+/* ------------------------------------------------------------- loss curve */
+.lab-loss-curve .lab-loss-curve {
+  fill: none;
+  stroke: var(--lab-active);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lab-loss-curve .lab-iterate-segment {
+  stroke: var(--lab-candidate);
+  stroke-width: 1.3;
+  opacity: 0.85;
+}
+.lab-loss-curve .lab-loss-arrowhead { fill: var(--lab-candidate); }
+.lab-loss-curve .lab-iterate-dot {
+  fill: var(--lab-candidate);
+  stroke: var(--lab-bg);
+  stroke-width: 1.5;
+}
+.lab-loss-curve .lab-iterate-ring {
+  fill: none;
+  stroke: var(--lab-candidate);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+.lab-loss-curve .lab-iterate-label {
+  font-size: 12px;
+  fill: var(--lab-candidate);
+}
+.lab-loss-curve .lab-iterate-label.is-active { font-weight: 700; }
+.lab-loss-curve .lab-tangent {
+  stroke: var(--lab-extra);
+  stroke-width: 1.4;
+  stroke-dasharray: 7 4;
+}
+
+/* ---------------------------------------------------------------- heatmap */
+.lab-heatmap .lab-heat-cell {
+  fill: var(--lab-surface);
+  stroke: var(--lab-border);
+  stroke-width: 1;
+}
+.lab-heatmap .lab-heat-tint.role-success { fill: var(--lab-success); }
+.lab-heatmap .lab-heat-tint.role-error { fill: var(--lab-error); }
+.lab-heatmap .lab-heat-tint.role-active { fill: var(--lab-active); }
+.lab-heatmap .lab-heat-tint.role-candidate { fill: var(--lab-candidate); }
+.lab-heatmap .lab-heat-value {
+  fill: currentColor;
+  font-weight: 700;
+}
+.lab-heatmap .lab-heat-value.is-empty {
+  fill: var(--lab-muted);
+  font-weight: 400;
+}
+.lab-heatmap .lab-heat-row-label,
+.lab-heatmap .lab-heat-col-label {
+  fill: var(--lab-muted);
+  font-size: 12px;
+}
+.lab-heatmap .lab-heat-highlight {
+  fill: none;
+  stroke: var(--lab-candidate);
+  stroke-width: 2.6;
+}
+.lab-heatmap .lab-heat-highlight-glyph {
+  fill: var(--lab-candidate);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lab-empty {
+  fill: var(--lab-muted);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-bar-chart .lab-bar-rect {
+    transition: none;
+  }
+}

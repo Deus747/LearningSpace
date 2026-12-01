@@ -111,4 +111,8 @@
   .lab-stepper.lab-controls button {
     transition: none;
   }
+
+  .lab-stepper.lab-controls button:active:not(:disabled) {
+    transform: none;
+  }
 }

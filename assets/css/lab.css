@@ -1,0 +1,1044 @@
+/*!
+ * Learning Lab — shared design system.
+ *
+ * This file owns the site's design tokens, article layout, lesson-page blocks
+ * and the reusable `.lab*` component shell. Component-specific CSS lives in
+ * `assets/css/components/` and is loaded after this file.
+ *
+ * Public API (lesson authors may rely on these):
+ *   Tokens:   --lab-active, --lab-candidate, --lab-success, --lab-error,
+ *             --lab-inactive, --lab-extra, --lab-fg, --lab-bg, --lab-surface,
+ *             --lab-border, --lab-muted, plus <role>-fill for each role.
+ *   Cards:    .lab-card, .lab-card-title, .lab-card-body, .lab-card-caption
+ *   Labs:     .lab, .lab-controls, .lab-status, .lab-legend, .lab-readout,
+ *             .lab-slider, .lab-grid, .lab-prediction, .lab-observe
+ *   Lesson:   .lesson-meta, .revision-table, .lesson-nav
+ *   Roles:    .role-active, .role-candidate, .role-success, .role-error,
+ *             .role-inactive, .role-extra, .role-default
+ *   Tones:    .tone-active, .tone-candidate, .tone-success, .tone-error,
+ *             .tone-inactive, .tone-extra, .tone-default
+ *
+ * The palette is defined once here for light and dark mode. Never hard-code
+ * semantic colours in lessons or component files; use these variables.
+ */
+
+/* ==========================================================================
+   Design tokens
+   ========================================================================== */
+
+:root {
+  /* Semantic roles — light theme (contract palette). */
+  --lab-active: #2563eb;
+  --lab-active-fill: rgba(37, 99, 235, 0.10);
+  --lab-candidate: #b45309;
+  --lab-candidate-fill: rgba(180, 83, 9, 0.12);
+  --lab-success: #15803d;
+  --lab-success-fill: rgba(21, 128, 61, 0.10);
+  --lab-error: #b91c1c;
+  --lab-error-fill: rgba(185, 28, 28, 0.10);
+  --lab-inactive: #6b7280;
+  --lab-inactive-fill: rgba(107, 114, 128, 0.12);
+  --lab-extra: #7e22ce;
+  --lab-extra-fill: rgba(126, 34, 206, 0.10);
+
+  /* Surfaces and text. */
+  --lab-fg: #1f2937;
+  --lab-bg: #ffffff;
+  --lab-surface: #f8fafc;
+  --lab-border: #e2e8f0;
+  --lab-muted: #64748b;
+
+  /* Shape and type. */
+  --lab-radius: 12px;
+  --lab-radius-sm: 8px;
+  --lab-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+body.quarto-dark {
+  /* Semantic roles — dark theme (contract palette). */
+  --lab-active: #60a5fa;
+  --lab-active-fill: rgba(96, 165, 250, 0.18);
+  --lab-candidate: #fbbf24;
+  --lab-candidate-fill: rgba(251, 191, 36, 0.16);
+  --lab-success: #4ade80;
+  --lab-success-fill: rgba(74, 222, 128, 0.16);
+  --lab-error: #f87171;
+  --lab-error-fill: rgba(248, 113, 113, 0.18);
+  --lab-inactive: #9ca3af;
+  --lab-inactive-fill: rgba(156, 163, 175, 0.16);
+  --lab-extra: #c084fc;
+  --lab-extra-fill: rgba(192, 132, 252, 0.18);
+
+  /* Surfaces and text. */
+  --lab-fg: #e6edf3;
+  --lab-bg: #222222;
+  --lab-surface: #2b2d31;
+  --lab-border: #3d444d;
+  --lab-muted: #9aa4b2;
+}
+
+/* ==========================================================================
+   Article layout and typography
+   ========================================================================== */
+
+#quarto-document-content {
+  --lab-prose-width: 52rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+
+/* Keep prose readable while allowing labs, tables and diagrams to use the
+   full article width. */
+#quarto-document-content > p,
+#quarto-document-content > ul,
+#quarto-document-content > ol,
+#quarto-document-content > dl,
+#quarto-document-content > blockquote,
+#quarto-document-content > h1,
+#quarto-document-content > h2,
+#quarto-document-content > h3,
+#quarto-document-content > h4,
+#quarto-document-content > pre,
+#quarto-document-content > div.sourceCode,
+#quarto-document-content > details,
+#quarto-document-content > .callout,
+#quarto-document-content > .lesson-meta,
+#quarto-document-content > .lab-prediction,
+#quarto-document-content > .lab-observe,
+#quarto-document-content > .lesson-nav {
+  max-width: var(--lab-prose-width);
+}
+
+#quarto-document-content h2 {
+  margin-top: 2.25rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--lab-border);
+}
+
+#quarto-document-content h3 {
+  margin-top: 1.6rem;
+}
+
+#quarto-document-content :is(h1, h2, h3, h4) {
+  scroll-margin-top: 4.5rem;
+}
+
+#title-block-header {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--lab-border);
+}
+
+#title-block-header .title {
+  letter-spacing: -0.02em;
+}
+
+#title-block-header .subtitle {
+  max-width: 52rem;
+  color: var(--lab-muted);
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   Cards and interactive lab containers
+   ========================================================================== */
+
+.lab-card,
+.lab {
+  box-sizing: border-box;
+}
+
+.lab-card {
+  margin: 1.5rem 0;
+  padding: 1.1rem;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+}
+
+figure.lab-card {
+  margin: 1.5rem 0;
+}
+
+.lab-card-title {
+  margin: 0 0 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: var(--lab-fg);
+  font-style: normal;
+  text-align: left;
+}
+
+.lab-card-body > :first-child {
+  margin-top: 0;
+}
+
+.lab-card-body > :last-child {
+  margin-bottom: 0;
+}
+
+.lab-card-caption {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--lab-muted);
+  font-style: normal;
+  text-align: left;
+}
+
+.lab-card + .lab-card {
+  margin-top: 0.9rem;
+}
+
+.lab {
+  position: relative;
+  max-width: 100%;
+  margin: 1.5rem 0;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  overflow-x: auto;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+}
+
+.lab > :first-child {
+  margin-top: 0;
+}
+
+.lab > :last-child {
+  margin-bottom: 0;
+}
+
+.lab .lab-card {
+  background: var(--lab-bg);
+}
+
+.lab :where(p) {
+  margin: 0.5rem 0;
+  line-height: 1.55;
+}
+
+.lab :where(h3, h4) {
+  margin-top: 1rem;
+}
+
+/* Form labels are deliberately low-specificity so component styles
+   (for example the stepper's "Speed" label) can override them. */
+.lab :where(label) {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--lab-fg);
+}
+
+/* ==========================================================================
+   Controls and inputs
+   ========================================================================== */
+
+.lab-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.9rem 0;
+}
+
+.lab-speed {
+  margin-bottom: 0;
+}
+
+.lab button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.48rem 0.85rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease, transform 0.05s ease;
+}
+
+.lab button:hover:not(:disabled) {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+}
+
+.lab button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.lab button:focus-visible {
+  outline: 3px solid var(--lab-active);
+  outline-offset: 2px;
+}
+
+.lab button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lab button[aria-pressed="true"] {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+  color: var(--lab-active);
+}
+
+.lab :where(select) {
+  max-width: 100%;
+  padding: 0.4rem 0.6rem;
+  color: var(--lab-fg);
+  background: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.lab :where(input[type="number"], input[type="text"]) {
+  max-width: 100%;
+  width: 8rem;
+  padding: 0.45rem 0.6rem;
+  color: var(--lab-fg);
+  background: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.lab :where(input[type="range"]) {
+  width: 100%;
+  height: 1.6rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--lab-active);
+  cursor: pointer;
+}
+
+.lab :where(input, select, button):focus-visible {
+  outline: 3px solid var(--lab-active);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Live status, legend, readouts and sliders
+   ========================================================================== */
+
+.lab-status {
+  min-height: 2.6em;
+  margin: 0.85rem 0 0.25rem;
+  padding: 0.55rem 0.7rem;
+  border-left: 3px solid var(--lab-active);
+  border-radius: 0 var(--lab-radius-sm) var(--lab-radius-sm) 0;
+  background: var(--lab-active-fill);
+  color: var(--lab-fg);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.lab-status:empty {
+  background: transparent;
+  border-left-color: var(--lab-border);
+}
+
+.lab-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--lab-muted);
+}
+
+.lab-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  margin: 0;
+  padding: 0;
+}
+
+.lab-legend-swatch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.3em;
+  block-size: 1.3em;
+  padding: 0 0.15em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background-color: var(--role-fill, transparent);
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lab-legend-label {
+  color: var(--lab-muted);
+}
+
+.lab-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.9rem 0;
+  color: var(--lab-fg);
+}
+
+.lab-readout-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--lab-muted);
+}
+
+.lab-readout-value {
+  font-size: clamp(2rem, 5vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+}
+
+.lab-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.9rem 0;
+}
+
+.lab-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.lab-slider-label {
+  display: block;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--lab-fg);
+}
+
+.lab-slider-value {
+  flex: none;
+  color: var(--lab-active);
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-slider-input {
+  width: 100%;
+  margin: 0.1rem 0 0;
+  accent-color: var(--lab-active);
+  cursor: pointer;
+}
+
+.lab-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-slider-tick {
+  flex: 1 1 0;
+}
+
+.lab-slider-tick:first-child {
+  text-align: left;
+}
+
+.lab-slider-tick:not(:first-child):not(:last-child) {
+  text-align: center;
+}
+
+.lab-slider-tick:last-child {
+  text-align: right;
+}
+
+/* ==========================================================================
+   Lesson prompts
+   ========================================================================== */
+
+.lab-prediction,
+.lab-observe {
+  margin: 1.25rem 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--lab-candidate);
+  border-left-width: 3px;
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-candidate-fill);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.lab-observe {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+}
+
+.lab-prediction > :first-child,
+.lab-observe > :first-child {
+  margin-top: 0;
+}
+
+.lab-prediction > :last-child,
+.lab-observe > :last-child {
+  margin-bottom: 0;
+}
+
+.lab-prediction strong:first-child,
+.lab-observe strong:first-child {
+  color: var(--lab-candidate);
+}
+
+.lab-observe strong:first-child {
+  color: var(--lab-active);
+}
+
+/* ==========================================================================
+   Lesson blocks
+   ========================================================================== */
+
+.lesson-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem 1.5rem;
+  margin: 1.5rem 0;
+  padding: 1rem 1.15rem;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.lesson-meta h3,
+.lesson-meta h4 {
+  margin: 0 0 0.4rem;
+  padding: 0;
+  border: 0;
+  color: var(--lab-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lesson-meta ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.lesson-meta li + li {
+  margin-top: 0.2rem;
+}
+
+.revision-table {
+  margin: 1.25rem 0;
+  overflow-x: auto;
+}
+
+.revision-table > table,
+table.revision-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.revision-table th,
+.revision-table td,
+table.revision-table th,
+table.revision-table td {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--lab-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.revision-table thead th,
+table.revision-table thead th {
+  background: var(--lab-surface);
+  font-weight: 700;
+}
+
+.revision-table tbody tr:nth-child(even),
+table.revision-table tbody tr:nth-child(even) {
+  background: rgba(128, 128, 128, 0.06);
+}
+
+/* Generic content tables (Quarto markdown tables, listings). */
+#quarto-document-content table:not(.revision-table) {
+  width: 100%;
+  margin: 1rem 0 1.25rem;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+
+#quarto-document-content table:not(.revision-table) th,
+#quarto-document-content table:not(.revision-table) td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--lab-border);
+  vertical-align: top;
+}
+
+#quarto-document-content table:not(.revision-table) thead th {
+  background: var(--lab-surface);
+  border-top: 1px solid var(--lab-border);
+  font-weight: 700;
+}
+
+#quarto-document-content table:not(.revision-table) tbody tr:last-child td {
+  border-bottom: 1px solid var(--lab-border);
+}
+
+#quarto-document-content details {
+  margin: 1rem 0;
+  padding: 0.75rem 0.95rem;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+}
+
+#quarto-document-content details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--lab-fg);
+}
+
+#quarto-document-content details > summary:hover {
+  color: var(--lab-active);
+}
+
+#quarto-document-content details > summary:focus-visible {
+  outline: 3px solid var(--lab-active);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+#quarto-document-content details[open] > summary {
+  margin-bottom: 0.6rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px dashed var(--lab-border);
+}
+
+#quarto-document-content details > :last-child {
+  margin-bottom: 0;
+}
+
+#quarto-document-content blockquote {
+  margin: 1.25rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--lab-muted);
+  border-radius: 0 var(--lab-radius-sm) var(--lab-radius-sm) 0;
+  background: var(--lab-surface);
+  color: var(--lab-fg);
+  font-size: 0.95rem;
+}
+
+#quarto-document-content blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Keep displayed code quiet and copyable. */
+#quarto-document-content div.sourceCode,
+#quarto-document-content pre {
+  margin: 1rem 0 1.25rem;
+}
+
+#quarto-document-content pre {
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+}
+
+#quarto-document-content pre code {
+  font-family: var(--lab-font-mono);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+#quarto-document-content :not(pre) > code:not(.sourceCode) {
+  padding: 0.08em 0.35em;
+  border: 1px solid var(--lab-border);
+  border-radius: 4px;
+  background: var(--lab-surface);
+  font-size: 0.88em;
+}
+
+#quarto-document-content .callout {
+  margin: 1.25rem 0;
+  border-radius: var(--lab-radius-sm);
+}
+
+#quarto-document-content .callout .callout-title {
+  font-weight: 700;
+}
+
+.lesson-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--lab-border);
+  font-size: 0.9rem;
+}
+
+#quarto-document-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ==========================================================================
+   Landing page helpers
+   ========================================================================== */
+
+.subject-grid,
+.how-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0 1.75rem;
+}
+
+.subject-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+}
+
+.subject-card:hover {
+  border-color: var(--lab-active);
+}
+
+.subject-card:focus-within {
+  border-color: var(--lab-active);
+}
+
+.subject-card h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.subject-card h3 a {
+  text-decoration: none;
+}
+
+.subject-card h3 a:hover {
+  text-decoration: underline;
+}
+
+.subject-card p {
+  margin: 0;
+  color: var(--lab-muted);
+  font-size: 0.93rem;
+  line-height: 1.55;
+}
+
+.subject-kicker {
+  color: var(--lab-active) !important;
+  font-size: 0.7rem !important;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.subject-card .subject-start {
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
+.subject-card .subject-start p {
+  margin: 0;
+  color: var(--lab-fg);
+  font-size: 0.9rem;
+}
+
+.how-step {
+  padding: 1rem 1.1rem;
+  background: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-top: 3px solid var(--lab-active);
+  border-radius: var(--lab-radius);
+}
+
+.how-step h3 {
+  margin: 0 0 0.35rem;
+  padding: 0;
+  border: 0;
+  font-size: 1rem;
+}
+
+.how-step p {
+  margin: 0;
+  color: var(--lab-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.home-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1.5rem 0;
+}
+
+.home-links > p {
+  margin: 0;
+}
+
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.9rem;
+  background: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home-link:hover {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+}
+
+.home-link:focus-visible {
+  outline: 3px solid var(--lab-active);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Two-column lab utility
+   ========================================================================== */
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.lab-grid > * {
+  min-width: 0;
+}
+
+/* ==========================================================================
+   Semantic role classes for HTML elements
+   SVG components may also use these classes; they read the custom properties
+   and use `currentColor`. The legend item itself stays transparent.
+   ========================================================================== */
+
+.role-active {
+  --role-color: var(--lab-active);
+  --role-fill: var(--lab-active-fill);
+}
+
+.role-candidate {
+  --role-color: var(--lab-candidate);
+  --role-fill: var(--lab-candidate-fill);
+}
+
+.role-success {
+  --role-color: var(--lab-success);
+  --role-fill: var(--lab-success-fill);
+}
+
+.role-error {
+  --role-color: var(--lab-error);
+  --role-fill: var(--lab-error-fill);
+}
+
+.role-inactive {
+  --role-color: var(--lab-inactive);
+  --role-fill: var(--lab-inactive-fill);
+}
+
+.role-extra {
+  --role-color: var(--lab-extra);
+  --role-fill: var(--lab-extra-fill);
+}
+
+.role-default {
+  --role-color: var(--lab-fg);
+  --role-fill: var(--lab-surface);
+}
+
+.role-active,
+.role-candidate,
+.role-success,
+.role-error,
+.role-inactive,
+.role-extra {
+  color: var(--role-color);
+}
+
+.role-active:not(.lab-legend-item),
+.role-candidate:not(.lab-legend-item),
+.role-success:not(.lab-legend-item),
+.role-error:not(.lab-legend-item),
+.role-inactive:not(.lab-legend-item),
+.role-extra:not(.lab-legend-item) {
+  border-color: var(--role-color);
+  background-color: var(--role-fill);
+}
+
+.role-default {
+  color: var(--lab-fg);
+}
+
+.role-default:not(.lab-legend-item) {
+  border-color: var(--lab-border);
+  background-color: var(--lab-surface);
+}
+
+.tone-default {
+  color: var(--lab-fg);
+}
+
+.tone-active {
+  color: var(--lab-active);
+}
+
+.tone-candidate {
+  color: var(--lab-candidate);
+}
+
+.tone-success {
+  color: var(--lab-success);
+}
+
+.tone-error {
+  color: var(--lab-error);
+}
+
+.tone-inactive {
+  color: var(--lab-inactive);
+}
+
+.tone-extra {
+  color: var(--lab-extra);
+}
+
+/* ==========================================================================
+   Responsive adjustments
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .lab {
+    padding: 1rem;
+    border-radius: 10px;
+  }
+
+  .lab-card {
+    padding: 0.95rem;
+  }
+
+  .lab button,
+  .lab .lab-controls button,
+  .lab .lab-stepper.lab-controls button {
+    min-height: 44px;
+    min-inline-size: 44px;
+    padding-block: 0.6rem;
+  }
+
+  .lab-controls {
+    gap: 0.5rem;
+  }
+
+  .lab-slider-head {
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  .lab-slider-input {
+    min-height: 44px;
+  }
+
+  .lab-status {
+    min-height: 3em;
+  }
+
+  .lesson-meta {
+    grid-template-columns: 1fr;
+    padding: 0.9rem 1rem;
+  }
+
+  .revision-table {
+    font-size: 0.84rem;
+  }
+
+  #quarto-document-content table:not(.revision-table) {
+    font-size: 0.85rem;
+  }
+
+  #quarto-document-content th,
+  #quarto-document-content td {
+    padding: 0.4rem 0.45rem;
+  }
+
+  #title-block-header .title {
+    font-size: 2rem;
+  }
+
+  .lab-prediction,
+  .lab-observe {
+    padding: 0.7rem 0.85rem;
+  }
+
+  .lesson-nav {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab,
+  .lab *,
+  .lab-card,
+  .lab-card * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
