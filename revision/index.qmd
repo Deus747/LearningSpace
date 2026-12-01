@@ -1,0 +1,51 @@
+---
+title: "Revision Hub"
+subtitle: "Active recall, spaced review and one equation sheet for the whole site."
+description: "How the revision system works, the key equation or invariant from every lesson, and a suggested spaced-review rhythm."
+---
+
+## How revision works
+
+Every written lesson ends with a **Quick revision** section. That section collects the lesson's invariant or core equation, a compact table and active-recall prompts. Its stable anchor is `#quick-revision`, so the links below jump straight to it.
+
+The habit this page supports is deliberately simple:
+
+1. Read the lesson and run its lab once without notes.
+2. Close the lesson and write the invariant or equation from memory.
+3. Answer the recall questions and reveal the worked solutions only afterwards.
+4. Return on the schedule below and re-derive, rather than reread.
+
+Nothing on this page stores progress. It is a static reference, not a tracker.
+
+## Master equation sheet
+
+::: {.revision-table}
+| Lesson | Key equation or invariant | Recall prompt |
+|:-------|:--------------------------|:--------------|
+| [L01 · Binary search](../learn/dsa/binary-search.qmd#quick-revision) | $m=\left\lfloor\frac{\mathrm{lo}+\mathrm{hi}}{2}\right\rfloor$. Invariant: if the target exists, at least one occurrence lies in the inclusive interval $[\mathrm{lo},\mathrm{hi}]$. | Why is the inclusive-bounds invariant enough to justify discarding half the interval? |
+| [L02 · Binary heaps](../learn/dsa/binary-heaps.qmd#quick-revision) | With 0-based indices, $\operatorname{parent}(i)=\left\lfloor\frac{i-1}{2}\right\rfloor$ and the children of $i$ are $2i+1$ and $2i+2$. Heap order must hold on every parent–child edge. | Why can a complete binary tree be stored in an array without pointers? |
+| [L03 · Graph traversal](../learn/dsa/graph-traversal.qmd#quick-revision) | A visited set guarantees each reachable vertex is processed once; BFS and DFS both run in $O(V+E)$ with adjacency lists. | What does BFS guarantee about path length that DFS does not? |
+| [L01 · Discounted returns](../learn/rl/discounted-return.qmd#quick-revision) | $G_t=R_{t+1}+\gamma G_{t+1}$, with $0\le\gamma\le1$ and $G_T=0$ at a terminal state. | Why is the first reward not multiplied by $\gamma$? |
+| [L02 · Bellman equations](../learn/rl/bellman-equations.qmd#quick-revision) | $V^\pi(s)=\sum_a \pi(a\mid s)\sum_{s',r}p(s',r\mid s,a)\left[r+\gamma V^\pi(s')\right]$. | Which expectation is being taken, and over what random variables? |
+| [L03 · Bandits](../learn/rl/bandits.qmd#quick-revision) | $Q(a)\leftarrow Q(a)+\alpha\left[R-Q(a)\right]$, with $\alpha=1/n$ for a sample average; $\varepsilon$-greedy explores with probability $\varepsilon$. | Why does $\varepsilon$-greedy keep exploring even when one action looks best? |
+:::
+
+## A suggested spaced-review rhythm
+
+The intervals below are a suggested habit, not a record of what you have done and not a claim about how memory works for everyone. Adjust them to your schedule.
+
+| Review | When | Suggested focus |
+|:-------|:-----|:----------------|
+| First | 1 day | Re-state the invariant or equation from memory, then check one boundary case. |
+| Second | 3 days | Redo one worked example without looking, including the arithmetic. |
+| Third | 7 days | Answer one recall question and explain the answer aloud or in writing. |
+| Fourth | 14 days | Connect the lesson to its neighbour: which assumption changes, and what breaks? |
+| Fifth | 30 days | Re-derive the key result from first principles and run the lab from a different starting value. |
+
+## Revision queue
+
+::: {.callout-note title="Planned — not yet written"}
+A future static page will let you assemble a revision queue by hand — choose a few lessons, print the prompts, and tick them off on paper.
+
+It is deliberately not built yet. There is no progress tracker, no `localStorage`, no cookies and no account system. For now, use the master table above as a printable checklist.
+:::

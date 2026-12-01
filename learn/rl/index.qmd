@@ -1,0 +1,49 @@
+---
+title: "Reinforcement Learning"
+subtitle: "Returns, value functions and decisions under uncertainty."
+description: "The RL curriculum: discounted returns, Bellman equations and bandits, plus the planned continuation of the track."
+---
+
+## What you will learn
+
+This track treats reinforcement learning as a sequence of modelling decisions: what a return is, what a value function must satisfy, and how an agent should act when feedback is noisy. Every written lesson pairs a derivation with a deterministic lab, runnable Python and a revision sheet at the bottom of the page.
+
+## Curriculum
+
+| # | Lesson | One-line summary | Core topics |
+|:--|:-------|:-----------------|:------------|
+| L01 | [Discounted Returns](discounted-return.qmd) | Weight future rewards by $\gamma$ and derive the recursive return. | reward sequences, discount factor, recursion, terminal convention |
+| L02 | [Bellman Equations](bellman-equations.qmd) | Express value functions as expectations over next states. | policy evaluation, state and action values, optimality, contraction intuition |
+| L03 | [Bandits](bandits.qmd) | Learn action values while balancing exploration and exploitation. | sample averages, $\varepsilon$-greedy, step size, regret |
+
+## Study path
+
+Solid arrows show the written lessons in their recommended order. Dashed arrows connect planned topics on the roadmap: a dashed box is not a written lesson yet, and a dashed arrow does not promise a publication date.
+
+```{mermaid}
+flowchart LR
+  L01["L01 · Discounted returns"] --> L02["L02 · Bellman equations"]
+  L01 --> L03["L03 · Bandits"]
+  L02 -.-> MDP["Planned · MDPs formalised"]
+  MDP -.-> DP["Planned · Dynamic programming"]
+  DP -.-> MC["Planned · Monte Carlo"]
+  MC -.-> TD["Planned · Temporal-difference learning"]
+  TD -.-> Q["Planned · Q-learning"]
+  L03 -.-> Q
+  classDef planned stroke-dasharray:5 5,fill:transparent,stroke:#94a3b8;
+  class MDP,DP,MC,TD,Q planned
+```
+
+## Planned next
+
+::: {.callout-note title="Planned — not yet written"}
+These topics are on the roadmap and are **not** part of the current lesson list:
+
+- **MDPs formalised** — states, actions, rewards, transition probabilities, policies and the Markov property.
+- **Dynamic programming** — policy evaluation, policy improvement, value iteration.
+- **Monte Carlo** — sample returns, first-visit and every-visit estimation.
+- **Temporal-difference learning** — bootstrapped updates, TD(0), and the bias-variance trade-off.
+- **Q-learning** — off-policy control, exploration schedules and convergence caveats.
+:::
+
+Each written lesson ends with a **Quick revision** section. The [revision hub](../../revision/index.qmd) collects the key equations and a suggested spaced-review rhythm.

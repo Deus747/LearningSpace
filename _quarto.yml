@@ -1,0 +1,71 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "**/*.qmd"
+    - "!templates/**"
+    - "!README.md"
+  resources:
+    - "assets/**"
+
+website:
+  title: "Learning Lab"
+  description: "An interactive technical textbook, revision hub and study diary."
+  search: true
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: learn/dsa/index.qmd
+        text: DSA
+      - href: learn/rl/index.qmd
+        text: RL
+      - href: revision/index.qmd
+        text: Revision
+      - href: diary/index.qmd
+        text: Diary
+  sidebar:
+    style: docked
+    contents:
+      - section: "DSA"
+        contents:
+          - learn/dsa/index.qmd
+          - learn/dsa/binary-search.qmd
+          - learn/dsa/binary-heaps.qmd
+          - learn/dsa/graph-traversal.qmd
+      - section: "Reinforcement Learning"
+        contents:
+          - learn/rl/index.qmd
+          - learn/rl/discounted-return.qmd
+          - learn/rl/bellman-equations.qmd
+          - learn/rl/bandits.qmd
+      - revision/index.qmd
+      - diary/index.qmd
+  page-footer:
+    left: "Learning Lab — interactive notes on algorithms and reinforcement learning."
+    right: "Built with [Quarto](https://quarto.org)"
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    page-layout: article
+    css:
+      - assets/css/lab.css
+      - assets/css/components/stepper.css
+      - assets/css/components/quiz.css
+      - assets/css/components/array-viz.css
+      - assets/css/components/tree-viz.css
+      - assets/css/components/grid-viz.css
+      - assets/css/components/plots.css
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: scroll
+    code-line-numbers: false
+    highlight-style: github
+    html-math-method: mathjax
+    smooth-scroll: true
+
+lang: en

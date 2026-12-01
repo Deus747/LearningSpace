@@ -1,0 +1,37 @@
+---
+title: "Study Diary"
+subtitle: "Dated notes from real study sessions — what was studied, what clicked and what to revisit."
+description: "A chronological study log built from ordinary Quarto pages in diary/entries/."
+listing:
+  id: diary-listing
+  contents: entries/*.qmd
+  sort: "date desc"
+  type: table
+  fields: [date, title, categories]
+---
+
+<div id="diary-listing"></div>
+
+## Entry format
+
+Entries are ordinary Quarto pages discovered automatically from `diary/entries/`. Each file starts with three pieces of front matter:
+
+```yaml
+---
+title: "Short, specific title"
+date: 2026-12-01
+categories: [DSA, Revision]
+---
+```
+
+- **`title`** names the session in one line. Prefer a concrete topic over a generic "Study log".
+- **`date`** uses `YYYY-MM-DD`. The listing sorts newest first.
+- **`categories`** are short labels such as a subject (`DSA`, `RL`) and an activity (`Revision`, `Lab`, `Reading`).
+
+After the front matter, write only what actually happened: the focus, what you understood, what broke, and the next question. The [example entry](entries/example.qmd) shows the structure with placeholders; it is a format demonstration, not a study record.
+
+To add an entry, copy `entries/example.qmd`, rename it to `YYYY-MM-DD-short-slug.qmd`, and replace every placeholder. No sidebar change is needed: the listing discovers the file automatically.
+
+::: {.callout-warning}
+This site is public. Do not include private, personal or confidential information in a diary entry, and never invent progress or results for the log.
+:::

@@ -1,0 +1,114 @@
+/*!
+ * Stepper controls — Lab.Stepper.
+ * Base .lab-controls layout lives in lab.css; this file adds the stepper bar,
+ * its button states, indicator, speed select and status spacing.
+ */
+
+.lab-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.6rem;
+}
+
+.lab-stepper.lab-controls button {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 2.5rem;
+  padding: 0.48rem 0.85rem;
+  color: var(--lab-fg, currentColor);
+  background: var(--lab-bg, var(--lab-surface, transparent));
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius-sm, 8px);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    color 0.15s ease, transform 0.05s ease;
+}
+
+.lab-stepper.lab-controls button:hover:not(:disabled) {
+  border-color: var(--lab-active, #2563eb);
+  background: var(--lab-active-fill, rgba(37, 99, 235, 0.12));
+}
+
+.lab-stepper.lab-controls button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.lab-stepper.lab-controls button:focus-visible {
+  outline: 3px solid var(--lab-active, #2563eb);
+  outline-offset: 2px;
+}
+
+.lab-stepper.lab-controls button[aria-pressed="true"] {
+  color: var(--lab-active, #2563eb);
+  border-color: var(--lab-active, #2563eb);
+  background: var(--lab-active-fill, rgba(37, 99, 235, 0.12));
+}
+
+.lab-stepper.lab-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lab-step-indicator {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lab-muted, #6b7280);
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  white-space: nowrap;
+}
+
+.lab-stepper .lab-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0 auto;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--lab-muted, #6b7280);
+}
+
+.lab-stepper .lab-speed select {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--lab-fg, currentColor);
+  background: var(--lab-bg, var(--lab-surface, transparent));
+  border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
+  border-radius: var(--lab-radius-sm, 6px);
+  padding: 0.35rem 0.5rem;
+  max-width: 100%;
+}
+
+.lab-stepper .lab-speed select:focus-visible {
+  outline: 3px solid var(--lab-active, #2563eb);
+  outline-offset: 2px;
+}
+
+.lab-stepper + .lab-status {
+  margin-top: 0.55rem;
+}
+
+@media (max-width: 32rem) {
+  .lab-stepper .lab-speed {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .lab-stepper.lab-controls button {
+    min-height: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-stepper.lab-controls button {
+    transition: none;
+  }
+}

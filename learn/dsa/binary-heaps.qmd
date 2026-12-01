@@ -1,0 +1,1909 @@
+---
+title: "L02 — Binary Heaps and Priority Queues"
+subtitle: "Maintain a complete binary tree inside a flat array so the best-priority element is always at the root."
+description: "Priority queues, the shape and heap-order invariants, sift-up and sift-down, linear-time bottom-up heapify, heap sort, Python heapq, and the two-heap running median."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+A priority queue is the data structure behind “give me the most urgent task next”. Binary heaps implement it with a complete binary tree stored in an array: no pointers, no balancing metadata, and a root that is always the minimum (or maximum). The result is a small, cache-friendly structure with logarithmic updates and linear-time construction.
+
+This lesson builds the heap from its two invariants, proves the index formulas and the linear-time heapify bound, traces every operation, and uses three interactive labs: a full tree/array heap simulator, a heapify-versus-insertion cost comparison, and a two-heap running-median machine.
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Define the priority-queue ADT and the shape and heap-order invariants of a binary heap.</li>
+      <li>Prove the 0-based index formulas and the linear-time bound for bottom-up heapify.</li>
+      <li>Trace insert, extract-min, arbitrary delete, decrease-key, heapify and heap sort exactly.</li>
+      <li>Implement a min-heap from scratch and use Python's <code>heapq</code> correctly, including max-heaps, tie-breaking and lazy deletion.</li>
+      <li>Solve Top-K, running-median and K-way-merge problems with the right heap shape.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Arrays, 0-based indexing, and the ability to prove a loop invariant.</li>
+      <li>Binary trees: root, parent, child, leaf, height, and level order.</li>
+      <li>Big-O notation and the geometric series <code>1 + x + x² + … = 1/(1 − x)</code> for <code>|x| &lt; 1</code>.</li>
+      <li>The previous lesson's loop-invariant style from <a href="binary-search.html">L01 — Binary Search</a>.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation: the priority-queue ADT
+
+Suppose a hospital triage system receives patients continuously. Each patient has a severity score. The system must always return the patient with the smallest score (the most urgent) without sorting the entire arrival history after every new patient.
+
+The abstract data type is the **priority queue**:
+
+| Operation | Meaning | Contract |
+|:--|:--|:--|
+| `insert(x)` | add an element with a key | the element becomes available to future extracts |
+| `peek_min()` | return the smallest key | does not remove it |
+| `extract_min()` | remove and return the smallest key | fails on an empty queue |
+| `decrease_key(item, new_key)` | lower an existing key | `new_key ≤ old_key`; needs a handle to the item |
+| `delete(item)` | remove an arbitrary element | needs a handle to the item |
+| `build(items)` | construct a queue from many items | may be faster than repeated inserts |
+
+A heap is one implementation. Others are a sorted array, an unsorted array, a balanced search tree, and a bucket queue. Their costs differ in exactly the places that matter:
+
+| Implementation | insert | peek-min | extract-min | decrease-key | build | Main trade-off |
+|:--|--:|--:|--:|--:|--:|:--|
+| Unsorted array | O(1) | O(n) | O(n) | O(1) with index | O(n) | cheap insertion, expensive minimum |
+| Sorted array | O(n) | O(1) | O(n) | O(n) | O(n log n) | cheap peek, expensive insertion |
+| Sorted linked list | O(n) | O(1) | O(1) | O(n) | O(n log n) | cheap extract, no random access |
+| Balanced BST | O(log n) | O(log n) | O(log n) | O(log n) | O(n log n) | supports ordered queries, pointer overhead |
+| Unbalanced BST | O(h), worst O(n) | O(h) | O(h) | O(h) | O(n log n) | simple ordered structure, can degenerate to a chain |
+| Binary heap | O(log n) | O(1) | O(log n) | O(log n) | **O(n)** | compact, cache-friendly, not sorted |
+| Bucket queue | O(1) | O(B) scan | O(1) amortised | O(1) | O(n + B) | only for small integer keys |
+
+The binary heap is the default because it combines O(1) peek, O(log n) updates, O(n) construction, and an array layout with no per-node pointers. It is also the priority queue inside Dijkstra's algorithm, Prim's algorithm, A* search, event simulators, and operating-system schedulers.
+
+::: {.callout-note}
+## Intuition
+
+Keep the tree **complete** so the array indices are predictable, and keep every parent no larger than its children so the minimum cannot hide anywhere except the root. A single insertion or removal can violate order only along one root-to-leaf path, so one sift repairs it.
+:::
+
+## Formal definition
+
+Let `a` be an array of `n` elements indexed `0 … n-1`. Read it as a binary tree in breadth-first order: `a[0]` is the root, and for `i > 0` the parent of `a[i]` is `a[(i−1)//2]`.
+
+**Shape property (complete binary tree).** Every level except possibly the last is full, and the last level is filled from left to right with no gaps. Equivalently, the tree has exactly the nodes `0 … n−1` and no other positions.
+
+**Order property (min-heap).** For every index `i > 0`,
+
+$$
+a[\operatorname{parent}(i)] \le a[i],
+\qquad
+\operatorname{parent}(i)=\left\lfloor\frac{i-1}{2}\right\rfloor .
+$$
+
+A **max-heap** replaces `≤` by `≥`. The two definitions are mirror images; every algorithm below has a max-heap version obtained by reversing the comparison.
+
+The 0-based index formulas are
+
+$$
+\operatorname{left}(i)=2i+1,
+\qquad
+\operatorname{right}(i)=2i+2,
+\qquad
+\operatorname{parent}(i)=\left\lfloor\frac{i-1}{2}\right\rfloor \quad (i>0).
+$$
+
+| Symbol | Meaning | Domain |
+|:--|:--|:--|
+| `n` | number of stored elements | non-negative integer |
+| `a[i]` | value at array index `i` | `0 ≤ i < n` |
+| `h` | height of a node: number of edges on the longest downward path to a leaf | `0 ≤ h ≤ ⌊log₂ n⌋` |
+| `n_h` | number of nodes of height `h` | `0 ≤ n_h ≤ n` |
+| `H` | height of the whole tree | `H = ⌊log₂ n⌋` for `n ≥ 1`; an empty heap has no root |
+
+Two elementary consequences are used constantly.
+
+**Height.** Because levels `0 … H−1` are full and the last level contains at least one node, `2^H ≤ n < 2^{H+1}`. Hence `H = ⌊log₂ n⌋`.
+
+**Leaves.** Index `i` has a left child exactly when `2i+1 < n`. This is equivalent to `i < (n−1)/2`, so the internal nodes are `0 … ⌊n/2⌋−1` and the leaves are
+
+$$
+\left\lfloor\frac{n}{2}\right\rfloor,\ \left\lfloor\frac{n}{2}\right\rfloor+1,\ \ldots,\ n-1,
+$$
+
+a total of `n − ⌊n/2⌋ = ⌈n/2⌉` leaves.
+
+<div class="lab-quiz" data-title="Check the definition">
+<script type="application/json">
+{
+  "question": "Which array is a valid min-heap?",
+  "options": [
+    {"text": "[1, 3, 2, 7, 4, 5, 6]", "correct": true, "why": "Every parent is at most its children: 1 ≤ 3 and 1 ≤ 2; 3 ≤ 7 and 3 ≤ 4; 2 ≤ 5 and 2 ≤ 6."},
+    {"text": "[1, 3, 2, 0, 4, 5, 6]", "correct": false, "why": "Index 3 holds 0 and its parent at index 1 holds 3; 3 ≤ 0 is false, so min-heap order is violated."},
+    {"text": "[2, 1, 3, 4, 5, 6, 7]", "correct": false, "why": "The root 2 is larger than its left child 1, so the minimum is not at the root."},
+    {"text": "[1, 2, 3, 4, 5, 6, 0]", "correct": false, "why": "The last value 0 has parent 3 at index 2; 3 ≤ 0 is false. Being almost sorted does not make an array a heap."}
+  ],
+  "hint": "For every index i > 0, check a[i] against a[(i − 1) // 2]."
+}
+</script></div>
+
+## Visual model: one tree, one array
+
+The same seven values can be drawn as a tree and as a flat array. The small numbers under the tree nodes are array indices. The highlighted node has index `i = 2`: its parent is index `0`, its left child is index `5`, and its right child is index `6`.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1 — Tree view and array view of the min-heap [1, 3, 2, 7, 4, 5, 6]</figcaption>
+  <svg class="lab-svg" role="img" aria-labelledby="fig-heap-views-title fig-heap-views-desc" viewBox="0 0 780 455">
+    <title id="fig-heap-views-title">Tree and array views of the min-heap 1, 3, 2, 7, 4, 5, 6</title>
+    <desc id="fig-heap-views-desc">The seven values 1, 3, 2, 7, 4, 5, 6 drawn as a complete binary tree with array indices and as an array. Node 2 at index 2 is highlighted. Its parent is index 0, its left child is index 5 and its right child is index 6. A formula box states parent of i equals floor of (i minus 1) over 2, left child equals 2i plus 1 and right child equals 2i plus 2.</desc>
+    <defs>
+      <marker id="fig-heap-views-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="var(--lab-extra)"></path>
+      </marker>
+    </defs>
+    <g fill="none" stroke="var(--lab-border)" stroke-width="1.5">
+      <line x1="330" y1="55" x2="210" y2="140"></line>
+      <line x1="330" y1="55" x2="450" y2="140"></line>
+      <line x1="210" y1="140" x2="150" y2="225"></line>
+      <line x1="210" y1="140" x2="270" y2="225"></line>
+      <line x1="450" y1="140" x2="390" y2="225"></line>
+      <line x1="450" y1="140" x2="510" y2="225"></line>
+    </g>
+    <line x1="330" y1="55" x2="450" y2="140" stroke="var(--lab-extra)" stroke-width="2.5" stroke-dasharray="7 4"></line>
+    <line x1="450" y1="140" x2="390" y2="225" stroke="var(--lab-candidate)" stroke-width="2.5" stroke-dasharray="3 4"></line>
+    <line x1="450" y1="140" x2="510" y2="225" stroke="var(--lab-candidate)" stroke-width="2.5" stroke-dasharray="3 4"></line>
+    <g class="lab-tree-node role-active" transform="translate(330,55)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">1</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(210,140)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">3</text>
+    </g>
+    <g class="lab-tree-node role-extra" transform="translate(450,140)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">2</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(150,225)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">7</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(270,225)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">4</text>
+    </g>
+    <g class="lab-tree-node role-candidate" transform="translate(390,225)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">5</text>
+    </g>
+    <g class="lab-tree-node role-candidate" transform="translate(510,225)">
+      <circle class="lab-tree-node-circle" r="21"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">6</text>
+    </g>
+    <g fill="var(--lab-muted)" font-size="12" text-anchor="middle">
+      <text x="330" y="94">0</text>
+      <text x="210" y="179">1</text>
+      <text x="450" y="179">2</text>
+      <text x="150" y="264">3</text>
+      <text x="270" y="264">4</text>
+      <text x="390" y="264">5</text>
+      <text x="510" y="264">6</text>
+    </g>
+    <rect x="560" y="28" width="205" height="112" rx="10" fill="var(--lab-surface)" stroke="var(--lab-border)"></rect>
+    <g fill="var(--lab-fg)" font-size="12">
+      <text x="570" y="50" font-size="13" font-weight="700">Index arithmetic for i = 2</text>
+      <text x="570" y="76">parent = ⌊(i − 1) / 2⌋ = 0</text>
+      <text x="570" y="98">left = 2i + 1 = 5</text>
+      <text x="570" y="120">right = 2i + 2 = 6</text>
+    </g>
+    <line x1="558" y1="112" x2="476" y2="140" stroke="var(--lab-extra)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fig-heap-views-arrow)"></line>
+    <g>
+      <g class="lab-array-cell role-active" transform="translate(120,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">1</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">0</text>
+      </g>
+      <g class="lab-array-cell role-default" transform="translate(184,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">3</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">1</text>
+      </g>
+      <g class="lab-array-cell role-extra" transform="translate(248,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">2</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">2</text>
+      </g>
+      <g class="lab-array-cell role-default" transform="translate(312,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">7</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">3</text>
+      </g>
+      <g class="lab-array-cell role-default" transform="translate(376,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">4</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">4</text>
+      </g>
+      <g class="lab-array-cell role-candidate" transform="translate(440,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">5</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">5</text>
+      </g>
+      <g class="lab-array-cell role-candidate" transform="translate(504,330)">
+        <rect class="lab-array-box" width="54" height="54" rx="10"></rect>
+        <text class="lab-array-value" x="27" y="31" text-anchor="middle" dominant-baseline="middle">6</text>
+        <text x="27" y="72" text-anchor="middle" font-size="12" fill="var(--lab-muted)">6</text>
+      </g>
+    </g>
+    <text x="390" y="435" text-anchor="middle" font-size="12" fill="var(--lab-muted)">Array index = breadth-first position in the complete tree.</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">root / index 0</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">◆</span><span class="lab-legend-label">focus node i = 2</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">◐</span><span class="lab-legend-label">children of i: indices 5 and 6</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">other heap nodes</span></li>
+  </ul>
+  <p class="lab-card-caption">The tree is complete: every level except the last is full, and the last level fills left to right. That shape is what lets the same seven values live in one array with no pointers.</p>
+</figure>
+```
+
+Completeness is not a cosmetic detail. It is the reason an array can represent the tree without gaps or child pointers. The next figure contrasts a valid complete shape with a shape that has a hole in its last level.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 2 — Complete versus not complete</figcaption>
+  <svg class="lab-svg" role="img" aria-labelledby="fig-complete-title fig-complete-desc" viewBox="0 0 780 340">
+    <title id="fig-complete-title">A valid complete binary tree beside an invalid shape with a missing left child</title>
+    <desc id="fig-complete-desc">On the left, a complete tree with all three levels filled and the last level filled left to right. On the right, a tree where a right child appears at the last level without its left sibling, leaving a hole.</desc>
+    <text x="190" y="28" text-anchor="middle" font-size="15" font-weight="700" fill="var(--lab-success)">Complete ✓</text>
+    <g fill="none" stroke="var(--lab-border)" stroke-width="1.5">
+      <line x1="190" y1="62" x2="130" y2="140"></line>
+      <line x1="190" y1="62" x2="250" y2="140"></line>
+      <line x1="130" y1="140" x2="100" y2="218"></line>
+      <line x1="130" y1="140" x2="160" y2="218"></line>
+      <line x1="250" y1="140" x2="220" y2="218"></line>
+      <line x1="250" y1="140" x2="280" y2="218"></line>
+    </g>
+    <g class="lab-tree-node role-active" transform="translate(190,62)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">1</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(130,140)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">3</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(250,140)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">2</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(100,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">7</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(160,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">4</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(220,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">5</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(280,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">6</text>
+    </g>
+    <g fill="var(--lab-muted)" font-size="12">
+      <text x="18" y="66">level 0</text>
+      <text x="18" y="144">level 1</text>
+      <text x="18" y="222">level 2</text>
+    </g>
+    <text x="580" y="28" text-anchor="middle" font-size="15" font-weight="700" fill="var(--lab-error)">Not complete ✗</text>
+    <g fill="none" stroke="var(--lab-border)" stroke-width="1.5">
+      <line x1="580" y1="62" x2="520" y2="140"></line>
+      <line x1="580" y1="62" x2="640" y2="140"></line>
+      <line x1="520" y1="140" x2="490" y2="218"></line>
+      <line x1="520" y1="140" x2="550" y2="218"></line>
+    </g>
+    <line x1="640" y1="140" x2="670" y2="218" stroke="var(--lab-error)" stroke-width="3"></line>
+    <g class="lab-tree-node role-active" transform="translate(580,62)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">1</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(520,140)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">3</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(640,140)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">2</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(490,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">7</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(550,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">4</text>
+    </g>
+    <circle cx="610" cy="218" r="16" fill="none" stroke="var(--lab-inactive)" stroke-width="1.5" stroke-dasharray="4 4"></circle>
+    <text x="610" y="223" text-anchor="middle" font-size="14" fill="var(--lab-inactive)">–</text>
+    <g class="lab-tree-node role-error" transform="translate(670,218)">
+      <circle class="lab-tree-node-circle" r="16"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">6</text>
+    </g>
+    <text x="610" y="252" text-anchor="middle" font-size="12" fill="var(--lab-inactive)">absent</text>
+    <text x="580" y="292" text-anchor="middle" font-size="12" fill="var(--lab-error)">a right child appears before its left sibling</text>
+    <text x="390" y="328" text-anchor="middle" font-size="12" fill="var(--lab-muted)">Complete: every level except the last is full, and the last level fills left to right.</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">root</span></li>
+    <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">✓</span><span class="lab-legend-label">valid complete shape</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">✗</span><span class="lab-legend-label">right child without a left sibling</span></li>
+    <li class="lab-legend-item role-inactive"><span class="lab-legend-swatch" aria-hidden="true">–</span><span class="lab-legend-label">missing slot (dashed)</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">other nodes</span></li>
+  </ul>
+  <p class="lab-card-caption">A hole before a filled slot breaks the correspondence between breadth-first positions and array indices; the formulas <code>left(i) = 2i + 1</code> and <code>right(i) = 2i + 2</code> rely on that correspondence.</p>
+</figure>
+```
+
+## Derivation: why the index formulas hold
+
+Number the nodes in breadth-first order starting at `0`. The first node at depth `d` has index `2^d − 1` because depths `0 … d−1` contain
+
+$$
+1+2+4+\cdots+2^{d-1}=2^d-1
+$$
+
+nodes. Let `i` be at depth `d`, and let `j = i − (2^d − 1)` be its 0-based offset within depth `d`. Its children are the `j`-th pair at depth `d+1`, whose first index is `2^{d+1} − 1`. Therefore
+
+$$
+\operatorname{left}(i)=2^{d+1}-1+2j
+=2^{d+1}-1+2\bigl(i-(2^d-1)\bigr)
+=2i+1,
+$$
+
+and the right child is the next position, `2i + 2`. For the inverse, if `i > 0` then `i` is either `2p+1` or `2p+2` for its parent `p`. Both inequalities `2p+1 ≤ i ≤ 2p+2` give `p ≤ (i−1)/2 < p+1`, so `p = ⌊(i−1)/2⌋`. This proves the formulas for every complete tree, not only for the example.
+
+Two boundary facts follow from `2i+1 < n`:
+
+- a node has at least one child exactly when `i < ⌊n/2⌋`;
+- therefore the leaves are exactly the indices `⌊n/2⌋ … n−1`, and there are `⌈n/2⌉` of them.
+
+These facts are used in the heapify proof: most nodes are leaves, and leaves cost nothing to sift.
+
+## Sift-up and sift-down
+
+Every heap update changes one position and then repairs order along a single root-to-leaf path. The two repair loops are the entire algorithm.
+
+### Sift-up (used after insertion and after decreasing a key)
+
+```{mermaid}
+flowchart TD
+  A["Start sift-up at index i"] --> B{"i has a parent?"}
+  B -->|No| Z["Done: i is the root"]
+  B -->|Yes| C["p = floor((i - 1) / 2)"]
+  C --> D{"heap[p] ≤ heap[i]?"}
+  D -->|Yes| Z2["Done: parent order holds"]
+  D -->|No| E["Swap heap[p] and heap[i]"]
+  E --> F["i = p"]
+  F --> B
+```
+
+**Precondition.** There are two cases. In insertion, `i` is a new leaf, so it has no children. In decrease-key, every child of `i` was at least the old key and the new key is no larger, so the key at `i` is still at most every key in its subtree. In both cases only the parent edge of `i` can violate order.
+
+**Invariant.** Before each iteration: every edge except possibly the edge from the current `i` to its parent satisfies heap order, and the key at `i` is at most every key in the subtrees below `i`.
+
+**Step.** If `a[parent(i)] ≤ a[i]`, the parent edge holds and the second invariant makes the whole heap valid. Otherwise swap. The key that moves down is the old parent. In the original heap it was at most every descendant except the key at `i`, which is the key moving up; so it is at most every descendant of its new position. The key that moves up is smaller than the old parent and smaller than the old sibling subtree (which was at least the old parent), hence smaller than both of its new children. The invariant is restored with `i` decreased.
+
+**Termination.** Each swap decreases `i` by at least one, so there are at most `depth(i) ≤ ⌊log₂ n⌋` swaps.
+
+### Sift-down (used after extract-min, arbitrary delete, and heapify)
+
+```{mermaid}
+flowchart TD
+  A["Start sift-down at index i"] --> B{"left = 2i + 1 in bounds?"}
+  B -->|No| Z["Done: i is a leaf"]
+  B -->|Yes| C["child = left"]
+  C --> D{"right = 2i + 2 in bounds?"}
+  D -->|No| G["Use the only child"]
+  D -->|Yes| E{"heap[right] smaller?"}
+  E -->|Yes| F["child = right"]
+  E -->|No| G
+  F --> H{"heap[i] ≤ heap[child]?"}
+  G --> H
+  H -->|Yes| Z2["Done: heap order holds"]
+  H -->|No| I["Swap heap[i] and heap[child]"]
+  I --> J["i = child"]
+  J --> B
+```
+
+For a max-heap, replace `<` by `>` in the child choice and `≤` by `≥` in the parent test.
+
+**Precondition.** Both child subtrees of `i` are valid heaps; the only possible violation is between `i` and one or both of its children.
+
+**Step.** Let `c` be the child with the smaller key (the left one on a tie). Because each child subtree is a heap, every descendant of either child is at least that child's root, so the smaller child root is no larger than every descendant of both subtrees. If `a[i] ≤ a[c]`, then `a[i]` is no larger than everything below it and the heap is valid. Otherwise swap: `a[c]` is at most both child roots, so it becomes a valid parent of both subtrees; the old `a[i]` moves down to `c`, where only its new child edges can violate. The invariant is restored one level lower.
+
+**Termination.** `i` moves to a strictly larger depth each swap, so there are at most `height(i)` swaps.
+
+::: {.callout-tip}
+## Why choosing the smaller child is essential
+
+For a min-heap, swapping with the larger child can leave the smaller child below a parent that is still too large. Choosing the minimum child is what makes the moved-down key’s new siblings all at least as large as the promoted child. The max-heap version chooses the larger child for the same reason.
+:::
+
+## The operations
+
+### Insertion
+
+1. Append the new value at index `n`; the tree remains complete because the next breadth-first slot is exactly the missing next leaf.
+2. Sift up from the new leaf while it is smaller than its parent.
+
+Only the new leaf’s parent edge can be wrong, and the new leaf has no children, so sift-up is sufficient. The cost is `O(log n)` comparisons and swaps; the array may need to grow, which is amortised `O(1)` per insertion for a dynamic array.
+
+### Extract-min
+
+1. The root is the minimum by the order property: every node is at least its parent, so by transitivity every node is at least the root.
+2. Replace the root with the last array element and remove the last slot. The shape remains complete.
+3. Sift down from the root. The two child subtrees were valid before the replacement, so only the root can violate order.
+
+The cost is `O(log n)`.
+
+### Arbitrary deletion
+
+Deleting index `i` needs a handle to `i` (see the position map below).
+
+1. Remove `a[i]` and move the last element `x` into position `i`.
+2. Compare `x` with its parent. If `x` is smaller than the parent in a min-heap, sift up; otherwise sift down.
+
+Either direction can be necessary because the last element can be anywhere in the key order. If `x` is smaller than the parent, it is also smaller than the deleted node’s children: the parent was at most the deleted value, and the deleted value was at most its children, so `x < parent ≤ deleted ≤ children`. Sifting up is then safe and sufficient. If `x` is at least the parent, the parent edge is fine, and because the child subtrees were valid heaps, sift-down repairs the only possible violation. A single sift, never both, restores the heap.
+
+### Decrease-key and priority updates
+
+Decreasing a key in a min-heap can only violate the parent edge: every child was at least the old key, hence at least the new, smaller key. Sift up. In a max-heap, “improving” a priority means increasing the numeric key, and the symmetric argument applies.
+
+A priority queue that supports decrease-key needs a way to find the item. The standard solution is a **position map** `pos[item] = index`. Every swap updates `pos` for both exchanged items, so the map always points at the current array slot. Finding an item becomes `O(1)`; the sift remains `O(log n)`.
+
+Python’s `heapq` has no decrease-key and no position map. The usual alternatives are:
+
+- push a new `(priority, item)` entry and ignore the old one when it surfaces (**lazy deletion**);
+- keep a separate `version` or `valid` flag and skip stale entries;
+- rebuild the heap after many updates.
+
+Lazy deletion uses extra memory for stale entries and does not shrink the heap immediately, but each stale entry is popped at most once, so the total work is still bounded.
+
+### The position map in one paragraph
+
+If items are unique and hashable, `pos` is a dictionary. If duplicates are allowed, either give each occurrence a unique id (for example an insertion counter) or store a set of positions per value. The heap array holds `(key, id)` pairs; `pos[id]` is the index. Without a position map, finding an arbitrary item in a heap is `O(n)` because the heap order gives no left-to-right ordering between siblings.
+
+<div class="lab-quiz" data-title="Check the repair direction">
+<script type="application/json">
+{
+  "question": "After replacing a deleted heap node with the last array element, which sift restores the heap?",
+  "options": [
+    {"text": "Always sift down.", "correct": false, "why": "If the replacement is smaller than its parent, sifting down leaves the parent violation in place."},
+    {"text": "Always sift up.", "correct": false, "why": "If the replacement is larger than a child, sifting up leaves the child violation in place."},
+    {"text": "Compare with the parent: sift up if the replacement is smaller, otherwise sift down.", "correct": true, "why": "The replacement can violate only the parent edge (if smaller) or the child edges (if larger). One direction is enough because the other side already satisfies heap order."},
+    {"text": "Rebuild the whole heap from scratch.", "correct": false, "why": "That is correct but O(n); the local sift is O(log n) and sufficient."}
+  ],
+  "hint": "The last element can be smaller or larger than the deleted node's parent."
+}
+</script></div>
+
+## Worked example: the running heap
+
+The running example is
+
+$$
+a=[1,3,2,7,4,5,6],
+$$
+
+which is a valid min-heap. The tree is the one in Figure 1. We apply a short sequence of operations so each trace starts from the state produced by the previous one.
+
+| Step | Operation | Array after | Comparisons | Swaps | Why |
+|:--|:--|:--|--:|--:|:--|
+| 0 | Start | `[1, 3, 2, 7, 4, 5, 6]` | 0 | 0 | Valid min-heap |
+| 1 | Insert `0` | `[0, 1, 2, 3, 4, 5, 6, 7]` | 3 | 3 | Append at index 7; `0` climbs past `7`, `3`, `1` |
+| 2 | Extract min | `[1, 3, 2, 7, 4, 5, 6]` | 4 | 2 | `0` leaves; last `7` sifts down past `1` and `3` |
+| 3 | Delete index 2 (value `2`) | `[1, 3, 5, 7, 4, 6]` | 2 | 1 | Last `6` replaces `2`; parent `3 ≤ 6`, so sift down past `5` |
+| 4 | Decrease key at index 5 (value `6`) to `0` | `[0, 3, 1, 7, 4, 5]` | 2 | 2 | `0` climbs past `5` and `1` |
+
+<details>
+<summary>Trace for step 1: insertion of 0</summary>
+
+Start:
+
+```text
+[1, 3, 2, 7, 4, 5, 6]
+```
+
+Append at index 7:
+
+```text
+[1, 3, 2, 7, 4, 5, 6, 0]
+```
+
+Compare with parent index 3 (value 7): `7 > 0`, swap.
+
+```text
+[1, 3, 2, 0, 4, 5, 6, 7]
+```
+
+Compare with parent index 1 (value 3): `3 > 0`, swap.
+
+```text
+[1, 0, 2, 3, 4, 5, 6, 7]
+```
+
+Compare with parent index 0 (value 1): `1 > 0`, swap.
+
+```text
+[0, 1, 2, 3, 4, 5, 6, 7]
+```
+
+Index 0 has no parent; stop. Three comparisons, three swaps.
+
+</details>
+
+<details>
+<summary>Trace for step 2: extract-min</summary>
+
+Remove the root `0` and move the last element `7` to the root:
+
+```text
+[7, 1, 2, 3, 4, 5, 6]
+```
+
+At index 0 the children are `1` (index 1) and `2` (index 2). Choose the smaller child `1`; `7 > 1`, swap.
+
+```text
+[1, 7, 2, 3, 4, 5, 6]
+```
+
+At index 1 the children are `3` (index 3) and `4` (index 4). Choose `3`; `7 > 3`, swap.
+
+```text
+[1, 3, 2, 7, 4, 5, 6]
+```
+
+Index 3 is a leaf. Four comparisons (two child choices and two parent tests), two swaps. The heap is back to the running example.
+
+</details>
+
+<details>
+<summary>Trace for step 3: delete index 2</summary>
+
+Remove the value `2` at index 2, take the last value `6`, and place it at index 2:
+
+```text
+[1, 3, 6, 7, 4, 5]
+```
+
+Compare the replacement `6` with its parent `3`: `3 ≤ 6`, so the parent edge is fine. Sift down. The only child of index 2 is index 5 with value `5`; `6 > 5`, swap.
+
+```text
+[1, 3, 5, 7, 4, 6]
+```
+
+Index 5 is a leaf. Two comparisons, one swap.
+
+</details>
+
+<details>
+<summary>Trace for step 4: decrease key at index 5 from 6 to 0</summary>
+
+The value at index 5 is `6`; lower it to `0`:
+
+```text
+[1, 3, 5, 7, 4, 0]
+```
+
+Compare with the parent at index 2 (value `5`): `5 > 0`, swap.
+
+```text
+[1, 3, 0, 7, 4, 5]
+```
+
+Compare with the parent at index 0 (value `1`): `1 > 0`, swap.
+
+```text
+[0, 3, 1, 7, 4, 5]
+```
+
+The value is at the root. Two comparisons, two swaps.
+
+</details>
+
+## Interactive lab 1: the heap simulator
+
+::: {.lab-prediction}
+**Predict first.** Starting from `[1, 3, 2, 7, 4, 5, 6]`, insert `0`. How many swaps will it take, and which indices will hold `0` along the way? Then predict what happens if you extract the minimum immediately afterwards. Write both predictions down before stepping.
+:::
+
+```{=html}
+<div class="lab" id="heap-lab">
+  <div class="lab-grid">
+    <div>
+      <h3>Tree view</h3>
+      <div id="heap-lab-tree"></div>
+    </div>
+    <div>
+      <h3>Array view</h3>
+      <div id="heap-lab-array"></div>
+    </div>
+  </div>
+  <div id="heap-lab-legend"></div>
+  <div class="lab-grid" id="heap-lab-readouts"></div>
+  <p>Display limit: 15 elements. A larger build is rejected; extract elements to make room.</p>
+  <div class="lab-controls">
+    <div>
+      <label for="heap-lab-kind">Heap kind</label>
+      <select id="heap-lab-kind">
+        <option value="min" selected>Min-heap</option>
+        <option value="max">Max-heap</option>
+      </select>
+    </div>
+    <div>
+      <label for="heap-lab-insert-value">Value to insert</label>
+      <input id="heap-lab-insert-value" type="number" step="1" value="0">
+    </div>
+    <button type="button" id="heap-lab-insert">Insert</button>
+    <button type="button" id="heap-lab-extract">Extract min</button>
+  </div>
+  <div class="lab-controls">
+    <div>
+      <label for="heap-lab-delete-index">Delete at index</label>
+      <input id="heap-lab-delete-index" type="number" step="1" min="0" value="2">
+    </div>
+    <button type="button" id="heap-lab-delete">Delete</button>
+    <div>
+      <label for="heap-lab-key-index">Priority-update index</label>
+      <input id="heap-lab-key-index" type="number" step="1" min="0" value="5">
+    </div>
+    <div>
+      <label for="heap-lab-key-value" id="heap-lab-key-label">New priority (decrease for a min-heap)</label>
+      <input id="heap-lab-key-value" type="number" step="1" value="0">
+    </div>
+    <button type="button" id="heap-lab-decrease">Update priority</button>
+  </div>
+  <div class="lab-controls">
+    <div>
+      <label for="heap-lab-build-input">Build from integers (max 15, comma or space separated)</label>
+      <input id="heap-lab-build-input" type="text" value="9, 4, 7, 1, 8, 2, 6, 3, 5">
+    </div>
+    <button type="button" id="heap-lab-build">Build heap</button>
+    <button type="button" id="heap-lab-random">Random fill</button>
+    <button type="button" id="heap-lab-reset">Reset lab</button>
+  </div>
+  <div id="heap-lab-stepper"></div>
+  <p class="lab-status" id="heap-lab-form-status" role="status" aria-live="polite"></p>
+  <div>
+    <h3>Operation log</h3>
+    <ol id="heap-lab-log" role="log" aria-label="Completed heap operations"></ol>
+  </div>
+  <noscript>
+    <p>JavaScript is off. The starting min-heap is [1, 3, 2, 7, 4, 5, 6] with root 1. Inserting 0 appends it at index 7, then swaps it with the parent at index 3 (value 7), then with the parent at index 1 (value 3), then with the root (value 1), producing [0, 1, 2, 3, 4, 5, 6, 7] after three comparisons and three swaps.</p>
+    <table>
+      <thead><tr><th>Step</th><th>Index of 0</th><th>Array</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>7</td><td>[1, 3, 2, 7, 4, 5, 6, 0]</td><td>append</td></tr>
+        <tr><td>2</td><td>3</td><td>[1, 3, 2, 0, 4, 5, 6, 7]</td><td>swap with 7</td></tr>
+        <tr><td>3</td><td>1</td><td>[1, 0, 2, 3, 4, 5, 6, 7]</td><td>swap with 3</td></tr>
+        <tr><td>4</td><td>0</td><td>[0, 1, 2, 3, 4, 5, 6, 7]</td><td>swap with 1</td></tr>
+      </tbody>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The tree and the array always show the same values. Look at the index tags `i`, `p`, `l`, `r` above the array: `i` is the current moving element, `p` is its parent `⌊(i−1)/2⌋`, and `l` and `r` are its children `2i+1` and `2i+2`. The readouts count comparisons and swaps for the current operation only. The operation log appends one line after the final frame of an operation. Once an operation commits, its final heap becomes the base for the next operation even if you step backwards to review earlier frames. Try inserting a value larger than every current value (no swaps), extracting from a single-element heap (empty result), deleting the last index (no sift), and switching to a max-heap (the same multiset is rebuilt by bottom-up heapify). If you try to extract from an empty heap, the button is disabled rather than producing an invalid frame.
+:::
+
+## Building a heap: heapify
+
+Given an arbitrary array, two constructions are natural.
+
+**Repeated insertion.** Start empty and insert each element. Inserting the `i`-th element costs at most `⌈log₂(i+1)⌉`, so the total is
+
+$$
+\sum_{i=1}^{n} O(\log i)=O(n\log n).
+$$
+
+**Bottom-up heapify.** Treat the array as a complete tree. Every leaf is already a valid heap of size one. Starting at the last internal node `⌊n/2⌋−1` and moving left to the root, sift each node down. At the moment a node is processed, both of its child subtrees are already valid heaps, so one sift-down restores the subtree rooted there.
+
+### The linear-time proof
+
+Let `n_h` be the number of nodes of height `h`, and let `H = ⌊log₂ n⌋` be the height of the tree. A node of height `h` sifts down at most `h` levels, and each level performs at most two comparisons and one swap, so its work is `O(h)`. The total is therefore
+
+$$
+W(n)=\sum_{h=0}^{H} n_h\cdot O(h).
+$$
+
+We need a bound on `n_h`. Nodes of height greater than `H` do not exist, so all sums below stop at `H`.
+
+::: {.callout-note}
+## Lemma: nodes of a given height
+
+In a complete binary tree with `n` nodes,
+
+$$
+n_h\le \left\lceil \frac{n}{2^{h+1}}\right\rceil .
+$$
+:::
+
+**Proof by induction on `h`.**
+
+*Base `h = 0`.* The leaves are the indices `⌊n/2⌋ … n−1`, so there are `n − ⌊n/2⌋ = ⌈n/2⌉` of them.
+
+*Inductive step.* Remove every leaf. The remaining internal nodes form a complete binary tree with `n' = ⌊n/2⌋` nodes. A node has height `h ≥ 1` in the original tree exactly when it has height `h−1` in the pruned tree: its longest downward path lost its final edge when the leaves were removed. By induction,
+
+$$
+n_h \le \left\lceil \frac{n'}{2^{h}}\right\rceil
+= \left\lceil \frac{\lfloor n/2\rfloor}{2^{h}}\right\rceil
+\le \left\lceil \frac{n}{2^{h+1}}\right\rceil .
+$$
+
+This proves the lemma.
+
+Now bound the work. Let `c` be a constant large enough to absorb the at most two comparisons and one swap per level. Using `⌈x⌉ ≤ x + 1`,
+
+$$
+\begin{aligned}
+W(n)
+&\le c\sum_{h=0}^{H} \left\lceil \frac{n}{2^{h+1}}\right\rceil h \\
+&\le c\sum_{h=0}^{H}\left(\frac{n}{2^{h+1}}+1\right)h \\
+&= c\,n\sum_{h=0}^{H}\frac{h}{2^{h+1}} + c\sum_{h=0}^{H} h.
+\end{aligned}
+$$
+
+The first sum is bounded by the infinite geometric sum: the geometric series gives `Σ_{h≥0} x^h = 1/(1−x)` for `|x| < 1`; differentiating and multiplying by `x` gives
+
+$$
+\sum_{h\ge 0} h x^h = \frac{x}{(1-x)^2}.
+$$
+
+At `x = 1/2`,
+
+$$
+\sum_{h\ge 0}\frac{h}{2^h}=2,
+\qquad
+\sum_{h\ge 0}\frac{h}{2^{h+1}}=1.
+$$
+
+Hence `Σ_{h=0}^{H} h/2^{h+1} ≤ 1`. The second sum is `Σ_{h=0}^{H} h = O(H²) = O(log² n)`, which is absorbed by `O(n)`. Therefore
+
+$$
+W(n) \le c\,n\cdot 1 + O(\log^2 n)=O(n).
+$$
+
+The bound is not just asymptotic. For a perfect tree with `n = 15`, the exact worst-case sift distances sum to
+
+$$
+1\cdot 3 + 2\cdot 2 + 4\cdot 1 + 8\cdot 0 = 11 \le 15.
+$$
+
+Most nodes are leaves (height 0), so their sift cost is zero. Only the few nodes near the root can sift far. The naive `n log n` bound is loose because it charges every node the height of the whole tree.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 3 — Counting heapify work by height</figcaption>
+  <svg class="lab-svg" role="img" aria-labelledby="fig-heapify-title fig-heapify-desc" viewBox="0 0 780 360">
+    <title id="fig-heapify-title">A perfect fifteen-node tree annotated with height, node count and sift work</title>
+    <desc id="fig-heapify-desc">Level zero has one node of height three, level one has two nodes of height two, level two has four nodes of height one, and level three has eight leaves of height zero. The total worst-case sift distance is three plus four plus four plus zero equals eleven, which is at most fifteen. A panel derives the geometric-series bound that makes heapify linear.</desc>
+    <text x="195" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="var(--lab-fg)">Perfect tree, n = 15</text>
+    <g fill="none" stroke="var(--lab-border)" stroke-width="1.2">
+      <line x1="195" y1="50" x2="130" y2="115"></line>
+      <line x1="195" y1="50" x2="260" y2="115"></line>
+      <line x1="130" y1="115" x2="97" y2="180"></line>
+      <line x1="130" y1="115" x2="163" y2="180"></line>
+      <line x1="260" y1="115" x2="227" y2="180"></line>
+      <line x1="260" y1="115" x2="293" y2="180"></line>
+      <line x1="97" y1="180" x2="80" y2="245"></line>
+      <line x1="97" y1="180" x2="114" y2="245"></line>
+      <line x1="163" y1="180" x2="148" y2="245"></line>
+      <line x1="163" y1="180" x2="182" y2="245"></line>
+      <line x1="227" y1="180" x2="216" y2="245"></line>
+      <line x1="227" y1="180" x2="250" y2="245"></line>
+      <line x1="293" y1="180" x2="284" y2="245"></line>
+      <line x1="293" y1="180" x2="318" y2="245"></line>
+    </g>
+    <g class="lab-tree-node role-extra" transform="translate(195,50)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-active" transform="translate(130,115)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-active" transform="translate(260,115)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-candidate" transform="translate(97,180)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-candidate" transform="translate(163,180)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-candidate" transform="translate(227,180)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-candidate" transform="translate(293,180)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(80,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(114,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(148,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(182,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(216,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(250,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(284,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g class="lab-tree-node role-inactive" transform="translate(318,245)"><circle class="lab-tree-node-circle" r="11"></circle></g>
+    <g fill="var(--lab-fg)" font-size="12">
+      <text x="345" y="54">h = 3 · 1 node · work ≤ 3</text>
+      <text x="345" y="119">h = 2 · 2 nodes · work ≤ 4</text>
+      <text x="345" y="184">h = 1 · 4 nodes · work ≤ 4</text>
+      <text x="345" y="249">h = 0 · 8 nodes · work ≤ 0</text>
+    </g>
+    <rect x="548" y="30" width="218" height="240" rx="10" fill="var(--lab-surface)" stroke="var(--lab-border)"></rect>
+    <g fill="var(--lab-fg)" font-size="12">
+      <text x="558" y="52" font-size="14" font-weight="700">Why O(n)?</text>
+      <text x="558" y="80">n_h ≤ ceil(n / 2^(h+1))</text>
+      <text x="558" y="106">work ≤ Σ_h n_h · h</text>
+      <text x="558" y="132">≤ 1·3 + 2·2 + 4·1 + 8·0</text>
+      <text x="558" y="158">= 11 ≤ 15 = n</text>
+      <text x="558" y="184">Σ_{h≥0} h/2^h = 2</text>
+      <text x="558" y="210">⇒ work ≤ n · 1 = O(n)</text>
+    </g>
+    <text x="390" y="300" text-anchor="middle" font-size="12" fill="var(--lab-muted)">A node of height h sifts at most h levels; the geometric decay of n_h makes the total linear.</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">◆</span><span class="lab-legend-label">height 3 (root)</span></li>
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">height 2</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">◐</span><span class="lab-legend-label">height 1</span></li>
+    <li class="lab-legend-item role-inactive"><span class="lab-legend-swatch" aria-hidden="true">–</span><span class="lab-legend-label">height 0 (leaves, no sift)</span></li>
+  </ul>
+  <p class="lab-card-caption">The exact worst-case sum for this perfect tree is 11, below n = 15. The lemma n_h ≤ ⌈n / 2^(h+1)⌉ and the geometric series Σ h/2^(h+1) = 1 turn that observation into the O(n) bound.</p>
+</figure>
+```
+
+### A Python implementation of heapify
+
+```python
+def heapify(values):
+    """Return (heap, comparisons, swaps) for a bottom-up min-heap build."""
+    a = list(values)
+    n = len(a)
+    comparisons = 0
+    swaps = 0
+
+    def sift_down(i):
+        nonlocal comparisons, swaps
+        while True:
+            left = 2 * i + 1
+            if left >= n:
+                return
+            child = left
+            right = left + 1
+            if right < n:
+                comparisons += 1
+                if a[right] < a[left]:
+                    child = right
+            comparisons += 1
+            if a[i] <= a[child]:
+                return
+            a[i], a[child] = a[child], a[i]
+            swaps += 1
+            i = child
+
+    for i in range(n // 2 - 1, -1, -1):
+        sift_down(i)
+    return a, comparisons, swaps
+
+
+assert heapify([5, 4, 3, 2, 1]) == ([1, 2, 3, 5, 4], 6, 3)
+assert heapify([3, 1, 2]) == ([1, 3, 2], 2, 1)
+assert heapify([]) == ([], 0, 0)
+assert heapify([7]) == ([7], 0, 0)
+```
+
+The counters follow the same convention as the lab: one comparison for a parent-child test, an extra comparison when choosing between two children, and one swap per exchange. The loop starts at `n // 2 - 1`, the last internal node, and never touches the leaves.
+
+## Interactive lab 2: heapify versus repeated insertion
+
+::: {.lab-prediction}
+**Predict first.** For the same 15 values, will bottom-up heapify use fewer swaps than 15 successive insertions? By roughly what factor? Then predict how the gap changes when `n` doubles from 7 to 15 to 31 to 63.
+:::
+
+```{=html}
+<div class="lab" id="heapify-lab">
+  <h3>Input order</h3>
+  <div id="heapify-lab-array"></div>
+  <div class="lab-grid" id="heapify-lab-readouts"></div>
+  <div class="lab-controls">
+    <div>
+      <label for="heapify-lab-seed">Permutation seed</label>
+      <input id="heapify-lab-seed" type="number" step="1" value="7">
+    </div>
+    <button type="button" id="heapify-lab-apply">Shuffle 15 values</button>
+    <button type="button" id="heapify-lab-reset">Restore example</button>
+  </div>
+  <h3>Swaps for n = 7, 15, 31, 63</h3>
+  <div id="heapify-lab-chart"></div>
+  <p class="lab-status" id="heapify-lab-status" role="status" aria-live="polite"></p>
+  <noscript>
+    <p>JavaScript is off. For the default 15-value input [9, 4, 7, 1, 8, 2, 6, 3, 5, 0, 11, 10, 13, 12, 14], the page would compute the exact comparison and swap counts for both constructions. The asymptotic reason to expect fewer swaps from bottom-up heapify is that most nodes are near the leaves, while repeated insertion charges every element a sift-up of up to the full tree height.</p>
+    <table>
+      <thead><tr><th>Method</th><th>Work per node</th><th>Total bound</th></tr></thead>
+      <tbody>
+        <tr><td>Repeated insertion</td><td>up to log n</td><td>O(n log n)</td></tr>
+        <tr><td>Bottom-up heapify</td><td>up to its height h</td><td>O(n)</td></tr>
+      </tbody>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The four readouts compare comparisons and swaps for the same multiset. The chart uses deterministic permutations of `1 … n` (seed plus `n`) so the bars are reproducible: change the seed and the exact bars change, but the heapify bars stay roughly linear while the repeated-insertion bars grow faster. The chart measures swaps; the readouts also show comparisons, which include the extra comparison used to choose between two children.
+:::
+
+## Heap sort
+
+Heap sort is selection sort with a heap as the selection structure. To sort ascending:
+
+1. Build a **max-heap** from the array.
+2. The maximum is at index 0. Swap it with the last element of the active region and shrink the region by one. The maximum is now in its final position.
+3. Sift the new root down within the shrunken region.
+4. Repeat until the active region has one element.
+
+The array is sorted in place. Building the max-heap is `O(n)`; each of the `n−1` extractions costs `O(log n)`, so the total is `O(n log n)`. Auxiliary space is `O(1)` for the iterative version. Heap sort is **not stable**: equal keys can be reordered by the long-distance swaps.
+
+```python
+def heap_sort(a):
+    """Sort the list a in place and return it for convenience."""
+    n = len(a)
+
+    def sift_down(i, size):
+        while True:
+            left = 2 * i + 1
+            if left >= size:
+                return
+            child = left
+            right = left + 1
+            if right < size and a[right] > a[left]:
+                child = right
+            if a[i] >= a[child]:
+                return
+            a[i], a[child] = a[child], a[i]
+            i = child
+
+    for i in range(n // 2 - 1, -1, -1):
+        sift_down(i, n)
+
+    for end in range(n - 1, 0, -1):
+        a[0], a[end] = a[end], a[0]
+        sift_down(0, end)
+
+    return a
+
+
+assert heap_sort([4, 10, 3, 5, 1]) == [1, 3, 4, 5, 10]
+assert heap_sort([]) == []
+assert heap_sort([7]) == [7]
+assert heap_sort([5, 5, 3, 3, 1]) == [1, 3, 3, 5, 5]
+assert heap_sort([2, 2, 2]) == [2, 2, 2]
+```
+
+### Dry run for `[4, 10, 3, 5, 1]`
+
+Build a max-heap bottom-up. The last parent is index 1.
+
+| Step | Action | Array after | Note |
+|--:|:--|:--|:--|
+| 0 | Start | `[4, 10, 3, 5, 1]` | complete tree |
+| 1 | Sift down index 1: children 5 and 1; choose 5; `10 ≥ 5` | `[4, 10, 3, 5, 1]` | already ordered |
+| 2 | Sift down index 0: children 10 and 3; choose 10; `4 < 10`, swap | `[10, 4, 3, 5, 1]` | index 0 fixed locally |
+| 3 | Continue at index 1: children 5 and 1; choose 5; `4 < 5`, swap | `[10, 5, 3, 4, 1]` | max-heap ready |
+
+Now repeatedly move the maximum to the end. The vertical bar separates the sorted suffix.
+
+| Step | Action | Array after | Note |
+|--:|:--|:--|:--|
+| 4 | Swap root 10 with last 1; size 4 | `[1, 5, 3, 4 │ 10]` | 10 final |
+| 5 | Sift down 1: choose 5; swap | `[5, 1, 3, 4 │ 10]` | |
+| 6 | Continue at index 1: child 4; swap | `[5, 4, 3, 1 │ 10]` | heap of size 4 |
+| 7 | Swap root 5 with last 1; size 3 | `[1, 4, 3 │ 5, 10]` | 5 final |
+| 8 | Sift down 1: choose 4; swap | `[4, 1, 3 │ 5, 10]` | heap of size 3 |
+| 9 | Swap root 4 with last 3; size 2 | `[3, 1 │ 4, 5, 10]` | 4 final |
+| 10 | Sift down 3: child 1; `3 ≥ 1`, stop | `[3, 1 │ 4, 5, 10]` | heap of size 2 |
+| 11 | Swap root 3 with last 1; size 1 | `[1 │ 3, 4, 5, 10]` | done |
+
+The final array is `[1, 3, 4, 5, 10]`.
+
+<details>
+<summary>Why heap sort is not stable</summary>
+
+Consider `[2a, 1x, 2b]` where the subscript names equal-key occurrences. The initial max-heap is already `[2a, 1x, 2b]` because `2a ≥ 2b`. Swapping the root with the last element gives `[2b, 1x | 2a]`; after the final swap the array is `[1x, 2b, 2a]`. The two equal keys `2a` and `2b` changed relative order. Any comparison sort with a strict “swap the maximum to the end” step can do this; use a stable sort such as merge sort when equal-key order matters.
+
+</details>
+
+## Python's `heapq` and a from-scratch MinHeap
+
+### `heapq` in one page
+
+`heapq` maintains a **min-heap** in a normal Python list. The list is not sorted; only `heap[0]` is guaranteed to be a minimum. The core functions are `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nlargest` and `nsmallest`.
+
+```python
+import heapq
+
+# Push and pop maintain a min-heap in place.
+h = []
+for value in [5, 3, 8, 1]:
+    heapq.heappush(h, value)
+assert h[0] == 1
+assert [heapq.heappop(h) for _ in range(len(h))] == [1, 3, 5, 8]
+
+# heapify is linear and returns None.
+a = [5, 3, 8, 1]
+assert heapq.heapify(a) is None
+assert a[0] == 1
+assert sorted(a) == [1, 3, 5, 8]
+
+# heappushpop: push then pop. If the new item is smallest, it comes back
+# immediately and the heap is unchanged.
+heap = [2, 3, 5]
+assert heapq.heappushpop(heap, 1) == 1
+assert heap == [2, 3, 5]
+
+# heapreplace: pop then push. It always removes the current root.
+assert heapq.heapreplace(heap, 1) == 2
+assert heap == [1, 3, 5]
+
+assert heapq.nlargest(2, [5, 1, 9, 3]) == [9, 5]
+assert heapq.nsmallest(2, [5, 1, 9, 3]) == [1, 3]
+
+# There is no max-heap: negate the keys and negate on the way out.
+max_heap = [-x for x in [5, 3, 8]]
+heapq.heapify(max_heap)
+assert -heapq.heappop(max_heap) == 8
+
+# Tuple entries need a tie-breaker when the payloads are not comparable.
+tasks = [(2, "write"), (1, "read"), (2, "review")]
+queue = []
+for order, (priority, name) in enumerate(tasks):
+    heapq.heappush(queue, (priority, order, name))
+assert heapq.heappop(queue)[2] == "read"
+
+# Equal first elements with non-comparable second elements raise TypeError.
+try:
+    bad = []
+    heapq.heappush(bad, (1, {"a": 1}))
+    heapq.heappush(bad, (1, {"b": 2}))
+    raise AssertionError("expected a TypeError from comparing dicts")
+except TypeError:
+    pass
+assert queue[0][2] == "write"
+```
+
+Two small differences matter in practice:
+
+- `heappushpop(heap, item)` pushes first and then pops, so it works on an empty heap and returns `item` immediately when `item` is smaller than the root.
+- `heapreplace(heap, item)` pops first and then pushes, so it requires a non-empty heap and always removes the old root. Use `heapreplace` for “replace the current best with this new candidate” and `heappushpop` when the new item might itself be the best.
+
+### Lazy deletion with `heapq`
+
+```python
+import heapq
+
+# Logical task table: id -> current priority.
+tasks = {1: 5, 2: 3, 3: 4}
+heap = [(priority, task_id) for task_id, priority in tasks.items()]
+heapq.heapify(heap)
+
+# Logical deletion: the entry stays in the heap and becomes stale.
+del tasks[2]
+
+
+def pop_alive():
+    while heap:
+        priority, task_id = heapq.heappop(heap)
+        if tasks.get(task_id) == priority:
+            del tasks[task_id]
+            return task_id, priority
+    raise KeyError("no live entries")
+
+
+assert pop_alive() == (3, 4)   # the stale entry for task 2 is skipped
+assert pop_alive() == (1, 5)
+assert heap == []
+```
+
+A stale entry is recognised by comparing the stored priority with the current priority in the table. If the priorities can change, include a version number in the tuple as well; otherwise an old entry with the same priority could be mistaken for a live one.
+
+### A from-scratch `MinHeap`
+
+The following class stores only the array. It exposes insertion, peeking, extraction, deletion by index and decrease-key by index. It is deliberately index-based; the position-map version comes next.
+
+```python
+class MinHeap:
+    def __init__(self):
+        self.a = []
+
+    def __len__(self):
+        return len(self.a)
+
+    def peek(self):
+        if not self.a:
+            raise IndexError("peek from empty heap")
+        return self.a[0]
+
+    def push(self, value):
+        self.a.append(value)
+        self._sift_up(len(self.a) - 1)
+
+    def pop(self):
+        if not self.a:
+            raise IndexError("pop from empty heap")
+        top = self.a[0]
+        last = self.a.pop()
+        if self.a:
+            self.a[0] = last
+            self._sift_down(0)
+        return top
+
+    def delete_at(self, index):
+        if not 0 <= index < len(self.a):
+            raise IndexError("index out of range")
+        removed = self.a[index]
+        last = self.a.pop()
+        if index < len(self.a):
+            self.a[index] = last
+            parent = (index - 1) // 2
+            if index > 0 and self.a[index] < self.a[parent]:
+                self._sift_up(index)
+            else:
+                self._sift_down(index)
+        return removed
+
+    def decrease_key(self, index, new_value):
+        if not 0 <= index < len(self.a):
+            raise IndexError("index out of range")
+        if new_value > self.a[index]:
+            raise ValueError("decrease_key requires new_value <= current value")
+        self.a[index] = new_value
+        self._sift_up(index)
+
+    def _sift_up(self, index):
+        while index > 0:
+            parent = (index - 1) // 2
+            if self.a[parent] <= self.a[index]:
+                return
+            self.a[parent], self.a[index] = self.a[index], self.a[parent]
+            index = parent
+
+    def _sift_down(self, index):
+        n = len(self.a)
+        while True:
+            left = 2 * index + 1
+            if left >= n:
+                return
+            child = left
+            right = left + 1
+            if right < n and self.a[right] < self.a[left]:
+                child = right
+            if self.a[index] <= self.a[child]:
+                return
+            self.a[index], self.a[child] = self.a[child], self.a[index]
+            index = child
+
+
+h = MinHeap()
+for value in [5, 3, 8, 1]:
+    h.push(value)
+assert h.a == [1, 3, 8, 5]
+assert h.peek() == 1
+assert h.pop() == 1
+assert h.a == [3, 5, 8]
+assert h.pop() == 3
+assert h.delete_at(0) == 5
+assert h.a == [8]
+assert h.pop() == 8
+assert len(h) == 0
+
+h = MinHeap()
+for value in [9, 4, 7, 2]:
+    h.push(value)
+assert h.a == [2, 4, 7, 9]
+h.decrease_key(3, 1)
+assert h.a == [1, 2, 7, 4]
+
+try:
+    MinHeap().pop()
+    raise AssertionError("expected IndexError")
+except IndexError:
+    pass
+assert len(h) == 4
+```
+
+### Adding the position map
+
+For Dijkstra-style decrease-key, store a handle in each heap entry and keep `pos[item]` up to date on every swap.
+
+```python
+class IndexedMinHeap:
+    def __init__(self):
+        self.a = []          # (priority, item)
+        self.pos = {}        # item -> index in self.a
+
+    def __len__(self):
+        return len(self.a)
+
+    def peek(self):
+        if not self.a:
+            raise IndexError("peek from empty heap")
+        return self.a[0]
+
+    def push(self, item, priority):
+        if item in self.pos:
+            raise KeyError("item already in heap")
+        self.a.append((priority, item))
+        self.pos[item] = len(self.a) - 1
+        self._sift_up(len(self.a) - 1)
+
+    def pop(self):
+        if not self.a:
+            raise IndexError("pop from empty heap")
+        top = self.a[0]
+        last = self.a.pop()
+        del self.pos[top[1]]
+        if self.a:
+            self.a[0] = last
+            self.pos[last[1]] = 0
+            self._sift_down(0)
+        return top
+
+    def decrease_key(self, item, new_priority):
+        index = self.pos[item]
+        old_priority = self.a[index][0]
+        if new_priority > old_priority:
+            raise ValueError("decrease_key requires a smaller or equal priority")
+        self.a[index] = (new_priority, item)
+        self._sift_up(index)
+
+    def _sift_up(self, index):
+        while index > 0:
+            parent = (index - 1) // 2
+            if self.a[parent][0] <= self.a[index][0]:
+                return
+            self._swap(index, parent)
+            index = parent
+
+    def _sift_down(self, index):
+        n = len(self.a)
+        while True:
+            left = 2 * index + 1
+            if left >= n:
+                return
+            child = left
+            right = left + 1
+            if right < n and self.a[right][0] < self.a[left][0]:
+                child = right
+            if self.a[index][0] <= self.a[child][0]:
+                return
+            self._swap(index, child)
+            index = child
+
+    def _swap(self, i, j):
+        self.a[i], self.a[j] = self.a[j], self.a[i]
+        self.pos[self.a[i][1]] = i
+        self.pos[self.a[j][1]] = j
+
+
+h = IndexedMinHeap()
+h.push("a", 5)
+h.push("b", 3)
+h.push("c", 4)
+h.push("d", 9)
+assert h.peek() == (3, "b")
+h.decrease_key("d", 1)
+assert h.peek() == (1, "d")
+assert h.pop() == (1, "d")
+assert h.pop() == (3, "b")
+h.decrease_key("c", 0)
+assert h.pop() == (0, "c")
+assert h.pop() == (5, "a")
+assert len(h) == 0
+```
+
+The `_swap` helper is the whole trick: after exchanging two array entries it writes both new indices back into `pos`. Search, insertion into `pos`, and lookup are `O(1)` expected time with a dictionary; each sift remains `O(log n)`.
+
+## Applications
+
+### Top-K: keep a min-heap of size K
+
+To find the `K` largest values in a stream, keep a min-heap containing the `K` largest values seen so far. The root is the weakest member of the current winner set. A new value larger than the root replaces it.
+
+```python
+import heapq
+
+
+def top_k(values, k):
+    if k <= 0:
+        return []
+    heap = []
+    for value in values:
+        if len(heap) < k:
+            heapq.heappush(heap, value)
+        elif value > heap[0]:
+            heapq.heapreplace(heap, value)
+    return sorted(heap, reverse=True)
+
+
+assert top_k([5, 1, 9, 3, 7, 2, 8], 3) == [9, 8, 7]
+assert top_k([], 3) == []
+assert top_k([1, 2], 0) == []
+assert top_k([1, 2], 5) == [2, 1]
+assert top_k([4, 4, 4], 2) == [4, 4]
+```
+
+Each element costs `O(log K)` and the heap uses `O(K)` space, so the total is `O(n log K)`. Sorting all values would cost `O(n log n)` and `O(n)` space. For a static array, `heapq.nlargest(k, values)` uses the same idea. If `K` is a large fraction of `n`, sorting may be simpler and faster in practice.
+
+### Running median: two heaps facing each other
+
+Maintain the lower half of the values in a **max-heap** and the upper half in a **min-heap**. The largest lower value and the smallest upper value are the two values adjacent to the median.
+
+**Invariants.**
+
+1. Every value in the lower half is at most every value in the upper half: `max(lower) ≤ min(upper)`.
+2. The sizes differ by at most one, and the lower half holds the extra element when the total is odd: `|lower| = |upper|` or `|lower| = |upper| + 1`.
+
+**Insertion.**
+
+1. If the lower heap is empty or the new value is at most `max(lower)`, insert into the lower max-heap; otherwise insert into the upper min-heap.
+2. Rebalance: if the lower heap has two more elements than the upper, move its maximum to the upper. If the upper heap has more elements than the lower, move its minimum to the lower.
+
+**Median.**
+
+- Odd total: `max(lower)`, because the lower heap holds the extra element.
+- Even total: `(max(lower) + min(upper)) / 2`.
+
+Each insertion touches one heap and possibly moves one element, so `O(log n)` time; the median is `O(1)`.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 4 — Two heaps around the median</figcaption>
+  <svg class="lab-svg" role="img" aria-labelledby="fig-median-title fig-median-desc" viewBox="0 0 780 420">
+    <title id="fig-median-title">A max-heap of the lower half and a min-heap of the upper half feeding a median value</title>
+    <desc id="fig-median-desc">The lower half contains three values in a max-heap with root five; the upper half contains three values in a min-heap with root seven. Both roots point to a median box showing the average of five and seven equals six. The invariants are that the lower maximum is at most the upper minimum and that the lower heap has the same size as the upper or one more element.</desc>
+    <text x="390" y="28" text-anchor="middle" font-size="13" fill="var(--lab-fg)">every value in the lower half ≤ every value in the upper half</text>
+    <line x1="390" y1="45" x2="390" y2="225" stroke="var(--lab-border)" stroke-width="1.5" stroke-dasharray="6 5"></line>
+    <g fill="none" stroke="var(--lab-border)" stroke-width="1.5">
+      <line x1="180" y1="95" x2="130" y2="175"></line>
+      <line x1="180" y1="95" x2="230" y2="175"></line>
+      <line x1="600" y1="95" x2="550" y2="175"></line>
+      <line x1="600" y1="95" x2="650" y2="175"></line>
+    </g>
+    <g class="lab-tree-node role-active" transform="translate(180,95)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">5</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(130,175)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">3</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(230,175)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">4</text>
+    </g>
+    <g class="lab-tree-node role-active" transform="translate(600,95)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">7</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(550,175)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">9</text>
+    </g>
+    <g class="lab-tree-node role-default" transform="translate(650,175)">
+      <circle class="lab-tree-node-circle" r="20"></circle>
+      <text class="lab-tree-node-label" text-anchor="middle" dominant-baseline="middle">10</text>
+    </g>
+    <text x="180" y="218" text-anchor="middle" font-size="12" fill="var(--lab-muted)">lower · max-heap · 3 elements</text>
+    <text x="600" y="218" text-anchor="middle" font-size="12" fill="var(--lab-muted)">upper · min-heap · 3 elements</text>
+    <defs>
+      <marker id="fig-median-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="var(--lab-border)"></path>
+      </marker>
+    </defs>
+    <path d="M 195 115 C 230 230, 300 270, 330 296" fill="none" stroke="var(--lab-border)" stroke-width="1.5" marker-end="url(#fig-median-arrow)"></path>
+    <path d="M 585 115 C 550 230, 480 270, 450 296" fill="none" stroke="var(--lab-border)" stroke-width="1.5" marker-end="url(#fig-median-arrow)"></path>
+    <rect x="270" y="290" width="240" height="76" rx="12" fill="var(--lab-success-fill)" stroke="var(--lab-success)" stroke-width="2"></rect>
+    <text x="390" y="320" text-anchor="middle" font-size="16" font-weight="700" fill="var(--lab-success)">median = (5 + 7) / 2 = 6</text>
+    <text x="390" y="345" text-anchor="middle" font-size="12" fill="var(--lab-muted)">even total: average of the two tops</text>
+    <rect x="20" y="380" width="740" height="28" rx="8" fill="var(--lab-surface)" stroke="var(--lab-border)"></rect>
+    <text x="390" y="398" text-anchor="middle" font-size="12" fill="var(--lab-fg)">invariants: max(lower) ≤ min(upper) and |lower| = |upper| or |lower| = |upper| + 1</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">heap top used for the median</span></li>
+    <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">✓</span><span class="lab-legend-label">median result</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">other heap elements</span></li>
+  </ul>
+  <p class="lab-card-caption">The two roots are the only values that can sit next to the median. The lower heap holds the extra element when the total is odd, so its top is the median; when the total is even, average the two tops.</p>
+</figure>
+```
+
+## Interactive lab 3: running median with two heaps
+
+::: {.lab-prediction}
+**Predict first.** For the stream `5, 15, 1, 3, 8, 7, 9, 10, 20, 2`, predict the median after each prefix. When does the median first become a half-integer? Which values enter the lower heap and which enter the upper heap? Then step through the frames.
+:::
+
+```{=html}
+<div class="lab" id="median-lab">
+  <div class="lab-grid">
+    <div>
+      <h3>Lower half — max-heap</h3>
+      <div id="median-lab-lower"></div>
+    </div>
+    <div>
+      <h3>Upper half — min-heap</h3>
+      <div id="median-lab-upper"></div>
+    </div>
+  </div>
+  <div id="median-lab-legend"></div>
+  <div id="median-lab-readout"></div>
+  <div class="lab-controls">
+    <div>
+      <label for="median-lab-stream">Stream (comma or space separated, max 12)</label>
+      <input id="median-lab-stream" type="text" value="5, 15, 1, 3, 8, 7, 9, 10, 20, 2">
+    </div>
+    <button type="button" id="median-lab-apply">Load stream</button>
+    <button type="button" id="median-lab-reset">Restore default</button>
+  </div>
+  <div id="median-lab-stepper"></div>
+  <p class="lab-status" id="median-lab-status" role="status" aria-live="polite"></p>
+  <noscript>
+    <p>JavaScript is off. For the default stream, the prefix medians are shown below. The lower max-heap and upper min-heap maintain the same values, so the median can be read from their tops.</p>
+    <table>
+      <thead><tr><th>Prefix</th><th>Sorted prefix</th><th>Median</th></tr></thead>
+      <tbody>
+        <tr><td>5</td><td>[5]</td><td>5</td></tr>
+        <tr><td>5, 15</td><td>[5, 15]</td><td>10</td></tr>
+        <tr><td>5, 15, 1</td><td>[1, 5, 15]</td><td>5</td></tr>
+        <tr><td>5, 15, 1, 3</td><td>[1, 3, 5, 15]</td><td>4</td></tr>
+        <tr><td>5, 15, 1, 3, 8</td><td>[1, 3, 5, 8, 15]</td><td>5</td></tr>
+        <tr><td>5, 15, 1, 3, 8, 7</td><td>[1, 3, 5, 7, 8, 15]</td><td>6</td></tr>
+        <tr><td>5, 15, 1, 3, 8, 7, 9</td><td>[1, 3, 5, 7, 8, 9, 15]</td><td>7</td></tr>
+        <tr><td>5, 15, 1, 3, 8, 7, 9, 10</td><td>[1, 3, 5, 7, 8, 9, 10, 15]</td><td>7.5</td></tr>
+        <tr><td>5, 15, 1, 3, 8, 7, 9, 10, 20</td><td>[1, 3, 5, 7, 8, 9, 10, 15, 20]</td><td>8</td></tr>
+        <tr><td>5, 15, 1, 3, 8, 7, 9, 10, 20, 2</td><td>[1, 2, 3, 5, 7, 8, 9, 10, 15, 20]</td><td>7.5</td></tr>
+      </tbody>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The lower tree is always a max-heap and the upper tree is always a min-heap. Check the two invariants at every frame: the lower root is at most the upper root, and the sizes differ by at most one with the lower heap holding the extra when the total is odd. The large green readout is the median of the current prefix. Step backwards to see how a rebalancing move changes both trees. Load a stream with duplicates and an even number of values to check the averaging case.
+:::
+
+```python
+import heapq
+
+
+class RunningMedian:
+    def __init__(self):
+        self.lower = []   # max-heap, stored negated
+        self.upper = []   # min-heap
+
+    def add(self, value):
+        if not self.lower or value <= -self.lower[0]:
+            heapq.heappush(self.lower, -value)
+        else:
+            heapq.heappush(self.upper, value)
+
+        if len(self.lower) > len(self.upper) + 1:
+            heapq.heappush(self.upper, -heapq.heappop(self.lower))
+        elif len(self.upper) > len(self.lower):
+            heapq.heappush(self.lower, -heapq.heappop(self.upper))
+
+    def median(self):
+        if not self.lower:
+            raise IndexError("median of an empty stream")
+        if len(self.lower) > len(self.upper):
+            return float(-self.lower[0])
+        return (-self.lower[0] + self.upper[0]) / 2
+
+
+stream = [5, 15, 1, 3, 8, 7, 9, 10, 20, 2]
+machine = RunningMedian()
+for i, value in enumerate(stream):
+    machine.add(value)
+    prefix = sorted(stream[:i + 1])
+    n = len(prefix)
+    expected = float(prefix[n // 2]) if n % 2 else (prefix[n // 2 - 1] + prefix[n // 2]) / 2
+    assert machine.median() == expected
+
+assert machine.median() == 7.5
+assert len(machine.lower) == len(machine.upper) == 5
+```
+
+### K-way merge
+
+Merge `K` sorted lists by keeping one current front from each list in a min-heap. The heap entry is `(value, list_index, element_index)`; the extra indices break ties and say which list to advance.
+
+```python
+import heapq
+
+
+def merge_k(lists):
+    heap = []
+    for list_index, values in enumerate(lists):
+        if values:
+            heapq.heappush(heap, (values[0], list_index, 0))
+    out = []
+    while heap:
+        value, list_index, element_index = heapq.heappop(heap)
+        out.append(value)
+        element_index += 1
+        if element_index < len(lists[list_index]):
+            heapq.heappush(heap, (lists[list_index][element_index], list_index, element_index))
+    return out
+
+
+assert merge_k([[1, 4, 9], [2, 3, 8], [5, 6, 7]]) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+assert merge_k([]) == []
+assert merge_k([[], []]) == []
+assert merge_k([[1, 1, 2], [1, 3]]) == [1, 1, 1, 2, 3]
+```
+
+Every one of the `N` total elements enters and leaves the heap at most once; the heap holds at most `K` entries, so the cost is `O(N log K)` and the extra space is `O(K)` (plus the output). Pairwise merging would cost more when `K` is large.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 5 — K-way merge through a min-heap of fronts</figcaption>
+  <svg class="lab-svg" role="img" aria-labelledby="fig-kway-title fig-kway-desc" viewBox="0 0 780 430">
+    <title id="fig-kway-title">Three sorted lists feeding a min-heap of fronts and an output stream</title>
+    <desc id="fig-kway-desc">Three sorted lists 1,4,9 and 2,3,8 and 5,6,7 send their first elements into a min-heap of fronts containing one, two and five. The heap root one is popped to the output, then the next element of its list is pushed. The output grows in nondecreasing order.</desc>
+    <g fill="var(--lab-surface)" stroke="var(--lab-border)" stroke-width="1.5">
+      <rect x="20" y="60" width="56" height="32" rx="6" fill="var(--lab-candidate-fill)" stroke="var(--lab-candidate)"></rect>
+      <rect x="20" y="98" width="56" height="32" rx="6"></rect>
+      <rect x="20" y="136" width="56" height="32" rx="6"></rect>
+      <rect x="100" y="100" width="56" height="32" rx="6" fill="var(--lab-candidate-fill)" stroke="var(--lab-candidate)"></rect>
+      <rect x="100" y="138" width="56" height="32" rx="6"></rect>
+      <rect x="100" y="176" width="56" height="32" rx="6"></rect>
+      <rect x="180" y="140" width="56" height="32" rx="6" fill="var(--lab-candidate-fill)" stroke="var(--lab-candidate)"></rect>
+      <rect x="180" y="178" width="56" height="32" rx="6"></rect>
+      <rect x="180" y="216" width="56" height="32" rx="6"></rect>
+    </g>
+    <g fill="var(--lab-fg)" font-size="13" text-anchor="middle">
+      <text x="48" y="81">1</text>
+      <text x="48" y="119">4</text>
+      <text x="48" y="157">9</text>
+      <text x="128" y="121">2</text>
+      <text x="128" y="159">3</text>
+      <text x="128" y="197">8</text>
+      <text x="208" y="161">5</text>
+      <text x="208" y="199">6</text>
+      <text x="208" y="237">7</text>
+    </g>
+    <g fill="var(--lab-muted)" font-size="12" font-weight="700">
+      <text x="20" y="52">L1</text>
+      <text x="100" y="92">L2</text>
+      <text x="180" y="132">L3</text>
+    </g>
+    <line x1="280" y1="72" x2="280" y2="170" stroke="var(--lab-border)" stroke-width="1.5"></line>
+    <line x1="276" y1="72" x2="284" y2="72" stroke="var(--lab-border)" stroke-width="1.5"></line>
+    <line x1="276" y1="170" x2="284" y2="170" stroke="var(--lab-border)" stroke-width="1.5"></line>
+    <defs>
+      <marker id="fig-kway-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="var(--lab-border)"></path>
+      </marker>
+    </defs>
+    <g stroke="var(--lab-border)" stroke-width="1.5" fill="none">
+      <path d="M 76 76 L 276 76"></path>
+      <path d="M 156 116 L 276 116"></path>
+      <path d="M 236 156 L 276 156"></path>
+      <path d="M 284 116 L 296 116" marker-end="url(#fig-kway-arrow)"></path>
+    </g>
+    <rect x="300" y="55" width="230" height="170" rx="12" fill="var(--lab-surface)" stroke="var(--lab-border)" stroke-width="1.5"></rect>
+    <text x="415" y="80" text-anchor="middle" font-size="14" font-weight="700" fill="var(--lab-fg)">min-heap of fronts</text>
+    <rect x="320" y="95" width="190" height="30" rx="6" fill="var(--lab-active-fill)" stroke="var(--lab-active)" stroke-width="2"></rect>
+    <rect x="320" y="133" width="190" height="30" rx="6" fill="var(--lab-candidate-fill)" stroke="var(--lab-candidate)" stroke-dasharray="3 3"></rect>
+    <rect x="320" y="171" width="190" height="30" rx="6" fill="var(--lab-candidate-fill)" stroke="var(--lab-candidate)" stroke-dasharray="3 3"></rect>
+    <g fill="var(--lab-fg)" font-size="13" text-anchor="middle">
+      <text x="415" y="115">(1, L1, 0)</text>
+      <text x="415" y="153">(2, L2, 0)</text>
+      <text x="415" y="191">(5, L3, 0)</text>
+    </g>
+    <path d="M 415 227 L 415 292" fill="none" stroke="var(--lab-border)" stroke-width="1.5" marker-end="url(#fig-kway-arrow)"></path>
+    <text x="600" y="250" text-anchor="middle" font-size="12" fill="var(--lab-muted)">pop 1, append it, push 4</text>
+    <text x="600" y="288" text-anchor="middle" font-size="12" fill="var(--lab-muted)">output (nondecreasing)</text>
+    <g>
+      <rect x="300" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+      <rect x="360" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+      <rect x="420" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+      <rect x="480" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+      <rect x="540" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+      <rect x="600" y="300" width="54" height="32" rx="6" fill="var(--lab-success-fill)" stroke="var(--lab-success)"></rect>
+    </g>
+    <g fill="var(--lab-success)" font-size="13" font-weight="700" text-anchor="middle">
+      <text x="327" y="321">1</text>
+      <text x="387" y="321">2</text>
+      <text x="447" y="321">3</text>
+      <text x="507" y="321">4</text>
+      <text x="567" y="321">5</text>
+      <text x="627" y="321">6</text>
+    </g>
+    <text x="690" y="321" font-size="14" fill="var(--lab-muted)">…</text>
+    <text x="390" y="380" text-anchor="middle" font-size="12" fill="var(--lab-muted)">Each element enters and leaves the heap at most once; the heap holds at most K fronts.</text>
+    <text x="390" y="405" text-anchor="middle" font-size="12" fill="var(--lab-muted)">Total time O(N log K), extra space O(K).</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">●</span><span class="lab-legend-label">current minimum / next output</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">◐</span><span class="lab-legend-label">front of each list (heap entry)</span></li>
+    <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">✓</span><span class="lab-legend-label">output prefix</span></li>
+  </ul>
+  <p class="lab-card-caption">The heap stores only the current front of each list, not the whole input. Popping a front appends it to the output and pushes the next element from the same list.</p>
+</figure>
+```
+
+## Analysis and comparisons
+
+| Operation | Binary heap | Why |
+|:--|:--|:--|
+| `peek_min` | `O(1)` | the root is index 0 |
+| `insert` | `O(log n)` | at most one sift-up, at most `⌊log₂ n⌋` swaps |
+| `extract_min` | `O(log n)` | one sift-down, at most the tree height |
+| `delete_at(i)` | `O(log n)` | replace with the last element; one sift up or down |
+| `decrease_key` | `O(log n)` | one sift-up, once the index is known |
+| `build` | **`O(n)`** | bottom-up heapify and the geometric-series proof |
+| `heap_sort` | `O(n log n)` | `O(n)` build plus `n−1` extractions |
+| search for an arbitrary key | `O(n)` | heap order does not order siblings |
+| space | `O(n)` | one array, no pointers or balance fields |
+
+A binary heap is not a search tree. It gives fast access to the minimum and fast updates, but it cannot answer “where is 42?” faster than a linear scan, and its in-order traversal is not sorted. If the application needs ordered iteration, range queries or predecessor/successor, use a balanced BST or a sorted structure instead.
+
+| Alternative | Strength | Weakness | Use when |
+|:--|:--|:--|:--|
+| Sorted array | `O(1)` minimum, cache-friendly | `O(n)` insertion and deletion due to shifts | the set is almost static |
+| Unsorted array | `O(1)` insertion | `O(n)` minimum and extraction | extractions are rare |
+| Balanced BST | `O(log n)` all ordered operations | pointer overhead, more complex | ordered queries matter |
+| Bucket queue | `O(1)` updates for small integer keys | scan over bucket range | keys are small integers (Dial's algorithm) |
+| Binary heap | best all-round priority queue | not sorted, not stable | general priority scheduling, Dijkstra, Top-K |
+
+## Edge cases and misconceptions
+
+::: {.callout-warning}
+## Heap order is not sorted order
+
+A min-heap only guarantees `parent ≤ child`. Siblings and cousins can be in any order. The array `[1, 3, 2, 7, 4, 5, 6]` is a valid heap, but it is not sorted. Extracting the minimum repeatedly produces sorted output only because extraction removes the root each time.
+:::
+
+- **Empty extract.** `heapq.heappop([])` raises `IndexError`; a from-scratch heap should either raise or return a documented sentinel. The pure frame generator used on this page returns a single error frame with no state change.
+- **Duplicate keys.** The heap order uses `≤`/`≥`, so duplicates are fine. Stability is not guaranteed: equal keys can swap places during sifts and heap sort. If equal priorities must preserve arrival order, store `(priority, arrival_counter, item)`.
+- **Tuple comparison errors.** `heapq` compares tuples lexicographically. If two priorities tie and the second elements are dictionaries or other non-comparable objects, Python raises `TypeError`. Add a unique integer tie-breaker before the payload.
+- **Mutating an item already in the heap.** `heapq` does not track item positions. Changing an object's priority in place breaks the invariant; push a new entry with a version or use a position map.
+- **Deleting an arbitrary element.** Without a position map or handle, finding the element is `O(n)`. With a position map, deletion is `O(log n)`, but every swap must update the map.
+- **One-child nodes.** A complete tree can have a node with only a left child; sift-down must handle the no-right-child case without reading past the array.
+- **`heapify` returns `None`.** `heapq.heapify(a)` rearranges `a` in place; assignment `a = heapq.heapify(a)` would replace the list with `None`.
+- **`heappushpop` versus `heapreplace`.** `heappushpop` pushes first and then pops, so it works on an empty heap and can return the pushed item. `heapreplace` pops first, requires a non-empty heap, and always removes the old root.
+- **Max-heaps in `heapq`.** Negating keys works for numbers, but a custom class may need `__lt__` reversed. Be careful to negate on both insertion and extraction, and remember that the stored values are negatives.
+- **Stale entries in lazy deletion.** A stale `(priority, item)` entry can look live if the item's priority later returns to the same value. Add a version number or a monotonically increasing insertion id.
+- **Heapify is not free of comparisons.** It is `O(n)` comparisons, not zero. The linear bound comes from the height distribution, not from skipping comparisons.
+
+## Interview questions
+
+<details>
+<summary>1. Find the k-th largest value in a stream.</summary>
+
+Maintain a min-heap of size `k` containing the `k` largest values seen so far. The root is the smallest of those `k`. For each new value, if the heap has fewer than `k` entries, push it; otherwise, if the value is larger than the root, replace the root. The answer after the stream is the root. Each element costs `O(log k)` and the heap uses `O(k)` space. For a static array, `heapq.nlargest(k, values)` or quickselect are alternatives; quickselect is average `O(n)` but does not handle a stream incrementally.
+
+</details>
+
+<details>
+<summary>2. Merge k sorted lists.</summary>
+
+Put the first element of each non-empty list into a min-heap as `(value, list_index, element_index)`. Repeatedly pop the smallest, append it to the output, and push the next element from the same list. Every element is pushed and popped once, and the heap holds at most `k` entries, so the time is `O(N log k)` and the extra space is `O(k)`. The list and element indices break ties and identify where to advance.
+
+</details>
+
+<details>
+<summary>3. Design a task scheduler with priorities and arrivals.</summary>
+
+Keep a min-heap of `(priority, arrival_time, sequence, task)` for ready tasks. The sequence number gives a deterministic FIFO tie-break among equal priorities. When a task's priority changes, either use a position map for an in-place decrease-key or push a new entry with a version and skip stale entries when popped. For timed arrivals, keep a separate queue or sort the arrivals by time; do not put not-yet-ready tasks into the ready heap. State the tie-break policy explicitly, because “equal priority” alone does not define which task runs first.
+
+</details>
+
+<details>
+<summary>4. Last stone weight.</summary>
+
+Use a max-heap of stone weights, implemented in Python by negating the weights. While at least two stones remain, pop the two largest `a ≥ b`. If `a > b`, push `a − b`; if they are equal, both are destroyed. Each stone is pushed and popped at most a constant number of times, and each heap operation costs `O(log n)`, so the total is `O(n log n)`; the heap uses `O(n)` space.
+
+</details>
+
+<details>
+<summary>5. Find the median of a data stream.</summary>
+
+Use a max-heap for the lower half and a min-heap for the upper half. Keep `|lower| = |upper|` or `|lower| = |upper| + 1`, and keep `max(lower) ≤ min(upper)`. On insertion, place the value on the side suggested by the comparison with `max(lower)`, then move one top across if the sizes differ by more than one. The median is `max(lower)` for an odd count and the average of the two tops for an even count. Each insertion is `O(log n)` and the median is `O(1)`.
+
+</details>
+
+<details>
+<summary>6. Why is bottom-up heapify O(n) while inserting n times is O(n log n)?</summary>
+
+Repeated insertion charges every element a sift-up of up to the full tree height, giving `Σ O(log i) = O(n log n)`. Bottom-up heapify processes nodes from the leaves upward, and a node of height `h` sifts at most `h` levels. The number of nodes of height `h` is at most `⌈n/2^{h+1}⌉`, so the total is at most a constant times `n Σ h/2^{h+1} = n · 1 = O(n)`. Most nodes are leaves (height 0) and cost nothing; the naive bound is loose because it charges them the height of the whole tree.
+
+</details>
+
+## Practice
+
+<details>
+<summary>Practice 1: Prove that the leaves are exactly the indices ⌊n/2⌋ … n−1.</summary>
+
+Hint: index `i` has a left child exactly when `2i + 1 < n`. Solve for `i` and handle even and odd `n` separately.
+
+<details>
+<summary>Solution</summary>
+
+For `n = 2q`, `2i + 1 < 2q` means `i ≤ q − 1`; the internal nodes are `0 … q−1` and the leaves are `q … 2q−1`, which is `⌊n/2⌋ … n−1`. For `n = 2q+1`, `2i + 1 < 2q+1` means `i ≤ q−1`; the internal nodes are `0 … q−1` and the leaves are `q … 2q`, again `⌊n/2⌋ … n−1`. In both cases there are `⌈n/2⌉` leaves.
+
+</details>
+</details>
+
+<details>
+<summary>Practice 2: Implement a max-heap and use it to return the k smallest values.</summary>
+
+Hint: a max-heap of size `k` keeps the `k` smallest values; the root is the largest of the current winners.
+
+<details>
+<summary>Solution</summary>
+
+Use the same Top-K loop as the min-heap version, but store negated values (or reverse every comparison). Push the first `k` values; for each later value, if it is smaller than the current largest winner (the root of the max-heap), replace the root. At the end, the heap contains the `k` smallest values; sort them if order is required. The cost is `O(n log k)` and the space is `O(k)`.
+
+</details>
+</details>
+
+<details>
+<summary>Practice 3: Delete an arbitrary item from a heap that supports duplicates.</summary>
+
+Hint: values alone do not identify an occurrence. Give each insertion a unique id and store `(key, id)`; keep `pos[id]`.
+
+<details>
+<summary>Solution</summary>
+
+Push `(key, id)` and record `pos[id] = index`. On delete, look up the index, replace it with the last entry, update `pos` for the moved entry, and sift up or down depending on the comparison with the parent. Remove the deleted id from `pos`. If the item is identified only by value and duplicates exist, you must decide which occurrence to delete; a set of indices per value is one option, but a unique id per insertion is simpler and avoids ambiguity.
+
+</details>
+</details>
+
+<details>
+<summary>Practice 4: Check whether an array is a valid min-heap in O(n) time.</summary>
+
+Hint: check only parent-child edges; the order property is local.
+
+<details>
+<summary>Solution</summary>
+
+For `i` from `1` to `n−1`, compare `a[i]` with `a[(i−1)//2]`; if any parent is larger, return false. Otherwise return true. This is `O(n)` because each non-root node is checked once. It does not verify that the tree shape is complete, because any array of length `n` already defines the unique complete tree `0 … n−1`.
+
+</details>
+</details>
+
+<details>
+<summary>Practice 5: Convert a min-heap into a max-heap in O(n) time.</summary>
+
+Hint: the shape is already complete; only the order property needs to change.
+
+<details>
+<summary>Solution</summary>
+
+Run bottom-up heapify with the max-heap comparison on the existing array. The shape is unchanged and every leaf is trivially a valid max-heap. Processing from the last parent to the root restores the max-heap order in `O(n)` time. Rebuilding by repeated insertion would cost `O(n log n)`; negating the values and heapifying also works if negation preserves the payload semantics.
+
+</details>
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:--|:--|
+| Shape invariant | Complete binary tree: every level except the last is full, and the last level fills left to right; the array is exactly indices `0 … n−1`. |
+| Order invariant | Min-heap: `a[(i−1)//2] ≤ a[i]` for every `i > 0`; max-heap reverses the inequality. |
+| Index formulas | `left(i) = 2i+1`, `right(i) = 2i+2`, `parent(i) = ⌊(i−1)/2⌋` for 0-based storage. |
+| Height and leaves | Height `⌊log₂ n⌋`; leaves are indices `⌊n/2⌋ … n−1`, count `⌈n/2⌉`. |
+| Insert / extract | Append and sift up; replace the root with the last element and sift down; both `O(log n)`. |
+| Arbitrary delete | Replace with the last element, then sift up if it is smaller than the parent, otherwise sift down. |
+| Decrease-key | Lower the key (or raise it in a max-heap) and sift up; use a position map for `O(1)` lookup of the index. |
+| Heapify bound | `n_h ≤ ⌈n/2^{h+1}⌉`, so work `≤ n Σ h/2^{h+1} = O(n)` using `Σ h/2^h = 2`. |
+| Heap sort | Build a max-heap, swap the root to the end, shrink, sift down; `O(n log n)` time, `O(1)` extra space, not stable. |
+| Python `heapq` | Min-heap only; negate for max; use `(priority, counter, item)` for ties; lazy deletion or a position map for updates. |
+:::
+
+### Recall questions
+
+<div class="lab-quiz" data-title="Recall: heapify">
+<script type="application/json">
+{
+  "question": "Why is bottom-up heapify O(n) rather than O(n log n)?",
+  "options": [
+    {"text": "Because most nodes are leaves, and a node at height h costs at most O(h); the count of nodes at height h decays geometrically.", "correct": true, "why": "Summing n_h · h with n_h ≤ ceil(n / 2^(h+1)) gives n · Σ h/2^(h+1) = O(n)."},
+    {"text": "Because heapify never compares elements.", "correct": false, "why": "It does compare: every sift-down checks the children and the parent."},
+    {"text": "Because each of the n nodes sifts down exactly once and each sift is O(1).", "correct": false, "why": "A sift can take O(log n); the linear bound comes from the height distribution, not from O(1) sifts."},
+    {"text": "Because the array is sorted first.", "correct": false, "why": "Heapify does not sort and does not require sorted input."}
+  ],
+  "hint": "Count nodes by height, not by index."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall: heapq">
+<script type="application/json">
+{
+  "question": "How do you use Python's heapq as a max-heap?",
+  "options": [
+    {"text": "Push negated priorities and negate the values returned by heappop.", "correct": true, "why": "heapq always maintains a min-heap; negation reverses the order."},
+    {"text": "Pass reverse=True to heappush.", "correct": false, "why": "heappush has no reverse parameter."},
+    {"text": "Call heapq.heapify with a negative size.", "correct": false, "why": "heapify takes only the list."},
+    {"text": "Store the values in descending order; heapq detects it.", "correct": false, "why": "heapq does not detect descending order; it assumes and restores min-heap order."}
+  ],
+  "hint": "The library implements only one order; transform the keys."
+}
+</script></div>
+
+<details>
+<summary>Recall: why is the root the minimum?</summary>
+
+Every node is at least its parent. By transitivity along the path from the root to any node, the root is at most every node. Therefore index 0 is a minimum; if duplicates exist, it is one of the minima.
+
+</details>
+
+<details>
+<summary>Recall: what can go wrong with equal priorities in heapq?</summary>
+
+Tuples are compared lexicographically. If two priorities are equal and the next tuple elements are not comparable (for example dictionaries), Python raises `TypeError`. Even when the payloads are comparable, stability is not guaranteed unless the tie-breaker encodes arrival order. Use `(priority, arrival_counter, payload)` with a unique counter.
+
+</details>
+
+<details>
+<summary>Recall: why does deletion sometimes sift up and sometimes sift down?</summary>
+
+The last element can be smaller than the deleted node's parent, in which case the parent edge is violated and sift-up repairs it. Or it can be at least the parent but larger than a child, in which case sift-down repairs the child edges. The replacement can violate only one side; a single sift is enough.
+
+</details>
+
+<details>
+<summary>Recall: what is the cost of searching an arbitrary value in a heap?</summary>
+
+`O(n)`. Heap order relates parents to children only; it says nothing about the order of siblings or the position of a value relative to the whole array. Finding an arbitrary item requires a linear scan unless a separate position map is maintained.
+
+</details>
+
+### Flashcards
+
+<div class="lab-flashcards" data-title="Binary heaps — flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the shape property of a binary heap.", "back": "The tree is complete: every level except possibly the last is full, and the last level is filled from left to right with no gaps. In array form the nodes are exactly indices 0 … n−1."},
+    {"front": "State the min-heap order property.", "back": "For every i > 0, a[(i−1)//2] ≤ a[i]. Equivalently, every parent is at most both of its children. A max-heap reverses the inequality."},
+    {"front": "Give the 0-based child and parent index formulas.", "back": "left(i) = 2i + 1, right(i) = 2i + 2, parent(i) = ⌊(i−1)/2⌋ for i > 0. The root has no parent."},
+    {"front": "What is the cost of insertion, and why?", "back": "O(log n). Append at the next free slot and sift up along one root-to-leaf path; at most the tree height ⌊log₂ n⌋ swaps."},
+    {"front": "What is the cost of extract-min, and why?", "back": "O(log n). Remove the root, move the last element to the root, and sift down along one path; the shape stays complete."},
+    {"front": "Why is bottom-up heapify O(n)?", "back": "A node of height h sifts at most h levels. The number of nodes of height h is at most ⌈n/2^(h+1)⌉, so the total is O(n · Σ h/2^(h+1)) = O(n) because Σ h/2^h = 2."},
+    {"front": "Give heap sort's time, space and stability.", "back": "O(n log n) time, O(1) auxiliary space for the iterative in-place version, not stable. Build a max-heap, repeatedly swap the root to the end of the active region and sift down."},
+    {"front": "How do you get a max-heap from Python's heapq?", "back": "Push negated priorities and negate the values returned by heappop. heapq only maintains a min-heap; for custom objects reverse __lt__ or wrap the key."},
+    {"front": "State the two running-median invariants.", "back": "max(lower) ≤ min(upper), and |lower| = |upper| or |lower| = |upper| + 1. The lower half is a max-heap; the upper half is a min-heap."},
+    {"front": "After replacing a deleted node with the last element, which sift is needed?", "back": "Compare the replacement with its parent: sift up if it is smaller (min-heap), otherwise sift down. One direction is sufficient because the other side already satisfies heap order."}
+  ]
+}
+</script></div>
+
+## References and next lesson
+
+- T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to Algorithms*, 4th edition — binary heaps, the heapify bound and heap sort.
+- R. Sedgewick and K. Wayne, *Algorithms*, 4th edition — priority queues and heap construction.
+- Python Software Foundation, [heapq — Heap queue algorithm](https://docs.python.org/3/library/heapq.html) — the exact semantics of `heappush`, `heappop`, `heapify`, `heappushpop`, `heapreplace`, `nlargest` and `nsmallest`.
+- The next lesson returns to graph search, where the priority queue is the frontier: [L03 — Graph Traversal](graph-traversal.qmd).
+
+::: {.lesson-nav}
+[← L01 — Binary Search](binary-search.qmd)
+
+[L03 — Graph Traversal →](graph-traversal.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lib/plots.js"></script>
+<script src="../../assets/js/lessons/binary-heaps.js"></script>

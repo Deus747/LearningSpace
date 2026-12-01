@@ -1,0 +1,47 @@
+---
+title: "Data Structures and Algorithms"
+subtitle: "Invariants, traces and cost models for the structures that make programs fast."
+description: "The DSA curriculum: binary search, binary heaps and graph traversal, plus the planned continuation of the track."
+---
+
+## What you will learn
+
+This track treats algorithms as objects you can reason about: state the invariant, trace the changing state, then measure the cost. Every written lesson pairs a derivation with an interactive lab, runnable Python and a revision sheet at the bottom of the page.
+
+## Curriculum
+
+| # | Lesson | One-line summary | Core topics |
+|:--|:-------|:-----------------|:------------|
+| L01 | [Binary Search](binary-search.qmd) | Halve a sorted interval while preserving a search invariant. | sorted arrays, inclusive bounds, midpoint, $O(\log n)$ |
+| L02 | [Binary Heaps](binary-heaps.qmd) | Maintain heap order in a complete binary tree stored in an array. | complete trees, sift-up and sift-down, build-heap, priority queues |
+| L03 | [Graph Traversal](graph-traversal.qmd) | Visit every reachable vertex once with BFS or DFS. | adjacency lists, queue and stack frontier, visited set, $O(V+E)$ |
+
+## Study path
+
+Solid arrows show the written lessons in their recommended order. Dashed arrows connect planned topics on the roadmap: a dashed box is not a written lesson yet, and a dashed arrow does not promise a publication date.
+
+```{mermaid}
+flowchart LR
+  L01["L01 · Binary search"] --> L02["L02 · Binary heaps"] --> L03["L03 · Graph traversal"]
+  SORT["Planned · Sorting"] -.-> L01
+  TREE["Planned · Trees and BSTs"] -.-> L02
+  SQ["Planned · Stacks and queues"] -.-> L03
+  L01 -.-> HASH["Planned · Hashing"]
+  L03 -.-> DP["Planned · Dynamic programming"]
+  classDef planned stroke-dasharray:5 5,fill:transparent,stroke:#94a3b8;
+  class SORT,TREE,SQ,HASH,DP planned
+```
+
+## Planned next
+
+::: {.callout-note title="Planned — not yet written"}
+These topics are on the roadmap and are **not** part of the current lesson list:
+
+- **Stacks and queues** — LIFO and FIFO structures, amortised analysis, and their role as traversal frontiers.
+- **Sorting** — insertion sort, merge sort and quicksort, with stability and lower-bound arguments.
+- **Trees and binary search trees** — traversals, search/insert/delete, balancing intuition.
+- **Hashing** — hash functions, collision resolution, load factor and expected cost.
+- **Dynamic programming** — overlapping subproblems, memoisation, tabulation and optimal substructure.
+:::
+
+Each written lesson ends with a **Quick revision** section. The [revision hub](../../revision/index.qmd) collects the key equations and a suggested spaced-review rhythm.

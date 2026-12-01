@@ -1,0 +1,25 @@
+# Quarto build output and caches
+/_site/
+/.quarto/
+/.jupyter_cache/
+
+# Python
+**/__pycache__/
+.venv/
+.ipynb_checkpoints/
+*.pyc
+
+# Node (tests use the built-in node:test runner; no install is required)
+node_modules/
+
+# Archives created while preparing or sharing the site
+*.zip
+
+# Environment files
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

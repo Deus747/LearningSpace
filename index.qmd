@@ -1,0 +1,67 @@
+---
+title: "Learning Lab"
+subtitle: "An interactive, first-principles textbook for data structures, algorithms and reinforcement learning — with a revision hub and a study diary."
+format:
+  html:
+    toc: false
+---
+
+## Start with a subject
+
+::::: {.subject-grid}
+:::: {.subject-card}
+<p class="subject-kicker">DSA</p>
+
+### [Data Structures & Algorithms](learn/dsa/index.qmd)
+
+Searching, heaps and graph traversal, built from invariants, exact traces and honest cost analysis.
+
+::: {.subject-start}
+Start with [Binary Search (L01)](learn/dsa/binary-search.qmd).
+:::
+::::
+
+:::: {.subject-card}
+<p class="subject-kicker">RL</p>
+
+### [Reinforcement Learning](learn/rl/index.qmd)
+
+Returns, Bellman equations and bandits, with deterministic labs that make the arithmetic visible.
+
+::: {.subject-start}
+Start with [Discounted Returns (L01)](learn/rl/discounted-return.qmd).
+:::
+::::
+:::::
+
+## How this site works
+
+Each lesson follows the same learning loop: build the idea, break it with a lab, then retrieve it from memory.
+
+:::: {.how-grid}
+::: {.how-step}
+### Learn
+
+Start from a concrete problem and a formal definition, then derive the result rather than stating it.
+:::
+
+::: {.how-step}
+### Experiment
+
+Change one parameter, commit to a prediction first, and read the live diagram and status line.
+:::
+
+::: {.how-step}
+### Revise
+
+Close the page and use the quick-revision table, recall questions and flashcards; the revision hub collects the key equations.
+:::
+::::
+
+::: {.home-links}
+[Revision hub](revision/index.qmd){.home-link}
+
+[Study diary](diary/index.qmd){.home-link}
+:::
+
+The diary is written by hand after real study sessions. The site does not track, infer or score your progress.
