@@ -48,8 +48,8 @@ website:
 format:
   html:
     theme:
-      light: cosmo
       dark: darkly
+      light: cosmo
     page-layout: article
     css:
       - assets/css/lab.css

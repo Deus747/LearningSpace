@@ -914,7 +914,7 @@
     });
     const seedHelp = Lab.el('span', {
       id: 'bandit-seed-help',
-      style: {color: 'var(--lab-muted)', fontSize: '0.8rem'},
+      style: {color: 'var(--lab-muted)', fontSize: '0.8rem', gridColumn: '1 / -1'},
       text: 'The arm means and the agent draw from this seed; change it to rerun on a new problem.'
     });
     const reveal = Lab.el('input', {type: 'checkbox', id: 'bandit-reveal'});
@@ -922,7 +922,7 @@
       reveal, ' reveal the true means');
 
     const seedRow = Lab.el('div', {
-      style: {display: 'grid', gridTemplateColumns: 'auto minmax(7rem, 10rem) 1fr', gap: '0.6rem', alignItems: 'center', margin: '0.7rem 0 0.2rem'}
+      style: {display: 'grid', gridTemplateColumns: 'auto minmax(7rem, 10rem)', gap: '0.4rem 0.6rem', alignItems: 'center', margin: '0.7rem 0 0.2rem'}
     }, Lab.el('label', {for: 'bandit-seed', text: 'Seed'}), seedInput, seedHelp);
 
     const pullButton = Lab.el('button', {type: 'button', id: 'bandit-pull', text: 'Pull once'});
