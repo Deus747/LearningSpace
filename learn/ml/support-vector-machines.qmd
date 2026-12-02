@@ -129,14 +129,83 @@ A valid kernel has a positive semidefinite Gram matrix for every finite input se
 
 The decision boundary is the line $f(x)=0$. The band between $f(x)=-1$ and $f(x)=+1$ is the margin, with width $2/\lVert w\rVert$. In the hard-margin case the points on the two dashed edges are support vectors; with a soft margin, points inside the band or on the wrong side can be support vectors too.
 
-```{mermaid}
-flowchart LR
-  A["input x"] --> B["score f(x) = w·x + b"]
-  B --> C{"f(x) = 0"}
-  C --> D["boundary: predict +1 above, -1 below"]
-  B --> E["band |f(x)| ≤ 1"]
-  E --> F["margin = 2 / ||w||"]
-  F --> G["only edge and violating points have α > 0"]
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: the margin is the empty band around f(x) = 0</figcaption>
+  <svg viewBox="0 0 820 400" role="img" aria-labelledby="m09-margin-title m09-margin-desc" style="width:100%;height:auto;display:block">
+    <title id="m09-margin-title">A two-dimensional soft-margin SVM</title>
+    <desc id="m09-margin-desc">The solid boundary f=0 separates positive and negative points. The dashed lines f=±1 form the margin band. Four edge points are support vectors. A positive point at (0.6,0.6) lies on the wrong side with slack 1.8.</desc>
+    <defs>
+      <marker id="m09-width-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-muted)"></path>
+      </marker>
+    </defs>
+    <g style="color:var(--lab-muted)">
+      <line x1="70" y1="320" x2="470" y2="320" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="70" y1="320" x2="70" y2="60" stroke="currentColor" stroke-width="1.5"></line>
+      <text x="270" y="346" text-anchor="middle" font-size="13" fill="currentColor">feature 1</text>
+      <text x="30" y="195" font-size="13" fill="currentColor" transform="rotate(-90 30 195)">feature 2</text>
+      <text x="70" y="338" text-anchor="middle" font-size="12" fill="currentColor">0</text>
+      <text x="470" y="338" text-anchor="middle" font-size="12" fill="currentColor">4</text>
+      <text x="60" y="64" text-anchor="end" font-size="12" fill="currentColor">4</text>
+    </g>
+    <polygon points="70,120 370,320 170,320 70,255" fill="var(--lab-active-fill)" opacity="0.35"></polygon>
+    <g class="role-default">
+      <line x1="70" y1="190" x2="270" y2="320" stroke="currentColor" stroke-width="3"></line>
+      <text x="192" y="244" text-anchor="middle" font-size="13" fill="currentColor">f(x) = 0</text>
+    </g>
+    <g class="role-candidate">
+      <line x1="70" y1="120" x2="370" y2="320" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"></line>
+      <line x1="70" y1="255" x2="170" y2="320" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"></line>
+      <text x="362" y="307" text-anchor="end" font-size="12" fill="currentColor">f(x) = +1</text>
+      <text x="60" y="247" text-anchor="end" font-size="12" fill="currentColor">f(x) = −1</text>
+    </g>
+    <g class="role-active">
+      <circle cx="170" cy="190" r="8" fill="currentColor"></circle>
+      <circle cx="170" cy="190" r="15" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <text x="170" y="194" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">+</text>
+      <circle cx="270" cy="255" r="8" fill="currentColor"></circle>
+      <circle cx="270" cy="255" r="15" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <text x="270" y="259" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">+</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="70" cy="255" r="8" fill="currentColor"></circle>
+      <circle cx="70" cy="255" r="15" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <text x="70" y="259" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">−</text>
+      <circle cx="170" cy="320" r="8" fill="currentColor"></circle>
+      <circle cx="170" cy="320" r="15" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+      <text x="170" y="324" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">−</text>
+    </g>
+    <g class="role-error">
+      <circle cx="130" cy="278" r="8" fill="currentColor"></circle>
+      <text x="130" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">+</text>
+      <text x="130" y="300" text-anchor="middle" font-size="12" fill="currentColor">ξ = 1.8</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="170" y1="250" x2="220" y2="215" stroke="currentColor" stroke-width="1.5" marker-end="url(#m09-width-head)"></line>
+      <line x1="220" y1="215" x2="170" y2="250" stroke="currentColor" stroke-width="1.5" marker-end="url(#m09-width-head)"></line>
+      <text x="196" y="238" text-anchor="middle" font-size="12" fill="currentColor">1/‖w‖</text>
+      <text x="196" y="222" text-anchor="middle" font-size="12" fill="currentColor">margin 2/‖w‖</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <text x="520" y="90" font-size="14" fill="currentColor">solid: f(x) = 0</text>
+      <text x="520" y="116" font-size="14" fill="currentColor">dashed: f(x) = ±1</text>
+      <text x="520" y="142" font-size="14" fill="currentColor">margin width 2/‖w‖</text>
+      <text x="520" y="168" font-size="14" fill="currentColor">α &gt; 0 on support vectors</text>
+      <text x="520" y="194" font-size="14" fill="currentColor">ξ &gt; 0 for the red +</text>
+      <text x="520" y="226" font-size="13" fill="currentColor">The circled points touch an edge;</text>
+      <text x="520" y="246" font-size="13" fill="currentColor">the soft margin pays C ξ for the</text>
+      <text x="520" y="266" font-size="13" fill="currentColor">point on the wrong side.</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">+</span><span class="lab-legend-label">positive class</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">−</span><span class="lab-legend-label">negative class</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">ξ</span><span class="lab-legend-label">violating point and its slack</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">support vector on an edge</span></li>
+  </ul>
+  <p class="lab-card-caption">The solid line is \(f(x)=0\); the dashed lines are \(f(x)=\pm1\). The empty band between them is the margin, width \(2/\lVert w\rVert\). The four circled points sit on the edges and are support vectors. The red positive point at \((0.6,0.6)\) has \(f=-0.8\), so it is on the wrong side; its slack is \(\xi=1.8\), and the soft-margin objective pays \(C\xi\) for it. The lab below studies the one-dimensional projection, where every number is checkable by hand.</p>
+</figure>
 ```
 
 In one dimension the boundary is a threshold $x=b$ and the band is $[b-h,b+h]$ with $h=1/|w|$; the lab uses this projection, so every margin and hinge is checkable by hand.

@@ -1,0 +1,35 @@
+/*!
+ * Pele-generated diagram theme.
+ *
+ * Diagrams are rendered to SVG at build time; no Pele or Mermaid runtime is
+ * shipped. Pele's SVG reads these CSS variables, so the diagrams follow the
+ * site's light and dark tokens.
+ */
+.pele-diagram {
+  --pele-bg: var(--lab-surface);
+  --pele-fg: var(--lab-fg);
+  --pele-muted: var(--lab-muted);
+  --pele-line: var(--lab-muted);
+  --pele-surface: var(--lab-bg);
+  --pele-surface-alt: var(--lab-surface);
+  --pele-border: var(--lab-border);
+  --pele-accent: var(--lab-active);
+  --pele-font: var(--bs-body-font-family, system-ui, sans-serif);
+  --pele-font-mono: var(--lab-font-mono);
+  --pele-radius: 8px;
+  --pele-error: var(--lab-error);
+  --pele-series-1: var(--lab-active);
+  --pele-series-2: var(--lab-candidate);
+  --pele-series-3: var(--lab-success);
+  --pele-series-4: var(--lab-error);
+  --pele-series-5: var(--lab-extra);
+  --pele-series-6: var(--lab-inactive);
+  overflow-x: auto;
+}
+
+.pele-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}

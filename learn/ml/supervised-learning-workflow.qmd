@@ -83,19 +83,76 @@ $$
 
 ## Visual model
 
-```{mermaid}
-flowchart LR
-  D["All labelled rows"] --> T["Train: fit parameters"]
-  D --> V["Validation: choose candidates"]
-  D --> S["Test: report once"]
-  T --> P["Fit scaler and model"]
-  P --> C["Compare candidates on validation"]
-  C --> F["Final recipe"]
-  S -.->|"keep unseen"| F
-  V -.->|"never fit here"| P
+```{=html}
+<figure class="lab-card pele-diagram">
+  <figcaption class="lab-card-title">Diagram: M01 — The Supervised Learning Workflow</figcaption>
+  <svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 1090 218" width="1090" height="218" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart" aria-labelledby="pele-learn-ml-supervised-learning-workflow-qmd-1-title"><title id="pele-learn-ml-supervised-learning-workflow-qmd-1-title">M01 — The Supervised Learning Workflow</title><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_D_T_0"><path d="M159.58,97C171.08,97 171.08,32 182.58,32L188.58,32"/><path class="pele-marker" d="M195.58,32L187.58,35.36L187.58,28.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_V_0"><path d="M159.58,109L194.79,109"/><path class="pele-marker" d="M201.79,109L193.79,112.36L193.79,105.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_S_0"><path d="M159.58,121C176.64,121 176.64,186 193.69,186L199.69,186"/><path class="pele-marker" d="M206.69,186L198.69,189.36L198.69,182.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_T_P_0"><path d="M374.74,32C433.09,32 433.09,62.5 491.44,62.5L497.44,62.5"/><path class="pele-marker" d="M504.44,62.5L496.44,65.86L496.44,59.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_P_C_0"><path d="M684.49,70.5L713.49,70.5"/><path class="pele-marker" d="M720.49,70.5L712.49,73.86L712.49,67.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_C_F_0"><path d="M926.34,70.5C937.84,70.5 937.84,105 949.34,105L955.34,105"/><path class="pele-marker" d="M962.34,105L954.34,108.36L954.34,101.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_S_F_0"><path d="M363.63,186L926.34,186C937.84,186 937.84,121 949.34,121L955.34,121" stroke-dasharray="3 4"/><path class="pele-marker" d="M962.34,121L954.34,124.36L954.34,117.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_V_P_0"><path d="M368.53,109L482.94,109C488.38,109 488.38,78.5 493.82,78.5L497.44,78.5" stroke-dasharray="3 4"/><path class="pele-marker" d="M504.44,78.5L496.44,81.86L496.44,75.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="L_S_F_0"><rect x="550.38" y="175.5" width="88.16" height="21" rx="3" fill="var(--_bg)"/><text x="594.46" y="190.9" text-anchor="middle">keep unseen</text></g><g class="pele-edge-label" data-id="L_V_P_0"><rect x="391.24" y="98.5" width="89.7" height="21" rx="3" fill="var(--_bg)"/><text x="436.09" y="113.9" text-anchor="middle">never fit here</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="D" transform="translate(83.79,109)"><rect x="-75.79" y="-24" width="151.58" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">All labelled rows</text></g><g class="pele-node pele-shape-rect" data-id="T" transform="translate(285.16,32)"><rect x="-89.58" y="-24" width="179.15" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Train: fit parameters</text></g><g class="pele-node pele-shape-rect" data-id="V" transform="translate(285.16,109)"><rect x="-83.37" y="-33" width="166.74" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Validation: choose</tspan><tspan x="0" y="16.1">candidates</tspan></text></g><g class="pele-node pele-shape-rect" data-id="S" transform="translate(285.16,186)"><rect x="-78.47" y="-24" width="156.94" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Test: report once</text></g><g class="pele-node pele-shape-rect" data-id="P" transform="translate(594.46,70.5)"><rect x="-90.02" y="-24" width="180.05" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Fit scaler and model</text></g><g class="pele-node pele-shape-rect" data-id="C" transform="translate(823.42,70.5)"><rect x="-102.93" y="-33" width="205.86" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Compare candidates on</tspan><tspan x="0" y="16.1">validation</tspan></text></g><g class="pele-node pele-shape-rect" data-id="F" transform="translate(1021.69,113)"><rect x="-59.34" y="-24" width="118.69" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Final recipe</text></g></g></svg>
+</figure>
 ```
 
 The dotted arrows are constraints, not data flow. The test rows must not influence the scaler, the features, the threshold or the choice between candidates. The validation rows may influence model choice but not parameter fitting. If the test score is used to choose a model, the test set has become a second validation set and no longer provides an unbiased estimate.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: the split is an information wall, not a queue</figcaption>
+  <svg viewBox="0 0 780 340" role="img" aria-labelledby="m01-wall-title m01-wall-desc" style="width:100%;height:auto;display:block">
+    <title id="m01-wall-title">Train, validation and test rows and the leakage path</title>
+    <desc id="m01-wall-desc">Three cards: train rows fit the scaler and parameters; validation rows choose candidates and thresholds; test rows are read once after all choices. A dashed red path from test back to train is crossed out: using test rows for fitting or selection is leakage.</desc>
+    <defs>
+      <marker id="m01-leak-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-error)"></path>
+      </marker>
+    </defs>
+    <text x="390" y="28" text-anchor="middle" font-size="14" fill="var(--lab-muted)">partition first; then fit, choose, report</text>
+    <g class="role-active">
+      <rect x="24" y="50" width="220" height="170" rx="14" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <circle cx="52" cy="78" r="14" fill="currentColor"></circle>
+      <text x="52" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">T</text>
+      <text x="76" y="76" font-size="15" font-weight="700" fill="currentColor">Train</text>
+      <text x="76" y="96" font-size="12" fill="currentColor">typical 60–80%</text>
+      <text x="46" y="126" font-size="13" fill="currentColor">fit the scaler</text>
+      <text x="46" y="148" font-size="13" fill="currentColor">fit model parameters</text>
+      <text x="46" y="178" font-size="12" fill="currentColor">may influence θ</text>
+      <text x="46" y="198" font-size="12" fill="currentColor">never the final score</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="274" y="50" width="220" height="170" rx="14" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <circle cx="302" cy="78" r="14" fill="currentColor"></circle>
+      <text x="302" y="83" text-anchor="middle" font-size="12" font-weight="700" fill="var(--lab-surface)">V</text>
+      <text x="326" y="76" font-size="15" font-weight="700" fill="currentColor">Validation</text>
+      <text x="326" y="96" font-size="12" fill="currentColor">typical 10–20%</text>
+      <text x="296" y="126" font-size="13" fill="currentColor">compare candidates</text>
+      <text x="296" y="148" font-size="13" fill="currentColor">choose threshold</text>
+      <text x="296" y="178" font-size="12" fill="currentColor">may influence choice</text>
+      <text x="296" y="198" font-size="12" fill="currentColor">not the parameters</text>
+    </g>
+    <g class="role-extra">
+      <rect x="524" y="50" width="220" height="170" rx="14" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-extra-fill)"></rect>
+      <circle cx="552" cy="78" r="14" fill="currentColor"></circle>
+      <text x="552" y="83" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">TEST</text>
+      <text x="576" y="76" font-size="15" font-weight="700" fill="currentColor">Test</text>
+      <text x="576" y="96" font-size="12" fill="currentColor">typical 10–20%</text>
+      <text x="546" y="126" font-size="13" fill="currentColor">report once</text>
+      <text x="546" y="148" font-size="13" fill="currentColor">after all choices</text>
+      <text x="546" y="178" font-size="12" fill="currentColor">no fitting or selection</text>
+      <text x="546" y="198" font-size="12" fill="currentColor">the unseen estimate</text>
+    </g>
+    <g class="role-error">
+      <path d="M 620 224 C 620 300 124 300 124 224" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#m01-leak-head)"></path>
+      <line x1="362" y1="268" x2="388" y2="294" stroke="currentColor" stroke-width="3"></line>
+      <line x1="388" y1="268" x2="362" y2="294" stroke="currentColor" stroke-width="3"></line>
+      <text x="390" y="320" text-anchor="middle" font-size="13" fill="currentColor">leakage: test → fit or select</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">T</span><span class="lab-legend-label">training rows: fit parameters</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">V</span><span class="lab-legend-label">validation rows: choose candidates</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">TEST</span><span class="lab-legend-label">test rows: report once</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">×</span><span class="lab-legend-label">forbidden information path</span></li>
+  </ul>
+  <p class="lab-card-caption">The three sets have different jobs. Training statistics may set the scaler and parameters; validation may choose between candidates; test may only be read after the recipe is fixed. The crossed dashed path is leakage: every test row that touches fitting, feature selection or tuning turns the final score into an optimistic validation score. The lab below enforces the same order step by step.</p>
+</figure>
+```
 
 | Split | Typical share | May influence | Must not influence |
 |:------|:--------------|:--------------|:-------------------|

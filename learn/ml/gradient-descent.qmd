@@ -92,6 +92,76 @@ $$
 
 **Strong convexity.** $J$ is $\mu$-strongly convex if its Hessian is at least $\mu I$. The condition number $\kappa=L/\mu\ge1$ controls how anisotropic the bowl is; gradient descent slows as $\kappa$ grows. For a quadratic, the error contracts by at most the factor $(\kappa-1)/(\kappa+1)$ per step in the worst direction.
 
+## Visual model
+
+The update trusts the tangent. Near the minimum a small step follows the slope; too large a step crosses the bowl and lands on the far wall.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: one gradient step on a convex quadratic</figcaption>
+  <svg viewBox="0 0 760 340" role="img" aria-labelledby="m03-step-title m03-step-desc" style="width:100%;height:auto;display:block">
+    <title id="m03-step-title">A small and an oversized gradient step on J(w) = (w - 3)^2</title>
+    <desc id="m03-step-desc">Left: from w0 = 0.5 with learning rate 0.4, the next parameter is 2.5 and the loss falls from 6.25 to 0.25. Right: with learning rate 1.2 above 2/L = 1, the next parameter is 6.5, overshooting the minimum at 3 and raising the loss to 12.25.</desc>
+    <defs>
+      <marker id="m03-step-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-candidate)"></path>
+      </marker>
+      <marker id="m03-over-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-error)"></path>
+      </marker>
+    </defs>
+    <text x="50" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">Small step: loss falls</text>
+    <text x="50" y="48" font-size="13" fill="var(--lab-muted)">η = 0.4 &lt; 2/L = 1</text>
+    <text x="400" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">Too large: loss rises</text>
+    <text x="400" y="48" font-size="13" fill="var(--lab-muted)">η = 1.2 &gt; 2/L = 1</text>
+    <g style="color:var(--lab-muted)">
+      <line x1="50" y1="300" x2="340" y2="300" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="50" y1="300" x2="50" y2="90" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="400" y1="300" x2="690" y2="300" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="400" y1="300" x2="400" y2="60" stroke="currentColor" stroke-width="1.5"></line>
+      <path d="M 50 120 Q 195 480 340 120" fill="none" stroke="currentColor" stroke-width="2"></path>
+      <path d="M 400 165 Q 524 488 690 60" fill="none" stroke="currentColor" stroke-width="2"></path>
+      <line x1="74" y1="175" x2="74" y2="300" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></line>
+      <line x1="171" y1="295" x2="171" y2="300" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></line>
+      <line x1="421" y1="207" x2="421" y2="300" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4"></line>
+    </g>
+    <text x="50" y="326" font-size="13" fill="var(--lab-muted)">w = 0</text>
+    <text x="180" y="326" font-size="13" fill="var(--lab-muted)">3</text>
+    <text x="325" y="326" font-size="13" fill="var(--lab-muted)">6</text>
+    <text x="400" y="326" font-size="13" fill="var(--lab-muted)">0</text>
+    <text x="520" y="326" font-size="13" fill="var(--lab-muted)">3</text>
+    <text x="668" y="326" font-size="13" fill="var(--lab-muted)">7</text>
+    <text x="20" y="205" font-size="13" fill="var(--lab-muted)" transform="rotate(-90 20 205)">J(w)</text>
+    <text x="370" y="205" font-size="13" fill="var(--lab-muted)" transform="rotate(-90 370 205)">J(w)</text>
+    <g class="role-active">
+      <circle cx="74" cy="175" r="6" fill="currentColor"></circle>
+      <text x="86" y="168" font-size="13" fill="currentColor">w₀ = 0.5</text>
+      <circle cx="421" cy="207" r="6" fill="currentColor"></circle>
+      <text x="433" y="200" font-size="13" fill="currentColor">w₀ = 0.5</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="171" cy="295" r="6" fill="currentColor"></circle>
+      <text x="181" y="286" font-size="13" fill="currentColor">w₁ = 2.5</text>
+      <line x1="74" y1="318" x2="166" y2="318" stroke="currentColor" stroke-width="2" marker-end="url(#m03-step-head)"></line>
+      <text x="120" y="334" text-anchor="middle" font-size="13" fill="currentColor">Δw = 2</text>
+    </g>
+    <g class="role-error">
+      <circle cx="669" cy="116" r="6" fill="currentColor"></circle>
+      <text x="660" y="103" text-anchor="end" font-size="13" fill="currentColor">w₁ = 6.5</text>
+      <line x1="421" y1="318" x2="664" y2="318" stroke="currentColor" stroke-width="2" marker-end="url(#m03-over-head)"></line>
+      <text x="540" y="334" text-anchor="middle" font-size="13" fill="currentColor">Δw = 6</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">w₀</span><span class="lab-legend-label">current parameter</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">w₁</span><span class="lab-legend-label">next parameter with a valid step</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">w₁</span><span class="lab-legend-label">next parameter that overshoots</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">J</span><span class="lab-legend-label">loss curve</span></li>
+  </ul>
+  <p class="lab-card-caption">At \(w_0=0.5\), the slope is \(2(w-3)=-5\). With \(\eta=0.4\), the step is \(w_1=2.5\) and \(J\) falls from \(6.25\) to \(0.25\). With \(\eta=1.2>2/L=1\), the same slope lands at \(w_1=6.5\) and \(J\) rises to \(12.25\): the tangent badly underestimates the curve at that distance. The interactive lab uses this same quadratic, so every arrow can be checked against the readout.</p>
+</figure>
+```
+
 ## Derivation
 
 ### Why the negative gradient decreases the loss

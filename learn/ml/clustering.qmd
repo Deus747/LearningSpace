@@ -116,13 +116,102 @@ The merge heights form a **dendrogram**. Cutting the tree at a chosen height giv
 
 The k-means loop is a two-step cycle. The lab below makes each arrow visible: the assignment frame colours the points, the update frame moves the centroids, and the status line reports the inertia after every step.
 
-```{mermaid}
-flowchart LR
-  A["choose k initial centroids"] --> B["assign each point to the nearest centroid"]
-  B --> C["move each centroid to its cluster mean"]
-  C --> D{"did any label change?"}
-  D -- yes --> B
-  D -- no --> E["stop: local optimum"]
+```{=html}
+<figure class="lab-card pele-diagram">
+  <figcaption class="lab-card-title">Diagram: M10 — Clustering: k-Means and Hierarchical</figcaption>
+  <svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 1214 156" width="1214" height="156" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart" aria-labelledby="pele-learn-ml-clustering-qmd-1-title"><title id="pele-learn-ml-clustering-qmd-1-title">M10 — Clustering: k-Means and Hierarchical</title><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_A_B_0"><path d="M218.29,77.64L247.29,77.64"/><path class="pele-marker" d="M254.29,77.64L246.29,81L246.29,74.28Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_B_C_0"><path d="M459.28,69.64L471.78,69.64C477.03,69.64 477.03,45.89 482.28,45.89L488.28,45.89"/><path class="pele-marker" d="M495.28,45.89L487.28,49.25L487.28,42.53Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_C_D_0"><path d="M709.14,45.89L788.94,45.89"/><path class="pele-marker" d="M795.94,45.89L787.94,49.25L787.94,42.53Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_B_0"><path d="M795.94,109.39L495.28,109.39C483.78,109.39 483.78,85.64 472.28,85.64L466.28,85.64"/><path class="pele-marker" d="M459.28,85.64L467.28,82.28L467.28,89Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_E_0"><path d="M967.98,77.64L1024.55,77.64"/><path class="pele-marker" d="M1031.55,77.64L1023.55,81L1023.55,74.28Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="L_D_B_0"><rect x="587.32" y="98.89" width="29.78" height="21" rx="3" fill="var(--_bg)"/><text x="602.21" y="114.29" text-anchor="middle">yes</text></g><g class="pele-edge-label" data-id="L_D_E_0"><rect x="984.48" y="67.14" width="23.57" height="21" rx="3" fill="var(--_bg)"/><text x="996.27" y="82.54" text-anchor="middle">no</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="A" transform="translate(113.14,77.64)"><rect x="-105.14" y="-24" width="210.29" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">choose k initial centroids</text></g><g class="pele-node pele-shape-rect" data-id="B" transform="translate(356.78,77.64)"><rect x="-102.5" y="-33" width="204.99" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">assign each point to the</tspan><tspan x="0" y="16.1">nearest centroid</tspan></text></g><g class="pele-node pele-shape-rect" data-id="C" transform="translate(602.21,45.89)"><rect x="-106.93" y="-33" width="213.86" height="66" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">move each centroid to its</tspan><tspan x="0" y="16.1">cluster mean</tspan></text></g><g class="pele-node pele-shape-diam" data-id="D" transform="translate(856.56,77.64)"><polygon points="0,-69.64 111.42,0 0,69.64 -111.42,0" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">did any label change?</text></g><g class="pele-node pele-shape-rect" data-id="E" transform="translate(1118.46,77.64)"><rect x="-86.91" y="-24" width="173.82" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">stop: local optimum</text></g></g></svg>
+</figure>
+```
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: k-means commits to k; a dendrogram keeps the merge history</figcaption>
+  <svg viewBox="0 0 820 380" role="img" aria-labelledby="m10-merge-title m10-merge-desc" style="width:100%;height:auto;display:block">
+    <title id="m10-merge-title">One k-means cycle and a single-linkage dendrogram for the points 1, 2, 3, 10, 12</title>
+    <desc id="m10-merge-desc">Left: initial centroids at 1 and 10 assign the five points with inertia 9; the means 2 and 11 give inertia 4 and the labels no longer change. Right: single-linkage merges 1, 2 and 3 at height 1, merges 10 and 12 at height 2, and joins the two groups at height 7. A cut at height 3 returns two clusters.</desc>
+    <text x="30" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">Lloyd on 1, 2, 3, 10, 12</text>
+    <text x="440" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">single-linkage dendrogram</text>
+    <g style="color:var(--lab-muted)">
+      <line x1="50" y1="105" x2="370" y2="105" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="50" y1="255" x2="370" y2="255" stroke="currentColor" stroke-width="1.5"></line>
+    </g>
+    <text x="30" y="88" font-size="13" fill="var(--lab-muted)">initialise</text>
+    <text x="30" y="238" font-size="13" fill="var(--lab-muted)">update</text>
+    <g class="role-active">
+      <circle cx="73" cy="105" r="8" fill="currentColor"></circle>
+      <circle cx="96" cy="105" r="8" fill="currentColor"></circle>
+      <circle cx="119" cy="105" r="8" fill="currentColor"></circle>
+      <circle cx="96" cy="255" r="8" fill="currentColor"></circle>
+      <circle cx="119" cy="255" r="8" fill="currentColor"></circle>
+      <circle cx="73" cy="255" r="8" fill="currentColor"></circle>
+      <polygon points="73,59 82,68 73,77 64,68" fill="currentColor"></polygon>
+      <polygon points="96,209 105,218 96,227 87,218" fill="currentColor"></polygon>
+      <text x="73" y="49" text-anchor="middle" font-size="13" fill="currentColor">μ₁ = 1</text>
+      <text x="96" y="199" text-anchor="middle" font-size="13" fill="currentColor">μ₁ = 2</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="279" cy="105" r="8" fill="currentColor"></circle>
+      <circle cx="324" cy="105" r="8" fill="currentColor"></circle>
+      <circle cx="301" cy="255" r="8" fill="currentColor"></circle>
+      <circle cx="324" cy="255" r="8" fill="currentColor"></circle>
+      <polygon points="279,59 288,68 279,77 270,68" fill="currentColor"></polygon>
+      <polygon points="301,209 310,218 301,227 292,218" fill="currentColor"></polygon>
+      <text x="279" y="49" text-anchor="middle" font-size="13" fill="currentColor">μ₂ = 10</text>
+      <text x="301" y="199" text-anchor="middle" font-size="13" fill="currentColor">μ₂ = 11</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <text x="73" y="128" text-anchor="middle" font-size="12" fill="currentColor">1</text>
+      <text x="96" y="128" text-anchor="middle" font-size="12" fill="currentColor">2</text>
+      <text x="119" y="128" text-anchor="middle" font-size="12" fill="currentColor">3</text>
+      <text x="279" y="128" text-anchor="middle" font-size="12" fill="currentColor">10</text>
+      <text x="324" y="128" text-anchor="middle" font-size="12" fill="currentColor">12</text>
+      <text x="73" y="278" text-anchor="middle" font-size="12" fill="currentColor">1</text>
+      <text x="96" y="278" text-anchor="middle" font-size="12" fill="currentColor">2</text>
+      <text x="119" y="278" text-anchor="middle" font-size="12" fill="currentColor">3</text>
+      <text x="301" y="278" text-anchor="middle" font-size="12" fill="currentColor">10</text>
+      <text x="324" y="278" text-anchor="middle" font-size="12" fill="currentColor">12</text>
+      <path d="M 200 145 L 200 205" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+      <text x="210" y="180" font-size="12" fill="currentColor">replace each centroid by its cluster mean</text>
+      <text x="200" y="315" text-anchor="middle" font-size="13" fill="currentColor">initial inertia 9 → updated inertia 4</text>
+    </g>
+    <g class="role-active">
+      <line x1="460" y1="320" x2="540" y2="320" stroke="currentColor" stroke-width="2"></line>
+      <line x1="460" y1="320" x2="460" y2="260" stroke="currentColor" stroke-width="2"></line>
+      <line x1="500" y1="320" x2="500" y2="260" stroke="currentColor" stroke-width="2"></line>
+      <line x1="540" y1="320" x2="540" y2="260" stroke="currentColor" stroke-width="2"></line>
+      <line x1="460" y1="260" x2="540" y2="260" stroke="currentColor" stroke-width="2"></line>
+      <line x1="500" y1="260" x2="500" y2="100" stroke="currentColor" stroke-width="2"></line>
+    </g>
+    <g class="role-candidate">
+      <line x1="620" y1="320" x2="660" y2="320" stroke="currentColor" stroke-width="2"></line>
+      <line x1="620" y1="320" x2="620" y2="230" stroke="currentColor" stroke-width="2"></line>
+      <line x1="660" y1="320" x2="660" y2="230" stroke="currentColor" stroke-width="2"></line>
+      <line x1="620" y1="230" x2="660" y2="230" stroke="currentColor" stroke-width="2"></line>
+      <line x1="640" y1="230" x2="640" y2="100" stroke="currentColor" stroke-width="2"></line>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="500" y1="100" x2="640" y2="100" stroke="currentColor" stroke-width="2"></line>
+      <line x1="440" y1="180" x2="780" y2="180" stroke="currentColor" stroke-width="2" stroke-dasharray="6 5"></line>
+      <text x="780" y="170" text-anchor="end" font-size="12" fill="currentColor">cut at height 3</text>
+      <text x="500" y="248" text-anchor="middle" font-size="12" fill="currentColor">height 1 (tie)</text>
+      <text x="640" y="218" text-anchor="middle" font-size="12" fill="currentColor">height 2</text>
+      <text x="570" y="88" text-anchor="middle" font-size="12" fill="currentColor">height 7</text>
+      <text x="460" y="340" text-anchor="middle" font-size="12" fill="currentColor">1</text>
+      <text x="500" y="340" text-anchor="middle" font-size="12" fill="currentColor">2</text>
+      <text x="540" y="340" text-anchor="middle" font-size="12" fill="currentColor">3</text>
+      <text x="620" y="340" text-anchor="middle" font-size="12" fill="currentColor">10</text>
+      <text x="660" y="340" text-anchor="middle" font-size="12" fill="currentColor">12</text>
+      <text x="440" y="370" font-size="12" fill="currentColor">a cut above 2 and below 7 returns the two groups</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">A</span><span class="lab-legend-label">cluster 1, 2, 3 and its merge</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">B</span><span class="lab-legend-label">cluster 10, 12 and its merge</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">|</span><span class="lab-legend-label">merge height; the final join is at 7</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">– –</span><span class="lab-legend-label">cut that returns two flat clusters</span></li>
+  </ul>
+  <p class="lab-card-caption">Left: centroids at \(1\) and \(10\) assign \(1,2,3\) and \(10,12\), giving \(J=9\). Replacing each centroid by its cluster mean gives \(2\) and \(11\), so \(J=4\); the labels do not change. Right: single linkage merges \(1,2,3\) at height \(1\) (a tie), merges \(10,12\) at height \(2\), and joins the two groups at height \(7\). Cutting between heights \(2\) and \(7\) returns the two clusters; k-means must choose \(k\) before it starts.</p>
+</figure>
 ```
 
 On the nine-point grid used in the lab, the exact inertia values are:

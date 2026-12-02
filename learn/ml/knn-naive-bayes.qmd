@@ -76,6 +76,77 @@ $$
 
 When all points are almost equidistant, "nearest" is not a meaningful local notion. The sample size needed for a dense neighbourhood grows exponentially with $d$. This is the **curse of dimensionality**. Practical responses are feature selection, dimensionality reduction (M11), or a model with stronger structure. Adding irrelevant features makes it worse: each one adds noise to every distance.
 
+## Visual model: k-NN neighbourhoods
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: k changes which neighbours vote</figcaption>
+  <svg viewBox="0 0 760 360" role="img" aria-labelledby="m06-knn-title m06-knn-desc" style="width:100%;height:auto;display:block">
+    <title id="m06-knn-title">A query point with three and five nearest neighbours</title>
+    <desc id="m06-knn-desc">Schematic: the three nearest training points are two of class A and one of class B, so k=3 predicts A. The five nearest add two more B points, so k=5 predicts B.</desc>
+    <g style="color:var(--lab-muted)" opacity="0.35">
+      <line x1="100" y1="50" x2="100" y2="320" stroke="currentColor" stroke-width="1"></line>
+      <line x1="200" y1="50" x2="200" y2="320" stroke="currentColor" stroke-width="1"></line>
+      <line x1="300" y1="50" x2="300" y2="320" stroke="currentColor" stroke-width="1"></line>
+      <line x1="400" y1="50" x2="400" y2="320" stroke="currentColor" stroke-width="1"></line>
+      <line x1="50" y1="100" x2="480" y2="100" stroke="currentColor" stroke-width="1"></line>
+      <line x1="50" y1="200" x2="480" y2="200" stroke="currentColor" stroke-width="1"></line>
+      <line x1="50" y1="300" x2="480" y2="300" stroke="currentColor" stroke-width="1"></line>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="50" y1="320" x2="480" y2="320" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="50" y1="320" x2="50" y2="50" stroke="currentColor" stroke-width="1.5"></line>
+      <text x="265" y="342" text-anchor="middle" font-size="13" fill="currentColor">feature 1</text>
+      <text x="22" y="190" font-size="13" fill="currentColor" transform="rotate(-90 22 190)">feature 2</text>
+    </g>
+    <g class="role-active">
+      <circle cx="260" cy="180" r="84" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="7 5"></circle>
+      <text x="342" y="118" font-size="13" font-weight="700" fill="currentColor">k = 3</text>
+      <circle cx="260" cy="108" r="10" fill="currentColor"></circle>
+      <text x="260" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">A</text>
+      <circle cx="332" cy="180" r="10" fill="currentColor"></circle>
+      <text x="332" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">A</text>
+      <circle cx="380" cy="180" r="10" fill="currentColor"></circle>
+      <text x="380" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">A</text>
+    </g>
+    <g class="role-candidate">
+      <circle cx="260" cy="180" r="104" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 5"></circle>
+      <text x="366" y="292" font-size="13" font-weight="700" fill="currentColor">k = 5</text>
+      <rect x="251" y="87" width="18" height="18" rx="3" fill="currentColor"></rect>
+      <text x="260" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">B</text>
+      <rect x="347" y="171" width="18" height="18" rx="3" fill="currentColor"></rect>
+      <text x="356" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">B</text>
+      <rect x="251" y="275" width="18" height="18" rx="3" fill="currentColor"></rect>
+      <text x="260" y="288" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">B</text>
+    </g>
+    <g class="role-extra">
+      <polygon points="260,160 280,180 260,200 240,180" fill="currentColor"></polygon>
+      <text x="260" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="var(--lab-surface)">q</text>
+      <text x="260" y="222" text-anchor="middle" font-size="12" fill="currentColor">query</text>
+    </g>
+    <g class="role-active">
+      <rect x="520" y="70" width="220" height="64" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="630" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">k = 3: 2 A + 1 B</text>
+      <text x="630" y="119" text-anchor="middle" font-size="13" fill="currentColor">predict A</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="520" y="160" width="220" height="64" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="630" y="186" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">k = 5: 2 A + 3 B</text>
+      <text x="630" y="209" text-anchor="middle" font-size="13" fill="currentColor">predict B</text>
+    </g>
+    <text x="630" y="260" text-anchor="middle" font-size="12" fill="var(--lab-muted)">same query; only k changes</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">A</span><span class="lab-legend-label">class A training point</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">B</span><span class="lab-legend-label">class B training point</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">q</span><span class="lab-legend-label">query point</span></li>
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">○3</span><span class="lab-legend-label">three-neighbour radius</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">○5</span><span class="lab-legend-label">five-neighbour radius</span></li>
+  </ul>
+  <p class="lab-card-caption">With \(k=3\) the query's three nearest points are two A and one B, so the vote is A. With \(k=5\) the next two nearest points are both B, so the vote flips to B. The circles are schematic; the lab's 9×9 grid supplies the exact distances and the documented tie rule. This is why \(k\) is a model choice, not a detail.</p>
+</figure>
+```
+
 ## Formal model: Naive Bayes
 
 For a class $y$ and features $x=(x_1,\dots,x_d)$, Bayes' rule gives
@@ -117,6 +188,60 @@ $$
 with class-specific mean and variance. With shared variance across classes the log-odds become linear in $x$ (the Gaussian naive Bayes / LDA connection); with class-specific variances the boundary is quadratic.
 
 Priors $P(y)$ are estimated from training frequencies. If the training prevalence differs from deployment, reweight the priors to the target population; otherwise a rare class can be overwhelmed by the prior even when the evidence is strong.
+
+## Visual model: Naive Bayes
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 2: Naive Bayes keeps one edge per feature</figcaption>
+  <svg viewBox="0 0 760 320" role="img" aria-labelledby="m06-nb-title m06-nb-desc" style="width:100%;height:auto;display:block">
+    <title id="m06-nb-title">The Naive Bayes conditional-independence graph</title>
+    <desc id="m06-nb-desc">A class node y points to three feature nodes x1, x2 and x3. A crossed-out dashed edge between x1 and x2 marks the feature-feature dependence that the model assumes away. The score is the log prior plus the sum of log likelihoods.</desc>
+    <defs>
+      <marker id="m06-nb-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-muted)"></path>
+      </marker>
+    </defs>
+    <g class="role-extra">
+      <rect x="290" y="35" width="180" height="70" rx="14" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-extra-fill)"></rect>
+      <text x="380" y="62" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">class y</text>
+      <text x="380" y="84" text-anchor="middle" font-size="13" fill="currentColor">prior P(y)</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="90" y="200" width="120" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="150" y="224" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">x₁</text>
+      <text x="150" y="244" text-anchor="middle" font-size="12" fill="currentColor">likelihood</text>
+      <rect x="320" y="200" width="120" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="380" y="224" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">x₂</text>
+      <text x="380" y="244" text-anchor="middle" font-size="12" fill="currentColor">likelihood</text>
+      <rect x="550" y="200" width="120" height="60" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="610" y="224" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">x₃</text>
+      <text x="610" y="244" text-anchor="middle" font-size="12" fill="currentColor">likelihood</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="340" y1="105" x2="160" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#m06-nb-head)"></line>
+      <line x1="380" y1="105" x2="380" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#m06-nb-head)"></line>
+      <line x1="420" y1="105" x2="600" y2="195" stroke="currentColor" stroke-width="1.5" marker-end="url(#m06-nb-head)"></line>
+      <text x="238" y="148" text-anchor="middle" font-size="12" fill="currentColor">P(x₁ | y)</text>
+      <text x="387" y="165" font-size="12" fill="currentColor">P(x₂ | y)</text>
+      <text x="522" y="148" text-anchor="middle" font-size="12" fill="currentColor">P(x₃ | y)</text>
+    </g>
+    <g class="role-error">
+      <line x1="215" y1="230" x2="317" y2="230" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"></line>
+      <line x1="253" y1="220" x2="279" y2="240" stroke="currentColor" stroke-width="3"></line>
+      <line x1="279" y1="220" x2="253" y2="240" stroke="currentColor" stroke-width="3"></line>
+      <text x="266" y="286" text-anchor="middle" font-size="12" fill="currentColor">no edge: assumed independent</text>
+    </g>
+    <text x="380" y="309" text-anchor="middle" font-size="13" fill="var(--lab-fg)">score = log P(y) + Σ log P(xⱼ | y)</text>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">y</span><span class="lab-legend-label">class and its prior</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">x</span><span class="lab-legend-label">feature and its class-conditional likelihood</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">×</span><span class="lab-legend-label">feature feature edge the model removes</span></li>
+  </ul>
+  <p class="lab-card-caption">The graph is deliberately a star: the class points to every feature, and no feature points to another. That is the conditional-independence assumption \(P(x\mid y)=\prod_j P(x_j\mid y)\), not a claim that the features are independent in the data. It makes the score additive, which is why one unseen feature cannot multiply the whole posterior by zero once smoothing is used.</p>
+</figure>
+```
 
 ## Worked example: a k-NN vote
 

@@ -160,6 +160,7 @@ format:
       - assets/css/components/tree-viz.css
       - assets/css/components/grid-viz.css
       - assets/css/components/plots.css
+      - assets/css/components/pele.css
       - assets/css/components/bindings.css
       - assets/css/components/track.css
       - assets/css/components/complexity.css

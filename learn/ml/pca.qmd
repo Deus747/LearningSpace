@@ -83,14 +83,48 @@ $$
 
 The PCA pipeline is a sequence of exact linear operations; no information is created or destroyed until the final truncation.
 
-```{mermaid}
-flowchart LR
-  A["raw rows x"] --> B["subtract the mean"]
-  B --> C["covariance Σ = X̃ᵀX̃ / (n − 1)"]
-  C --> D["eigenvectors v₁ … v_d and eigenvalues λ₁ ≥ … ≥ λ_d"]
-  D --> E["project: z = Vᵀx̃"]
-  E --> F["keep the first k components"]
-  F --> G["reconstruct: x̂ = x̄ + Vz"]
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: the PCA pipeline</figcaption>
+  <svg viewBox="0 0 840 140" role="img" aria-labelledby="m11-pipeline-title m11-pipeline-desc" style="width:100%;height:auto;display:block">
+    <title id="m11-pipeline-title">The PCA pipeline from raw rows to a reconstruction</title>
+    <desc id="m11-pipeline-desc">Raw rows are centred, the covariance matrix is formed, its eigenvectors and eigenvalues are computed, the rows are projected, and only the first k components are kept for reconstruction.</desc>
+    <defs>
+      <marker id="m11-pipe-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-muted)"></path>
+      </marker>
+    </defs>
+    <g class="role-default">
+      <rect x="10" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="70" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">raw rows</text>
+      <text x="70" y="85" text-anchor="middle" font-size="12" fill="currentColor">x</text>
+      <rect x="146" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="206" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">centre</text>
+      <text x="206" y="85" text-anchor="middle" font-size="12" fill="currentColor">x̃ = x − x̄</text>
+      <rect x="282" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="342" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">covariance</text>
+      <text x="342" y="85" text-anchor="middle" font-size="12" fill="currentColor">Σ = X̃ᵀX̃ / (n−1)</text>
+      <rect x="418" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="478" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">eigenpairs</text>
+      <text x="478" y="85" text-anchor="middle" font-size="12" fill="currentColor">λ₁ ≥ … ≥ λ_d, vⱼ</text>
+      <rect x="554" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="614" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">project</text>
+      <text x="614" y="85" text-anchor="middle" font-size="12" fill="currentColor">z = Vᵀx̃</text>
+      <rect x="690" y="45" width="120" height="52" rx="10" fill="none" stroke="currentColor" stroke-width="1.5" style="fill:var(--lab-surface)"></rect>
+      <text x="750" y="67" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">keep k</text>
+      <text x="750" y="85" text-anchor="middle" font-size="12" fill="currentColor">x̂ = x̄ + Vz</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="130" y1="71" x2="142" y2="71" stroke="currentColor" stroke-width="1.5" marker-end="url(#m11-pipe-head)"></line>
+      <line x1="266" y1="71" x2="278" y2="71" stroke="currentColor" stroke-width="1.5" marker-end="url(#m11-pipe-head)"></line>
+      <line x1="402" y1="71" x2="414" y2="71" stroke="currentColor" stroke-width="1.5" marker-end="url(#m11-pipe-head)"></line>
+      <line x1="538" y1="71" x2="550" y2="71" stroke="currentColor" stroke-width="1.5" marker-end="url(#m11-pipe-head)"></line>
+      <line x1="674" y1="71" x2="686" y2="71" stroke="currentColor" stroke-width="1.5" marker-end="url(#m11-pipe-head)"></line>
+      <text x="420" y="122" text-anchor="middle" font-size="12" fill="currentColor">everything before “keep k” is exact; truncation is the only loss</text>
+    </g>
+  </svg>
+  <p class="lab-card-caption">Centring, the covariance matrix, the eigenpairs and the projection are deterministic linear operations. Truncation is the only step that discards information: the reconstruction error over the training rows is \((n-1)\sum_{j>k}\lambda_j\). The table and lab below focus on the two-dimensional geometry of that loss.</p>
+</figure>
 ```
 
 For the lesson data, the variance along four directions can be computed without any fitting loop:
@@ -103,6 +137,66 @@ For the lesson data, the variance along four directions can be computed without 
 | $y$-axis | $90^\circ$ | 7.0 | 70% |
 
 The maximum is at the first eigenvector, not at either original axis. The lab lets you rotate the direction continuously and watch the variance rise and fall.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 2: keep the projection, discard the orthogonal residual</figcaption>
+  <svg viewBox="0 0 760 360" role="img" aria-labelledby="m11-projection-title m11-projection-desc" style="width:100%;height:auto;display:block">
+    <title id="m11-projection-title">A point projected onto the first principal axis</title>
+    <desc id="m11-projection-desc">A centred cloud lies along the first principal axis v1. A point x is replaced by its perpendicular projection onto v1; the dashed residual lies along the discarded second axis v2.</desc>
+    <g style="color:var(--lab-muted)">
+      <line x1="70" y1="320" x2="470" y2="320" stroke="currentColor" stroke-width="1.5"></line>
+      <line x1="70" y1="320" x2="70" y2="50" stroke="currentColor" stroke-width="1.5"></line>
+      <text x="270" y="344" text-anchor="middle" font-size="13" fill="currentColor">first feature</text>
+      <text x="30" y="190" font-size="13" fill="currentColor" transform="rotate(-90 30 190)">second feature</text>
+    </g>
+    <g class="role-candidate">
+      <line x1="150" y1="130" x2="390" y2="240" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"></line>
+      <text x="396" y="252" font-size="13" fill="currentColor">v₂: discarded</text>
+    </g>
+    <g class="role-active">
+      <line x1="210" y1="320" x2="330" y2="50" stroke="currentColor" stroke-width="3"></line>
+      <text x="338" y="55" font-size="13" font-weight="700" fill="currentColor">v₁: kept</text>
+    </g>
+    <g class="role-default">
+      <circle cx="240" cy="250" r="4.5" fill="currentColor"></circle>
+      <circle cx="300" cy="120" r="4.5" fill="currentColor"></circle>
+      <circle cx="270" cy="185" r="4.5" fill="currentColor"></circle>
+      <circle cx="255" cy="220" r="4.5" fill="currentColor"></circle>
+      <circle cx="315" cy="90" r="4.5" fill="currentColor"></circle>
+      <circle cx="225" cy="290" r="4.5" fill="currentColor"></circle>
+      <circle cx="330" cy="60" r="4.5" fill="currentColor"></circle>
+      <circle cx="285" cy="155" r="4.5" fill="currentColor"></circle>
+      <text x="232" y="318" font-size="12" fill="currentColor">centred cloud</text>
+    </g>
+    <g class="role-extra">
+      <polygon points="410,115 425,130 410,145 395,130" fill="currentColor"></polygon>
+      <text x="432" y="126" font-size="13" font-weight="700" fill="currentColor">x</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="410" y1="130" x2="313" y2="87" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"></line>
+      <text x="354" y="100" font-size="12" fill="currentColor">residual</text>
+    </g>
+    <g class="role-success">
+      <circle cx="313" cy="87" r="5" fill="currentColor"></circle>
+      <text x="300" y="75" text-anchor="end" font-size="12" fill="currentColor">x̂ = z₁v₁</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="313" y1="87" x2="313" y2="105" stroke="currentColor" stroke-width="1"></line>
+      <line x1="313" y1="87" x2="331" y2="97" stroke="currentColor" stroke-width="1"></line>
+      <text x="270" y="335" text-anchor="middle" font-size="12" fill="currentColor">the sketch shows geometry; the table and lab give exact variances</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">v₁</span><span class="lab-legend-label">first principal axis: kept</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">v₂</span><span class="lab-legend-label">second principal axis: discarded</span></li>
+    <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">x</span><span class="lab-legend-label">original point</span></li>
+    <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">x̂</span><span class="lab-legend-label">projection and reconstruction</span></li>
+    <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">·</span><span class="lab-legend-label">centred data and residual</span></li>
+  </ul>
+  <p class="lab-card-caption">The point \(x\) is replaced by its projection onto \(v_1\); the dashed residual is perpendicular to \(v_1\) and is exactly the part a one-component PCA discards. The squared length of that residual contributes to \(\lambda_2\), which is why the reconstruction error is \((n-1)\sum_{j>k}\lambda_j\). The table and lab give the exact values; the sketch only makes the geometry visible.</p>
+</figure>
+```
 
 ## Derivation
 

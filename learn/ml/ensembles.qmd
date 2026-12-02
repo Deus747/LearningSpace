@@ -120,6 +120,101 @@ The bound shrinks as each $\varepsilon_t$ moves below $1/2$; it is a guarantee, 
 | $\alpha_t$ | vote weight of weak learner $t$ | real; positive when $\varepsilon_t<1/2$ |
 | $H(x)$ | final signed vote | $\{-1,+1\}$ |
 
+## Visual model
+
+Bagging and boosting both combine weak learners, but they attack different errors and their data flow is different.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure 1: bagging averages in parallel; boosting reweights in sequence</figcaption>
+  <svg viewBox="0 0 840 380" role="img" aria-labelledby="m08-flow-title m08-flow-desc" style="width:100%;height:auto;display:block">
+    <title id="m08-flow-title">Bagging versus boosting data flow</title>
+    <desc id="m08-flow-desc">Left: the training rows produce bootstrap samples, one tree per sample, and an average or majority vote. Right: weighted training rows produce weak learners sequentially; after each learner the mistakes gain weight and the final vote uses the learner weights.</desc>
+    <defs>
+      <marker id="m08-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--lab-muted)"></path>
+      </marker>
+    </defs>
+    <text x="30" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">Bagging: parallel · variance ↓</text>
+    <text x="440" y="28" font-size="15" font-weight="700" fill="var(--lab-fg)">Boosting: sequential · bias ↓</text>
+    <g class="role-active">
+      <rect x="60" y="55" width="280" height="38" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="200" y="79" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">training rows (n)</text>
+    </g>
+    <g class="role-active">
+      <rect x="25" y="125" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="80" y="149" text-anchor="middle" font-size="13" fill="currentColor">bootstrap D₁</text>
+      <rect x="145" y="125" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="200" y="149" text-anchor="middle" font-size="13" fill="currentColor">bootstrap D₂</text>
+      <rect x="265" y="125" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="320" y="149" text-anchor="middle" font-size="13" fill="currentColor">bootstrap D_B</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="200" y1="93" x2="80" y2="121" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="200" y1="93" x2="200" y2="121" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="200" y1="93" x2="320" y2="121" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+    </g>
+    <g class="role-active">
+      <rect x="25" y="205" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="80" y="229" text-anchor="middle" font-size="13" fill="currentColor">tree f₁</text>
+      <rect x="145" y="205" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="200" y="229" text-anchor="middle" font-size="13" fill="currentColor">tree f₂</text>
+      <rect x="265" y="205" width="110" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="320" y="229" text-anchor="middle" font-size="13" fill="currentColor">tree f_B</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="80" y1="163" x2="80" y2="201" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="200" y1="163" x2="200" y2="201" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="320" y1="163" x2="320" y2="201" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="80" y1="243" x2="132" y2="281" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="200" y1="243" x2="200" y2="281" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="320" y1="243" x2="268" y2="281" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+    </g>
+    <g class="role-active">
+      <rect x="85" y="285" width="230" height="40" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-active-fill)"></rect>
+      <text x="200" y="310" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">average / majority vote</text>
+    </g>
+    <text x="200" y="350" text-anchor="middle" font-size="12" fill="var(--lab-muted)">independent trees; correlation ρ sets the floor</text>
+    <g class="role-candidate">
+      <rect x="470" y="55" width="300" height="38" rx="10" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="620" y="79" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">training rows + weights</text>
+      <rect x="470" y="125" width="170" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="555" y="149" text-anchor="middle" font-size="13" fill="currentColor">weak learner h₁</text>
+      <rect x="470" y="205" width="170" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="555" y="229" text-anchor="middle" font-size="13" fill="currentColor">weak learner h₂</text>
+      <rect x="470" y="285" width="170" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="555" y="309" text-anchor="middle" font-size="13" fill="currentColor">weak learner h_T</text>
+    </g>
+    <g class="role-error">
+      <rect x="680" y="125" width="140" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-error-fill)"></rect>
+      <text x="750" y="149" text-anchor="middle" font-size="13" fill="currentColor">reweight mistakes ↑</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="620" y1="93" x2="555" y2="121" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="640" y1="144" x2="676" y2="144" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <path d="M 750 163 C 750 190 700 195 644 205" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></path>
+      <line x1="555" y1="163" x2="555" y2="201" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <line x1="555" y1="243" x2="555" y2="281" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <text x="565" y="268" font-size="14" fill="currentColor">…</text>
+    </g>
+    <g class="role-candidate">
+      <rect x="680" y="285" width="140" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2" style="fill:var(--lab-candidate-fill)"></rect>
+      <text x="750" y="309" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">weighted vote Σ αh</text>
+    </g>
+    <g style="color:var(--lab-muted)">
+      <line x1="640" y1="304" x2="676" y2="304" stroke="currentColor" stroke-width="1.5" marker-end="url(#m08-head)"></line>
+      <text x="650" y="350" text-anchor="middle" font-size="12" fill="currentColor">later learners focus on current mistakes</text>
+    </g>
+  </svg>
+  <ul class="lab-legend" aria-label="Legend">
+    <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">B</span><span class="lab-legend-label">bagging: resample, fit in parallel, average</span></li>
+    <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">S</span><span class="lab-legend-label">boosting: fit in sequence, weighted vote</span></li>
+    <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">↑</span><span class="lab-legend-label">raise the weight of current mistakes</span></li>
+  </ul>
+  <p class="lab-card-caption">Bagging draws independent bootstrap samples, fits one high-variance model per sample, and averages; averaging reduces variance but cannot remove correlation \(\rho\). Boosting keeps one weighted dataset, fits each new weak learner to the current mistakes, and combines the learners with weights \(\alpha_t\); it is sequential because round \(t+1\) depends on the errors left by round \(t\).</p>
+</figure>
+```
+
 ## Worked example: three AdaBoost rounds
 
 The running dataset has eight rows with one feature $x=1,\dots,8$ and labels

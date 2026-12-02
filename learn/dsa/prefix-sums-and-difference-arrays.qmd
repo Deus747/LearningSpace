@@ -112,11 +112,11 @@ and indeed $4 + 1 + 5 + 9 = 19$. Only $P_6$ and $P_2$ are needed: $P_6$ already 
 
 The difference-array pipeline is:
 
-```{mermaid}
-flowchart LR
-  U["range add delta on [l, r]"] --> D["D[l] += delta; D[r+1] -= delta"]
-  D --> P["one prefix pass over D"]
-  P --> A["final values"]
+```{=html}
+<figure class="lab-card pele-diagram">
+  <figcaption class="lab-card-title">Diagram: Worked trace and visual model</figcaption>
+  <svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 871 64" width="871" height="64" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart" aria-labelledby="pele-learn-dsa-prefix-sums-and-difference-arrays-qmd-1-title"><title id="pele-learn-dsa-prefix-sums-and-difference-arrays-qmd-1-title">Worked trace and visual model</title><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_U_D_0"><path d="M208.54,32L237.54,32"/><path class="pele-marker" d="M244.54,32L236.54,35.36L236.54,28.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_D_P_0"><path d="M477.98,32L506.98,32"/><path class="pele-marker" d="M513.98,32L505.98,35.36L505.98,28.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_P_A_0"><path d="M710.05,32L739.05,32"/><path class="pele-marker" d="M746.05,32L738.05,35.36L738.05,28.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="U" transform="translate(108.27,32)"><rect x="-100.27" y="-24" width="200.54" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">range add delta on [l, r]</text></g><g class="pele-node pele-shape-rect" data-id="D" transform="translate(361.26,32)"><rect x="-116.72" y="-24" width="233.44" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">D[l] += delta; D[r+1] -= delta</text></g><g class="pele-node pele-shape-rect" data-id="P" transform="translate(612.02,32)"><rect x="-98.03" y="-24" width="196.06" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">one prefix pass over D</text></g><g class="pele-node pele-shape-rect" data-id="A" transform="translate(804.06,32)"><rect x="-58.02" y="-24" width="116.03" height="48" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">final values</text></g></g></svg>
+</figure>
 ```
 
 For $n=5$, start with zeros and apply $[1,3] \mathrel{+}= 5$, then $[2,4] \mathrel{+}= -2$:

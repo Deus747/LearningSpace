@@ -12,7 +12,7 @@ Maintain a public, static Quarto study website: a rigorous interactive technical
   - `assets/css/lab.css` owns the design tokens (`--lab-*`), article layout, lesson blocks and the `.lab*` shell.
   - `assets/css/components/*.css` owns one visual component each and is loaded after `lab.css`.
   Never add page-local `<style>` blocks. Use the existing variables and classes; new shared styles belong in `lab.css`, new component styles in the matching component file.
-- JavaScript is vanilla browser JavaScript with no frameworks, no npm runtime dependencies and no third-party CDNs. Quarto's bundled MathJax and Mermaid are the only third-party browser libraries.
+- JavaScript is vanilla browser JavaScript with no frameworks, no npm runtime dependencies and no third-party CDNs. Quarto's bundled MathJax is the only third-party browser library. Diagrams are committed SVG; do not add Mermaid code blocks. Pele may render diagram source to SVG at build time, but it is never a runtime dependency.
   - `assets/js/lib/` contains shared UMD-lite modules attached to the global `Lab` namespace.
   - `assets/js/lessons/<lesson-slug>.js` contains one lesson's wiring and lesson-specific logic only.
   - Each library is loadable in Node without a DOM; DOM code must be guarded with `typeof document === 'undefined'`.
