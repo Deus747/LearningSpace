@@ -67,7 +67,7 @@ $$
 | $\alpha_i$ | dual weight of point $i$ | $0\le\alpha_i\le C$ |
 | $K(x,x')$ | kernel similarity | $\mathbb R$ |
 
-**Hard margin.** Require $y_i(w\cdot x_i+b)\ge 1$ for every point. The distance from $x_i$ to the boundary is $|f(x_i)|/\lVert w\rVert$, so the closest points sit at distance $1/\lVert w\rVert$ and the band has total width $\text{margin}=2/\lVert w\rVert$. Maximising it is minimising $\lVert w\rVert$, or equivalently
+**Hard margin.** Require the functional margin $y_i(w\cdot x_i+b)$ to be at least 1 for every point. The distance from $x_i$ to the boundary is $|f(x_i)|/\lVert w\rVert$, so the closest points sit at distance $1/\lVert w\rVert$ and the band has total width $\text{margin}=2/\lVert w\rVert$. Maximising it is minimising $\lVert w\rVert$, or equivalently
 
 $$
 \min_{w,b}\ \tfrac12\lVert w\rVert^2
@@ -231,7 +231,7 @@ The hinge sum is $1.6$, so the objective at $C=1$ is $\tfrac12+1.6=2.1$. Widenin
 ```
 
 ::: {.lab-observe}
-**What to observe.** At small $C$ the band is wide and the hinge sum is large; at large $C$ the band narrows until the two points at $0.8$ and $1.2$ sit on its edges. The points at $0$ and $2$ are support vectors at every setting, but the set of violating points changes. The objective is not the training error: a wide margin can have a lower objective while it tolerates more points, because the margin term is part of the loss. At each $C$ stop, check that the reported hinge sum equals the last table column's total.
+**What to observe.** At $C=1$ all four points are support vectors: the points at $0$ and $2$ sit on the margin and the points at $0.8$ and $1.2$ sit inside it. As $C$ grows the band narrows until only the two interior points remain support vectors, and eventually both sit exactly on its edges. The objective is not the training error: a wide margin can have a lower objective while it tolerates more points, because the margin term is part of the loss. At each $C$ stop, check that the reported hinge sum equals the last table column's total.
 :::
 
 ## Implementation
@@ -281,7 +281,7 @@ assert abs(fit["b"] - 1.0) < 1e-12 and abs(fit["hinge"]) < 1e-12
 assert abs(fit["objective"] - 12.5) < 1e-12
 ```
 
-The first best candidate in scan order wins, so ties are deterministic; the lab uses the same grid and tie rule. In $d>1$ the direction of $w$ is also optimised, and a general solver uses a QP or SMO.
+The first best candidate in scan order wins, so ties are deterministic; the lab uses the same grid with its own documented tie rule. In $d>1$ the direction of $w$ is also optimised, and a general solver uses a QP or SMO.
 
 ## Evaluation and assumptions
 

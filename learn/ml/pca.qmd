@@ -206,7 +206,7 @@ The variance of $z_1$ is $(2.5+2.5+10)/2=7.5=\lambda_1$; the residual squares su
 ```
 
 ::: {.lab-observe}
-**What to observe.** Rotating the direction moves every projection and changes the variance, but the total variance stays 10. The explained ratio is the chosen variance divided by 10, so 75% is the ceiling. Residuals are shortest near PC1. Snapping should give variance 7.5 and residual 5; at $0^\circ$ and $90^\circ$ they are 14 and 6. The sign of an axis is arbitrary: $-v_1$ flips every projection sign and leaves the variance unchanged.
+**What to observe.** Rotating the direction moves every projection and changes the variance, but the total variance stays 10. The explained ratio is the chosen variance divided by 10, so 75% is the ceiling. Residuals are shortest near PC1. The nearest slider stop, $71.5^\circ$, gives variance $7.50$ and residual $5.00$ after rounding; the exact PC1 at $71.565^\circ$ gives $7.5$ and $5$. At $0^\circ$ and $90^\circ$ the residuals are 14 and 6. The sign of an axis is arbitrary: $-v_1$ flips every projection sign and leaves the variance unchanged.
 :::
 
 ## Implementation
@@ -238,12 +238,15 @@ def eigen2(c):
     mid = (a + d) / 2
     radius = math.sqrt(((a - d) / 2) ** 2 + b * b)
     values = (mid + radius, mid - radius)
+    if abs(b) <= 1e-12:
+        vectors = [(1.0, 0.0), (0.0, 1.0)] if a >= d else [(0.0, 1.0), (1.0, 0.0)]
+        return values, vectors
     vectors = []
     for lam in values:
-        vx, vy = (b, lam - a) if abs(b) > 1e-12 else (1.0, 0.0)
+        vx, vy = b, lam - a
         length = math.hypot(vx, vy)
         vx, vy = vx / length, vy / length
-        if vx < 0 or (abs(vx) < 1e-12 and vy < 0):
+        if vx < 0:
             vx, vy = -vx, -vy
         vectors.append((vx, vy))
     return values, vectors

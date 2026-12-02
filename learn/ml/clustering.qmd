@@ -93,7 +93,7 @@ The mean is the minimiser because the squared loss is convex. An empty cluster h
 
 **k-means++.** Instead of choosing $k$ points uniformly, choose the first uniformly and each next centroid with probability proportional to its squared distance from the nearest chosen centroid. This spreads the starts out and usually reduces the number of restarts needed. It does not guarantee the global optimum.
 
-**Choosing k.** Inertia always falls as $k$ grows, reaching zero when every point is its own cluster. The **elbow** looks for the last large drop; the **silhouette** for point $i$ compares its mean distance to its own cluster, $a(i)$, with its mean distance to the nearest other cluster, $b(i)$:
+**Choosing k.** Inertia never rises as $k$ grows, and reaches zero when every point is its own cluster. The **elbow** looks for the last large drop; the **silhouette** for point $i$ compares its mean distance to its own cluster, $a(i)$, with its mean distance to the nearest other cluster, $b(i)$:
 
 $$
 s(i)=\frac{b(i)-a(i)}{\max(a(i),b(i))}\in[-1,1].
@@ -148,7 +148,7 @@ Take the five points $1,2,3,10,12$ and $k=2$. Start with centroids $\mu_1=1$ and
 
 The initial inertia is $(1-1)^2+(2-1)^2+(3-1)^2+(10-10)^2+(12-10)^2=0+1+4+0+4=9$. The updated centroids are $(1+2+3)/3=2$ and $(10+12)/2=11$. Reassignment does not change any label, so the loop stops at inertia 4. The final clusters are $\{1,2,3\}$ and $\{10,12\}$; no other two-cluster partition of these five points has lower inertia.
 
-Initialisation can matter even on a clean grid. In the lab's nine-point data, starting the two centroids at $(1,1)$ and $(7,7)$ puts the middle point $(4,4)$ exactly on a tie; the tie rule sends it to the lower-index centroid. The loop then stabilises with inertia 33.6. Starting instead at $(1,1)$ and $(2,1)$ reaches the symmetric partition with inertia 31.0. Both are fixed points of Lloyd's algorithm; only the second is the global two-cluster optimum. The lab reports the difference, so the local minimum is observable rather than asserted.
+Initialisation can matter even on a clean grid. In the lab's nine-point data, starting the two centroids at $(1,1)$ and $(7,7)$ puts the middle point $(4,4)$ exactly on a tie; the tie rule sends it to the lower-index centroid. The loop then stabilises with inertia 33.6. Starting instead at $(1,1)$ and $(2,1)$ reaches a partition with inertia 31.0, the global optimum value. Both are fixed points of Lloyd's algorithm; only the second reaches that value. The lab reports the difference, so the local minimum is observable rather than asserted.
 
 ## Interactive lab: step k-means on a grid
 
@@ -181,7 +181,7 @@ Initialisation can matter even on a clean grid. In the lab's nine-point data, st
 ```
 
 ::: {.lab-observe}
-**What to observe.** The inertia in the readout never rises: assignment and update each improve the same objective. The middle point $(4,4)$ is a tie in the far-apart start and goes to the lower-index cluster, which is enough to lock in the 33.6 local optimum. Switch to the "both near the left" start and follow the larger initial inertia (259) down to 31.0; a bad start can still recover, but there is no guarantee. With a three-centroid start, the labels stabilise after one update and the inertia falls from 6 to 4. Try "two centroids in the left group" and watch the temporary split of the left cluster disappear.
+**What to observe.** The inertia in the readout never rises: assignment and update each leave the same objective unchanged or lower. The middle point $(4,4)$ is a tie in the far-apart start and goes to the lower-index cluster, which is enough to lock in the 33.6 local optimum. Switch to the "both near the left" start and follow the larger initial inertia (259) down to 31.0; a bad start can still recover, but there is no guarantee. With the one-per-group three-centroid start, the labels stabilise after one update and the inertia falls from 6 to 4. Try "two centroids in the left group" and watch the temporary split of the left cluster disappear.
 :::
 
 ## Implementation
@@ -316,7 +316,7 @@ Report both and the restart protocol, not just the lower number. The 31.0 run is
 | Assignment | Send each point to the nearest centroid; ties need a documented rule. |
 | Update | Each centroid becomes the mean of its members; an empty cluster needs a reseed rule. |
 | Convergence | Assignment and update never increase $J$, so the loop stops; the fixed point may be a local optimum. |
-| Choosing $k$ | Inertia always falls with $k$; use the elbow, silhouette and domain cost together. |
+| Choosing $k$ | Inertia never rises with $k$; use the elbow, silhouette and domain cost together. |
 | Hierarchical | Merge the closest clusters by a linkage rule; cut the dendrogram at a chosen height. |
 | Linkage | Single uses the closest pair, complete the farthest, average the mean, Ward the SSE increase. |
 :::
