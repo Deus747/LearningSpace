@@ -1,6 +1,6 @@
 # Learning Lab
 
-A personal, static technical textbook built with [Quarto](https://quarto.org). It combines first-principles lessons for data structures and algorithms (DSA) and reinforcement learning (RL), interactive browser labs, a revision hub and a dated study diary. The published site is a GitHub Pages project site: <https://deus747.github.io/LearningSpace/>.
+A personal, static technical textbook built with [Quarto](https://quarto.org). It combines first-principles lessons for Python, a 28-lesson data structures and algorithms (DSA) track and reinforcement learning (RL), interactive browser labs, a revision hub and a dated study diary. The published site is a GitHub Pages project site: <https://deus747.github.io/LearningSpace/>.
 
 Everything is static. There is no account system, server, database or build-time Python execution; interactive labs are vanilla JavaScript, and the Python in lessons is displayed for reading and local experimentation.
 
@@ -32,15 +32,16 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 ├── index.qmd                    # landing page
 ├── learn/
 │   ├── dsa/
-│   │   ├── index.qmd            # subject home + curriculum map
-│   │   ├── binary-search.qmd    # L01
-│   │   ├── binary-heaps.qmd     # L02
-│   │   └── graph-traversal.qmd  # L03
-│   └── rl/
+│   │   ├── index.qmd            # 28-lesson curriculum and stage map
+│   │   └── time-space-complexity.qmd  # D13
+│   ├── rl/
+│   │   ├── index.qmd
+│   │   ├── discounted-return.qmd
+│   │   ├── bellman-equations.qmd
+│   │   └── bandits.qmd
+│   └── python/
 │       ├── index.qmd
-│       ├── discounted-return.qmd
-│       ├── bellman-equations.qmd
-│       └── bandits.qmd
+│       └── fundamentals.qmd
 ├── revision/index.qmd           # revision system + master equation sheet
 ├── diary/
 │   ├── index.qmd                # listing + entry format
@@ -49,10 +50,12 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 ├── assets/
 │   ├── css/
 │   │   ├── lab.css              # tokens, layout, lesson blocks, lab shell
-│   │   └── components/          # stepper, quiz, array-viz, tree-viz, grid-viz, plots
+│   │   └── components/          # stepper, quiz, viz, track, complexity, bindings
+│   ├── diagrams/                # standalone SVG diagrams used by the guide
 │   └── js/
 │       ├── lib/                 # shared UMD-lite modules on the Lab namespace
-│       └── lessons/             # one wiring file per lesson
+│       ├── lessons/             # one wiring file per lesson
+│       └── site-tables.html     # global include: wraps tables for mobile scrolling
 ├── tests/                       # node:test files for pure JavaScript logic
 ├── .github/workflows/publish.yml
 ├── AGENTS.md                    # repository instructions for coding agents
@@ -64,8 +67,8 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 
 ### Add or edit a lesson
 
-1. Copy `templates/lesson.qmd` to `learn/<subject>/<slug>.qmd`. Use a lowercase-hyphen slug. The six current lesson filenames are fixed by the contract and must not be renamed without updating every link.
-2. Fill the front matter (`title`, `subtitle`, an optional `description`, `categories: [DSA]` or `[RL]`, `format: html: toc: true`). Do not add a date to lesson front matter.
+1. Copy `templates/lesson.qmd` to `learn/<subject>/<slug>.qmd`. Use a lowercase-hyphen slug. The written lesson filenames are fixed by the contract and must not be renamed without updating every link.
+2. Fill the front matter (`title`, `subtitle`, an optional `description`, `categories: [DSA]`, `[RL]` or `[Python]`, `format: html: toc: true`). Do not add a date to lesson front matter.
 3. Follow the structure in `TEACHING_GUIDE.md`: objectives and prerequisites, intuition, formal definitions, visual model, derivation, worked example, interactive lab, implementation, dry run, analysis, edge cases, practice and a revision sheet.
 4. Put interactive blocks in raw HTML `<div class="lab" ...>` with a `<noscript>` fallback. Raw HTML does not get Markdown or `$math$` processing; use plain HTML or MathJax `\( ... \)` inside it.
 5. Add script tags at the end of the body in dependency order, with paths relative to the lesson: `../../assets/js/lib/core.js`, then `rng.js` (needed before `quiz.js` for flashcard shuffle), `quiz.js` and any visual libraries, then `../../assets/js/lessons/<slug>.js`.
@@ -75,7 +78,7 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 
 ### Add a subject
 
-1. Create `learn/<subject>/index.qmd` with a short "what you will learn" paragraph, a numbered curriculum table, a Mermaid prerequisite map and a clearly marked "Planned next" list.
+1. Create `learn/<subject>/index.qmd` with a short "what you will learn" paragraph, a numbered curriculum table, a prerequisite map (the DSA stage rail or a Mermaid flow) and a clearly marked "Planned next" list.
 2. Add lessons under that directory and follow the fixed-naming conventions used by the existing tracks.
 3. Add the subject to the navbar and the docked sidebar in `_quarto.yml`, and add a subject card on `index.qmd`.
 4. Link the subject into the revision hub (one row per lesson) and into the diary categories you actually use.

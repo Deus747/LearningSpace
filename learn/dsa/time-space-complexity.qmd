@@ -1,0 +1,619 @@
+---
+title: "D13 — Time and Space Complexity"
+subtitle: "Choose an algorithm from the size of the input, then prove the bound instead of guessing it."
+description: "Big-O, Big-Theta and Big-Omega, operation counting, amortised analysis, space complexity, hidden Python costs and the constraint-to-complexity heuristics used in interviews."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Read and write the formal definitions of <code>O</code>, <code>Θ</code> and <code>Ω</code>.</li>
+      <li>Count the elementary operations of a loop or recurrence and keep only the dominant term.</li>
+      <li>Prove the <code>O(log n)</code> bound for halving and the amortised <code>O(1)</code> bound for a growing array.</li>
+      <li>Distinguish worst case, average case and amortised cost.</li>
+      <li>Choose a target complexity from the input constraint, and account for hidden Python costs.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Python loops, functions, lists and dictionaries.</li>
+      <li>Summation notation and the geometric series.</li>
+      <li>Basic logarithms: <code>log₂ 8 = 3</code> because <code>2³ = 8</code>.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Suppose an input has one million elements. Two correct algorithms process it at the same assumed rate of $10^9$ simple operations per second:
+
+- a quadratic algorithm performs about $(10^6)^2 = 10^{12}$ operations, roughly $1000$ seconds;
+- a linearithmic algorithm performs about $10^6 \log_2 10^6 \approx 2 \times 10^7$ operations, roughly $0.02$ seconds.
+
+These are arithmetic estimates from the operation counts, not measurements. The point is the gap: it is a change of growth rate, not a constant-factor speedup. No amount of micro-optimisation recovers a quadratic algorithm at that scale.
+
+::: {.callout-note}
+## Intuition
+
+Complexity asks how the work **scales**, not how many seconds it takes on one machine. Count the basic steps as a function of the input size, discard constant factors and lower-order terms, and name the resulting shape. A bound is a promise about every large enough input, so it is only as useful as the model and the case (best, worst, average, amortised) behind it.
+:::
+
+Doubling the input is the fastest sanity check:
+
+| If $T(n)$ grows like | Doubling $n$ makes the work | Example |
+|:---------------------|:----------------------------|:--------|
+| $\log n$ | grow by a constant | binary search |
+| $n$ | double | one pass over an array |
+| $n\log n$ | a little more than double | comparison sort |
+| $n^2$ | quadruple | all pairs |
+| $2^n$ | square | all subsets |
+
+## Formal definitions
+
+Let $T(n)$ be the number of elementary operations performed on an input of size $n$, under the unit-cost RAM model: arithmetic, comparisons, assignments and array indexing each cost one step. The model ignores cache behaviour and machine word limits, so the result is a portable growth statement rather than a stopwatch reading.
+
+**Big-O (upper bound).** $f(n) = O(g(n))$ if there exist constants $c > 0$ and $n_0$ such that
+
+$$
+0 \le f(n) \le c\,g(n) \quad \text{for all } n \ge n_0.
+$$
+
+**Big-Omega (lower bound).** $f(n) = \Omega(g(n))$ if there exist $c > 0$ and $n_0$ such that $f(n) \ge c\,g(n)$ for all $n \ge n_0$.
+
+**Big-Theta (tight bound).** $f(n) = \Theta(g(n))$ if $f(n) = O(g(n))$ and $f(n) = \Omega(g(n))$. The two constants may differ.
+
+**Little-o (strict upper bound).** $f(n) = o(g(n))$ if for every $c > 0$ there is an $n_0$ with $f(n) \le c\,g(n)$ for all $n \ge n_0$. Equivalently, $f(n)/g(n) \to 0$. Little-omega is the matching strict lower bound.
+
+The constants are existential, not part of the answer. $3n^2 + 5n + 2 = O(n^2)$ because $3n^2 + 5n + 2 \le 10n^2$ for every $n \ge 1$. The same expression is $\Omega(n^2)$ because $3n^2 + 5n + 2 \ge 3n^2$, so it is $\Theta(n^2)$. Saying $O(n^3)$ is also true but weaker; an interview answer should give the tightest bound you can defend.
+
+| Class | Name | Typical source |
+|:------|:-----|:---------------|
+| $O(1)$ | constant | array index, hash lookup (expected) |
+| $O(\log n)$ | logarithmic | halving the search space |
+| $O(n)$ | linear | one pass, one hash-set build |
+| $O(n\log n)$ | linearithmic | comparison sorting, divide and conquer |
+| $O(n^2)$ | quadratic | all pairs, naive string matching |
+| $O(n^3)$ | cubic | triple loops, some DP tables |
+| $O(2^n)$ | exponential | subsets, naive backtracking |
+| $O(n!)$ | factorial | permutations |
+
+::: {.callout-note}
+## Space complexity
+
+**Total space** includes the input, the output and the auxiliary structures. **Auxiliary space** counts only the extra memory beyond the input and the output. Recursion consumes auxiliary stack space equal to the maximum depth, so a recursive traversal of a chain is $O(n)$ space even when it allocates no arrays.
+:::
+
+## Visual model
+
+The vertical axis is logarithmic: each grid line multiplies the operation count by $1000$. A straight line on this plot means exponential growth; a shallow curve means a slower-growing class. The direct labels name each curve, and the line styles repeat the distinction without relying on colour.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: five growth classes from n = 1 to 32</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Growth curves on a logarithmic axis; scrolls horizontally on narrow screens">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" role="img" aria-labelledby="fig-growth-title fig-growth-desc" style="width:100%;height:auto">
+  <title id="fig-growth-title">Five growth classes on a logarithmic vertical axis</title>
+  <desc id="fig-growth-desc">Operation counts from n equal 1 to 32. The curves for log base 2 of n, n, n log base 2 of n, n squared and 2 to the n are plotted on a logarithmic scale. Exponential growth leaves the top of the chart, quadratic growth reaches about one thousand operations, and logarithmic growth inches up by six levels.</desc>
+  <g font-family="system-ui, sans-serif" fill="currentColor">
+    <line x1="56" y1="240.00" x2="560" y2="240.00" stroke="currentColor" stroke-width="1" opacity="0.16"/>
+    <text x="48" y="244.00" text-anchor="end" font-size="10.5" opacity="0.65">10⁰</text>
+    <line x1="56" y1="180.00" x2="560" y2="180.00" stroke="currentColor" stroke-width="1" opacity="0.16"/>
+    <text x="48" y="184.00" text-anchor="end" font-size="10.5" opacity="0.65">10³</text>
+    <line x1="56" y1="120.00" x2="560" y2="120.00" stroke="currentColor" stroke-width="1" opacity="0.16"/>
+    <text x="48" y="124.00" text-anchor="end" font-size="10.5" opacity="0.65">10⁶</text>
+    <line x1="56" y1="60.00" x2="560" y2="60.00" stroke="currentColor" stroke-width="1" opacity="0.16"/>
+    <text x="48" y="64.00" text-anchor="end" font-size="10.5" opacity="0.65">10⁹</text>
+    <line x1="56.00" y1="240" x2="56.00" y2="245" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <text x="56.00" y="260" text-anchor="middle" font-size="10.5" opacity="0.75">1</text>
+    <line x1="169.81" y1="240" x2="169.81" y2="245" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <text x="169.81" y="260" text-anchor="middle" font-size="10.5" opacity="0.75">8</text>
+    <line x1="299.87" y1="240" x2="299.87" y2="245" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <text x="299.87" y="260" text-anchor="middle" font-size="10.5" opacity="0.75">16</text>
+    <line x1="429.94" y1="240" x2="429.94" y2="245" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <text x="429.94" y="260" text-anchor="middle" font-size="10.5" opacity="0.75">24</text>
+    <line x1="560.00" y1="240" x2="560.00" y2="245" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <text x="560.00" y="260" text-anchor="middle" font-size="10.5" opacity="0.75">32</text>
+    <line x1="56" y1="240" x2="560" y2="240" stroke="currentColor" stroke-width="1.4" opacity="0.8"/>
+    <line x1="56" y1="240" x2="56" y2="40" stroke="currentColor" stroke-width="1.4" opacity="0.8"/>
+    <g class="role-inactive">
+      <path d="M56.00 240.00 L72.26 240.00 L88.52 233.98 L104.77 233.98 L121.03 230.46 L137.29 230.46 L153.55 230.46 L169.81 230.46 L186.06 227.96 L202.32 227.96 L218.58 227.96 L234.84 227.96 L251.10 227.96 L267.35 227.96 L283.61 227.96 L299.87 227.96 L316.13 226.02 L332.39 226.02 L348.65 226.02 L364.90 226.02 L381.16 226.02 L397.42 226.02 L413.68 226.02 L429.94 226.02 L446.19 226.02 L462.45 226.02 L478.71 226.02 L494.97 226.02 L511.23 226.02 L527.48 226.02 L543.74 226.02 L560.00 226.02" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4"/>
+      <circle cx="560.00" cy="226.02" r="2.6" fill="currentColor"/>
+      <text x="568" y="229.52" font-size="10.5" font-weight="700" fill="currentColor">log₂ n</text>
+    </g>
+    <g class="role-active">
+      <path d="M56.00 240.00 L72.26 233.98 L88.52 230.46 L104.77 227.96 L121.03 226.02 L137.29 224.44 L153.55 223.10 L169.81 221.94 L186.06 220.92 L202.32 220.00 L218.58 219.17 L234.84 218.42 L251.10 217.72 L267.35 217.08 L283.61 216.48 L299.87 215.92 L316.13 215.39 L332.39 214.89 L348.65 214.42 L364.90 213.98 L381.16 213.56 L397.42 213.15 L413.68 212.77 L429.94 212.40 L446.19 212.04 L462.45 211.70 L478.71 211.37 L494.97 211.06 L511.23 210.75 L527.48 210.46 L543.74 210.17 L560.00 209.90" fill="none" stroke="currentColor" stroke-width="2"/>
+      <circle cx="560.00" cy="209.90" r="2.6" fill="currentColor"/>
+      <text x="568" y="213.40" font-size="10.5" font-weight="700" fill="currentColor">n</text>
+    </g>
+    <g class="role-extra">
+      <path d="M56.00 240.00 L72.26 233.98 L88.52 226.02 L104.77 221.94 L121.03 218.42 L137.29 215.92 L153.55 213.98 L169.81 212.40 L186.06 210.75 L202.32 209.37 L218.58 208.18 L234.84 207.13 L251.10 206.20 L267.35 205.35 L283.61 204.58 L299.87 203.88 L316.13 203.10 L332.39 202.38 L348.65 201.83 L364.90 201.21 L381.16 200.63 L397.42 200.09 L413.68 199.58 L429.94 199.09 L446.19 198.64 L462.45 198.20 L478.71 197.79 L494.97 197.39 L511.23 197.02 L527.48 196.59 L543.74 196.25 L560.00 195.92" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="8 5"/>
+      <circle cx="560.00" cy="195.92" r="2.6" fill="currentColor"/>
+      <text x="568" y="199.42" font-size="10.5" font-weight="700" fill="currentColor">n log₂ n</text>
+    </g>
+    <g class="role-candidate">
+      <path d="M56.00 240.00 L72.26 227.96 L88.52 220.92 L104.77 215.92 L121.03 212.04 L137.29 208.87 L153.55 206.20 L169.81 203.88 L186.06 201.83 L202.32 200.00 L218.58 198.34 L234.84 196.83 L251.10 195.44 L267.35 194.15 L283.61 192.96 L299.87 191.84 L316.13 190.78 L332.39 189.79 L348.65 188.85 L364.90 187.96 L381.16 187.11 L397.42 186.30 L413.68 185.53 L429.94 184.79 L446.19 184.08 L462.45 183.40 L478.71 182.75 L494.97 182.11 L511.23 181.50 L527.48 180.92 L543.74 180.35 L560.00 179.79" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3"/>
+      <circle cx="560.00" cy="179.79" r="2.6" fill="currentColor"/>
+      <text x="568" y="183.29" font-size="10.5" font-weight="700" fill="currentColor">n²</text>
+    </g>
+    <g class="role-error">
+      <path d="M56.00 233.98 L72.26 227.96 L88.52 221.94 L104.77 215.92 L121.03 209.90 L137.29 203.88 L153.55 197.86 L169.81 191.84 L186.06 185.81 L202.32 179.79 L218.58 173.77 L234.84 167.75 L251.10 161.73 L267.35 155.71 L283.61 149.69 L299.87 143.67 L316.13 137.65 L332.39 131.63 L348.65 125.61 L364.90 119.59 L381.16 113.57 L397.42 107.55 L413.68 101.53 L429.94 95.51 L446.19 89.49 L462.45 83.46 L478.71 77.44 L494.97 71.42 L511.23 65.40 L527.48 59.38 L543.74 53.36 L560.00 47.34" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="10 3 2 3"/>
+      <circle cx="560.00" cy="47.34" r="2.6" fill="currentColor"/>
+      <text x="568" y="50.84" font-size="10.5" font-weight="700" fill="currentColor">2ⁿ</text>
+    </g>
+    <text x="308.0" y="272" text-anchor="middle" font-size="11.5" opacity="0.8">input size n</text>
+    <text x="16" y="140.0" text-anchor="middle" font-size="11.5" opacity="0.8" transform="rotate(-90 16 140.0)">operations (log scale)</text>
+  </g>
+</svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">Operation counts on a logarithmic scale. The exponential curve reaches \(10^9\) operations at \(n=30\); the logarithmic curve has grown by only five levels at \(n=32\).</p>
+</figure>
+```
+
+## Derivation
+
+### Loops become sums
+
+A single loop over $n$ elements does $n$ iterations, so its cost is $\Theta(n)$ if the body is $O(1)$. Two independent loops are still $\Theta(n)$: constants add, they do not multiply. Nested loops multiply, but the bounds matter:
+
+```python
+for i in range(n):
+    for j in range(i):      # runs i times, not n times
+        work()
+```
+
+The inner body runs $\sum_{i=0}^{n-1} i = n(n-1)/2$ times. Since $\tfrac12 n^2 - \tfrac12 n \le \tfrac12 n^2$ and $n(n-1)/2 \ge n^2/4$ for $n \ge 2$, the total is $\Theta(n^2)$.
+
+A loop whose counter is halved runs $\Theta(\log n)$ times:
+
+```python
+i = n
+while i > 1:
+    i //= 2
+```
+
+The number of divisions needed to reach 1 is $\lfloor \log_2 n \rfloor$. This is the engine behind binary search and balanced-tree height.
+
+### Halving: the binary-search recurrence
+
+Let $T(n)$ be the worst-case number of comparisons on $n$ candidates. One comparison leaves at most $\lfloor n/2 \rfloor$ candidates, so
+
+$$
+T(1) = 1, \qquad T(n) = T(\lfloor n/2 \rfloor) + 1.
+$$
+
+Unrolling $k$ times gives $T(n) = T(\lfloor n/2^k \rfloor) + k$. The recursion stops when $\lfloor n/2^k \rfloor = 1$, which happens for $k = \lfloor \log_2 n \rfloor$. Therefore
+
+$$
+T(n) = \lfloor \log_2 n \rfloor + 1 = \Theta(\log n).
+$$
+
+For $n = 8$: $T(8)=T(4)+1=T(2)+2=T(1)+3=4$, matching the formula $3+1=4$. The base of the logarithm does not change the class, because $\log_a n = \log_b n / \log_b a$ differs only by a constant factor.
+
+### Dropping constants is a proof, not a habit
+
+If $T(n) = 3n^2 + 5n + 2$, choose $c = 10$ and $n_0 = 1$:
+
+$$
+3n^2 + 5n + 2 \le 3n^2 + 5n^2 + 2n^2 = 10n^2.
+$$
+
+For the lower bound choose $c = 3$ and $n_0 = 1$: $3n^2 + 5n + 2 \ge 3n^2$. Hence $T(n) = \Theta(n^2)$. The constants you drop must be justified by a choice of $c$; they are not discarded because they are small.
+
+### Amortised analysis: a growing array
+
+A Python list (and a hand-written dynamic array) stores a capacity and a length. When an append finds the array full, it allocates a larger array and copies every element. With capacity doubling, the copies during $n$ appends total
+
+$$
+1 + 2 + 4 + \cdots + 2^{k} < 2n
+$$
+
+where $2^k < n$. The $n$ appends themselves cost $n$, so the total is below $3n$: $O(n)$ for $n$ appends, or $O(1)$ **amortised** per append. A single append that triggers a resize still costs $O(n)$ in the worst case; amortised does not mean every call is cheap.
+
+## Worked example: duplicate detection
+
+Given a list of $n$ integers, decide whether any value repeats.
+
+```python
+def has_duplicate_naive(values):
+    for i in range(len(values)):
+        for j in range(i + 1, len(values)):
+            if values[i] == values[j]:
+                return True
+    return False
+
+
+def has_duplicate_set(values):
+    seen = set()
+    for value in values:
+        if value in seen:
+            return True
+        seen.add(value)
+    return False
+
+
+assert has_duplicate_naive([3, 1, 4, 1, 5]) is True
+assert has_duplicate_naive([3, 1, 4, 5]) is False
+assert has_duplicate_set([3, 1, 4, 1, 5]) is True
+assert has_duplicate_set([3, 1, 4, 5]) is False
+```
+
+| Approach | Time | Auxiliary space | When it wins |
+|:---------|:-----|:----------------|:-------------|
+| Nested loops | $\Theta(n^2)$ worst case | $O(1)$ | Tiny inputs, or memory is the hard constraint |
+| Hash set | $\Theta(n)$ expected | $O(n)$ | General case; duplicates usually found early |
+| Sort, then scan | $\Theta(n\log n)$ | $O(n)$ with `sorted`, $O(1)$ with in-place sort | Mutating the input is allowed and a sorted order is useful |
+
+The hash set is not a free win: it trades $O(n)$ memory for the expected $O(1)$ membership test. Its worst case is $O(n)$ per operation under adversarial collisions, which is why the table says "expected".
+
+## Interactive lab: the growth explorer
+
+::: {.lab-prediction}
+**Predict first.** Set $n = 16$ and the function to `n log₂ n`. Without moving the slider, predict the ratio $f(32)/f(16)$ and whether the bar for `2ⁿ` will be at most twice as long as the bar for `n²`. Then check both.
+:::
+
+```{=html}
+<div class="lab" id="growth-lab">
+  <div class="lab-controls" role="group" aria-label="Growth function">
+    <label for="growth-kind">Function</label>
+    <select id="growth-kind">
+      <option value="log">log₂ n</option>
+      <option value="linear">n</option>
+      <option value="linearithmic" selected>n log₂ n</option>
+      <option value="quadratic">n²</option>
+      <option value="exponential">2ⁿ</option>
+    </select>
+  </div>
+
+  <div class="lab-slider">
+    <div class="lab-slider-head">
+      <label class="lab-slider-label" for="growth-n">Input size n</label>
+      <output class="lab-slider-value" for="growth-n" id="growth-n-value">16</output>
+    </div>
+    <input class="lab-slider-input" id="growth-n" type="range" min="1" max="64" step="1" value="16">
+    <div class="lab-slider-ticks" aria-hidden="true">
+      <span class="lab-slider-tick">1</span>
+      <span class="lab-slider-tick">16</span>
+      <span class="lab-slider-tick">32</span>
+      <span class="lab-slider-tick">64</span>
+    </div>
+  </div>
+
+  <div class="growth-readouts" id="growth-readouts"></div>
+
+  <div class="growth-bars" id="growth-bars" aria-label="Operation counts on a logarithmic bar scale"></div>
+  <p class="growth-note">Bars use \(\log_{10}(\text{operations}+1)\); they compare magnitude, not raw height.</p>
+
+  <div id="growth-table"></div>
+  <div id="growth-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. At \(n = 16\) and \(2n = 32\) the exact counts are:</p>
+    <table>
+      <caption>Operation counts and the effect of doubling n</caption>
+      <thead><tr><th>function</th><th>f(16)</th><th>f(32)</th><th>ratio</th><th>effect</th></tr></thead>
+      <tbody>
+        <tr><td>log₂ n</td><td>4</td><td>5</td><td>1.25</td><td>adds one level</td></tr>
+        <tr><td>n</td><td>16</td><td>32</td><td>2</td><td>doubles</td></tr>
+        <tr><td>n log₂ n</td><td>64</td><td>160</td><td>2.5</td><td>more than doubles</td></tr>
+        <tr><td>n²</td><td>256</td><td>1,024</td><td>4</td><td>quadruples</td></tr>
+        <tr><td>2ⁿ</td><td>65,536</td><td>4,294,967,296</td><td>65,536</td><td>squares the work</td></tr>
+      </tbody>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The ratio is the signature of the class: linear doubles, quadratic quadruples, and exponential squares. The log-scaled bars hide the raw gap, which is why the table prints exact values: at $n=32$ the exponential count is already more than four billion while $n^2$ is about one thousand. Move the slider to 64 and watch the exponential value jump by a factor of $2^{32}$ while `log₂ n` adds exactly one comparison.
+:::
+
+## Implementation: counting operations
+
+```python
+def count_pairs(n: int) -> int:
+    """Return the number of comparisons made by the nested-loop duplicate scan."""
+    operations = 0
+    for i in range(n):
+        for _ in range(i + 1, n):
+            operations += 1
+    return operations
+
+
+assert count_pairs(0) == 0
+assert count_pairs(1) == 0
+assert count_pairs(4) == 6
+assert count_pairs(5) == 10
+assert all(count_pairs(n) == n * (n - 1) // 2 for n in range(20))
+```
+
+The exact count confirms the algebra $\sum_{i=0}^{n-1}(n-1-i)=n(n-1)/2=\Theta(n^2)$.
+
+```python
+def worst_case_comparisons(n: int) -> int:
+    """Comparisons for binary search on n candidates: floor(log2 n) + 1."""
+    if n <= 0:
+        return 0
+    levels = 0
+    while n > 1:
+        n //= 2
+        levels += 1
+    return levels + 1
+
+
+assert [worst_case_comparisons(n) for n in (0, 1, 2, 3, 4, 7, 8, 9, 16)] == [
+    0, 1, 2, 2, 3, 3, 4, 4, 5
+]
+```
+
+A dynamic array's resizing cost can be counted rather than timed:
+
+```python
+def append_copies(n: int) -> int:
+    """Element copies caused by doubling capacity for n appends, starting at 1."""
+    capacity = 1
+    size = 0
+    copies = 0
+    for _ in range(n):
+        if size == capacity:
+            copies += size
+            capacity *= 2
+        size += 1
+    return copies
+
+
+for n in range(1, 65):
+    assert append_copies(n) < 2 * n
+assert append_copies(8) == 7
+```
+
+The assertion is the amortised argument in executable form: fewer than $2n$ copies for $n$ appends, so the total work is linear.
+
+Timing is a measurement, not a proof. If you time code, use `time.perf_counter` around a repeated block, keep the input fixed, and report the median of several runs. Do not compare algorithms on different machines or inputs and call the difference a complexity result.
+
+## Dry run: exact counts
+
+| $n$ | `log₂ n` | `n` | `n log₂ n` | `n²` | `2ⁿ` |
+|----:|---------:|----:|-----------:|-----:|-----:|
+| 1 | 0 | 1 | 0 | 1 | 2 |
+| 8 | 3 | 8 | 24 | 64 | 256 |
+| 16 | 4 | 16 | 64 | 256 | 65,536 |
+| 32 | 5 | 32 | 160 | 1,024 | 4,294,967,296 |
+| 64 | 6 | 64 | 384 | 4,096 | 18,446,744,073,709,551,616 |
+
+The table uses the same integer conventions as the lab: `log₂ n` is rounded up to the next comparison count, and `n log₂ n` is rounded up after multiplication. At $n=64$ the exponential count is already beyond exact double-precision integer display in JavaScript, which is why the lab prints it in scientific notation.
+
+## Analysis: reading the constraint
+
+Competitive-programming statements usually give both $n$ and a time limit. The pair narrows the intended complexity:
+
+| Input size | Plausible target | Typical technique |
+|:-----------|:-----------------|:------------------|
+| $n \le 20$ | $O(2^n)$ or $O(n!)$ | subsets, permutations, backtracking |
+| $n \le 500$ | $O(n^3)$ | interval DP, Floyd–Warshall |
+| $n \le 5{,}000$ | $O(n^2)$ | all pairs, 2-D DP |
+| $n \le 2 \times 10^5$ | $O(n\log n)$ | sorting, heaps, binary search, prefix structures |
+| $n \le 10^7$ | $O(n)$ | one or two passes, counting |
+| $n \ge 10^9$ | $O(\log n)$ or $O(1)$ | arithmetic, binary search on the answer |
+
+These are heuristics, not laws: constants, the time limit and the language matter. They are still the fastest way to reject an approach before writing it.
+
+### Hidden costs in Python
+
+The asymptotic model is only useful if you count the real operations. These are the traps that turn a claimed $O(n)$ solution into $O(n^2)$:
+
+| Operation | Cost | Consequence |
+|:----------|:-----|:------------|
+| `x in list` | $O(n)$ | A membership test inside a loop is quadratic |
+| `x in set` / `x in dict` | $O(1)$ expected | Build the set once, then test |
+| `s += ch` in a loop | $O(n^2)$ total for strings | Use `"".join(parts)` |
+| `list.insert(0, x)`, `pop(0)` | $O(n)$ | Use `collections.deque` |
+| `a[i:j]` | $O(j-i)$ time and space | Slicing inside a loop copies repeatedly |
+| `a.sort()` | $O(n\log n)$ in place | `sorted(a)` also uses $O(n)$ auxiliary |
+| Recursion | $O(\text{depth})$ stack | Default recursion limit is about 1000 |
+| `copy.deepcopy` | $O(N)$ reachable objects | Not a constant-time snapshot |
+
+### Worst, average and amortised
+
+- **Worst case** bounds every input of size $n$; it is the safe claim for a service.
+- **Average case** needs a distribution over inputs. "Hash lookup is $O(1)$" means expected under a good hash, not for every adversarial key set.
+- **Amortised** bounds a sequence of operations: some calls are expensive, but the total over $m$ calls is $O(m)$. It is not a probabilistic statement.
+
+## Patterns to recognise
+
+- **The input size names the target.** Read $n$ before choosing a data structure. If $n \le 20$, an exponential search may be intended; if $n \le 2\times10^5$, an $O(n^2)$ solution will not pass.
+- **A halving step is a logarithm.** Binary search, balanced trees, exponentiation by squaring and digit extraction all reduce the problem by a constant factor per step.
+- **Nested loops over a shrinking range are still quadratic.** $\sum_{i=1}^n i = \Theta(n^2)$; the triangular shape changes the constant, not the class.
+- **A hash set trades memory for a linear pass.** Reach for it when membership is the bottleneck and the values are hashable.
+- **Recursion costs stack space.** The call tree gives the time recurrence; its height gives the auxiliary space.
+- **Sorting unlocks two pointers and binary search.** Paying $O(n\log n)$ once is often cheaper than a quadratic scan.
+
+## Edge cases and misconceptions
+
+- **Big-O is not a runtime.** An $O(n)$ Python loop can be slower than an $O(n\log n)$ loop with a tiny constant, especially for small $n$. The bound describes growth.
+- **$O$ alone is not a tight answer.** Saying $O(n^2)$ for a linear algorithm is true and useless. State the tightest bound you can prove, usually $\Theta$.
+- **Log bases do not matter.** $\log_2 n$ and $\log_{10} n$ differ by a constant factor.
+- **Constants do not matter asymptotically, but they matter at interview scale.** A factor of 100 can decide whether a solution passes.
+- **Amortised is not average.** A resize is genuinely $O(n)$ when it happens; the average over appends is $O(1)$.
+- **A hash table's worst case is linear per operation.** Adversarial collisions or a poor hash can destroy the expected bound.
+- **Space includes the recursion stack and the output.** A function that returns an $n$-element list uses $\Theta(n)$ auxiliary even if it allocates no other array.
+- **Multiple variables are legitimate.** Graph algorithms are $O(V+E)$, not $O(n)$; matrix algorithms depend on both dimensions.
+- **Numeric input size can mean the number of bits.** Trial division is $O(\sqrt{n})$ in the value but exponential in the bit length of $n$; say which size you mean.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+A solution that passes small tests but times out at $n=10^5$ usually has a hidden quadratic step: a list membership test, a slice inside a loop, or a string concatenation. Count the operations of the inner statement before optimising the outer loop.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Define O, Θ and Ω, and classify 3n² + 5n + 2.</summary>
+
+$O$ is an asymptotic upper bound, $\Omega$ a lower bound and $\Theta$ both. For $3n^2+5n+2$, choose $c=10$ for the upper bound and $c=3$ for the lower bound; both hold for all $n \ge 1$. Therefore the expression is $\Theta(n^2)$, and also $O(n^2)$ and $\Omega(n^2)$.
+</details>
+
+<details>
+<summary>Why is binary search O(log n) rather than O(n)?</summary>
+
+Each comparison discards at least half of the remaining candidates. The recurrence is $T(n)=T(\lfloor n/2\rfloor)+1$ with $T(1)=1$, whose solution is $\lfloor\log_2 n\rfloor+1$. After $k$ comparisons at most $\lfloor n/2^k\rfloor$ candidates remain, so $k=\Theta(\log n)$.
+</details>
+
+<details>
+<summary>What does amortised O(1) mean for a dynamic array?</summary>
+
+A sequence of $m$ appends performs fewer than $2m$ element copies in total, plus $m$ writes, so the whole sequence is $O(m)$ and the amortised cost per append is $O(1)$. An individual append that triggers a resize still costs $O(n)$; the bound is over the sequence, not every call.
+</details>
+
+<details>
+<summary>Why can a hash set degrade to O(n) per operation?</summary>
+
+The expected $O(1)$ bound assumes the hash distributes keys across buckets. If many keys collide, a bucket becomes a list and lookup scans it. An adversary who knows the hash function can force collisions; this is why worst-case guarantees sometimes use balanced trees instead.
+</details>
+
+<details>
+<summary>Analyse <code>for i in range(n): for j in range(i * i):</code>.</summary>
+
+The inner body runs $\sum_{i=0}^{n-1} i^2 = (n-1)n(2n-1)/6 = \Theta(n^3)$ times. The cubic term dominates; the exact polynomial does not change the class.
+</details>
+
+<details>
+<summary>What is the space complexity of a recursive DFS on a graph?</summary>
+
+The visited set is $O(V)$. The recursion stack is $O(V)$ in the worst case (a path graph) and $O(\log V)$ on a balanced tree, but the safe bound is $O(V)$. The adjacency list itself is part of the input, not auxiliary space unless you build it.
+</details>
+
+### Practice problems
+
+1. **Easy — count the body.** `for i in range(n): for j in range(3): work()`. Give the exact count and the class.
+2. **Easy — triangular loop.** `for i in range(n): for j in range(i): work()`. Give the exact count and the class.
+3. **Medium — dependent cubic.** `for i in range(n): for j in range(i * i): work()`. Derive the sum and the class.
+4. **Medium — two-sum trade-off.** Compare the brute-force pair scan with a hash-map solution on time and auxiliary space. State when each is preferable.
+5. **Hard — merge-sort recurrence.** Solve $T(n)=2T(n/2)+n$ with $T(1)=1$. Show the recursion tree and the resulting class.
+6. **Hard — resizing array.** Implement a dynamic array that doubles its capacity on overflow and counts copies. Prove that $n$ appends cause fewer than $2n$ copies.
+
+<details>
+<summary>Solution: dependent cubic</summary>
+
+The inner loop runs $i^2$ times, so the total is $\sum_{i=0}^{n-1} i^2 = (n-1)n(2n-1)/6$. The leading term is $\tfrac13 n^3$, so the count is $\Theta(n^3)$.
+</details>
+
+<details>
+<summary>Solution: merge-sort recurrence</summary>
+
+At the top level the merge costs $n$. There are two subproblems of size $n/2$, then four of size $n/4$, and so on. Level $k$ has $2^k$ subproblems of size $n/2^k$, each costing $n/2^k$, for a total of $n$ per level. There are $\log_2 n + 1$ levels, so $T(n)=\Theta(n\log n)$.
+</details>
+
+<details>
+<summary>Solution: resizing array</summary>
+
+Start with capacity 1 and double when full. The copies occur at sizes $1, 2, 4, \dots, 2^k$ with $2^k < n$, totalling $2^{k+1}-1 < 2n$. Add the $n$ appends and the total work is below $3n$, which is $O(n)$; the amortised cost per append is $O(1)$.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Big-O | $f=O(g)$ if $f(n)\le c\,g(n)$ for all large $n$; an upper bound. |
+| Big-Theta | $f=\Theta(g)$ if $f=O(g)$ and $f=\Omega(g)$; a tight bound. |
+| Loop rule | Sequential loops add; nested loops multiply, with the actual bounds. |
+| Halving | $T(n)=T(\lfloor n/2\rfloor)+1$ gives $\lfloor\log_2 n\rfloor+1=\Theta(\log n)$. |
+| Amortised | $n$ appends with capacity doubling copy fewer than $2n$ elements: $O(1)$ amortised. |
+| Space | Count auxiliary memory and the recursion stack, not just arrays you allocate. |
+| Constraints | $n\le20$ suggests exponential; $n\le2\times10^5$ suggests $O(n\log n)$; $n\le10^7$ suggests $O(n)$. |
+| Hidden costs | `in list`, slicing and string concatenation inside loops turn linear code quadratic. |
+| Connection | Every later lesson states its cost in this vocabulary; D14 applies it to arrays and strings. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: the tight bound">
+<script type="application/json">
+{
+  "question": "What is the tightest bound for T(n) = 3n² + 5n + 2?",
+  "options": [
+    {"text": "Θ(n²)", "correct": true, "why": "The quadratic term dominates; 3n² ≤ T(n) ≤ 10n² for all n ≥ 1, so both O(n²) and Ω(n²) hold."},
+    {"text": "O(n²), but not Ω(n²)", "correct": false, "why": "The quadratic term also gives a matching lower bound, so the bound is tight."},
+    {"text": "O(n³), because the expression has three terms", "correct": false, "why": "The number of terms is irrelevant; the highest-degree term determines the growth class."}
+  ],
+  "hint": "Compare the leading term on both sides with explicit constants."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: doubling">
+<script type="application/json">
+{
+  "question": "An algorithm costs Θ(n log n). What happens to the work when n doubles?",
+  "options": [
+    {"text": "It grows a little more than twice as large, because log(2n) = log n + 1.", "correct": true, "why": "The ratio is 2(n log n + n)/(n log n) = 2 + 2/log₂ n, which approaches 2 from above."},
+    {"text": "It stays the same, because the logarithm absorbs the change.", "correct": false, "why": "The linear factor still doubles; the logarithm adds one level, so the work grows slightly faster than 2×."},
+    {"text": "It quadruples, because the input doubled twice.", "correct": false, "why": "Quadrupling is the signature of a quadratic algorithm, not a linearithmic one."}
+  ],
+  "hint": "Write f(2n)/f(n) for f(n) = n log₂ n."
+}
+</script></div>
+```
+
+<details>
+<summary>Why does a hash lookup have an expected O(1) cost but a worst-case O(n) cost?</summary>
+
+With a good hash, keys spread across buckets and the expected bucket length is constant. An adversarial set of keys can collide into one bucket, turning lookup into a linear scan. Python's dict uses open addressing and randomises string hashes to make such attacks harder, but the worst-case guarantee is still linear per operation.
+</details>
+
+<details>
+<summary>Why is a recursive solution's space bound not always O(1)?</summary>
+
+Each active call keeps a frame on the call stack. The maximum number of simultaneous frames is the recursion depth, so a chain of $n$ calls uses $O(n)$ stack space even if the function allocates no arrays. Tail-call optimisation is not part of Python.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Complexity flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the definition of f(n) = O(g(n)).", "back": "There exist c > 0 and n₀ such that 0 ≤ f(n) ≤ c·g(n) for all n ≥ n₀."},
+    {"front": "What does Θ(g(n)) add to O(g(n))?", "back": "A matching lower bound: f = O(g) and f = Ω(g). It is a tight asymptotic bound."},
+    {"front": "How many comparisons does binary search need in the worst case?", "back": "⌊log₂ n⌋ + 1 for n ≥ 1, from T(n) = T(⌊n/2⌋) + 1 with T(1) = 1."},
+    {"front": "Why is log base irrelevant in complexity?", "back": "Changing the base multiplies the logarithm by a constant: logₐ n = log_b n / log_b a."},
+    {"front": "What does amortised O(1) append mean?", "back": "Over m appends the total work is O(m), even though one resize-triggering append costs O(n)."},
+    {"front": "What is the cost of x in list versus x in set?", "back": "O(n) for a list scan, O(1) expected for a hash set. Building the set costs O(n) once."},
+    {"front": "How much auxiliary space does sorted(a) use?", "back": "O(n) in CPython's Timsort; a.sort() sorts in place with O(n) worst-case temporary space but does not allocate a new list."},
+    {"front": "Which complexity should you target for n up to 2×10⁵?", "back": "About O(n log n): sorting, a heap, binary search, or a linear pass with a hash map."},
+    {"front": "Why can nested loops over a shrinking range still be quadratic?", "back": "The total is n + (n−1) + … + 1 = n(n+1)/2 = Θ(n²); the triangular shape changes the constant, not the class."},
+    {"front": "What does worst-case add over average-case?", "back": "A guarantee for every input of size n, without assuming a distribution over inputs or hash values."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — chapter 3, growth of functions.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — analysis of algorithms and the scientific method.
+- Python documentation, `timeit` — measuring small snippets; read the caveats before trusting a timing.
+- Python Wiki, *TimeComplexity* — the documented costs of built-in list, dict and set operations.
+
+::: {.lesson-nav}
+[Previous: DSA curriculum](index.qmd) · Next: D14 — Arrays and Strings (planned)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/time-space-complexity.js"></script>

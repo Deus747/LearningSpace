@@ -10,11 +10,12 @@ format:
 
 ## Objectives and prerequisites
 
+```{=html}
 <div class="lesson-meta">
   <div>
     <h3>Learning objectives</h3>
     <ul>
-      <li>Define the k-armed bandit, the action values $q_*(a)$, the estimates $Q_t(a)$, and pseudo-regret.</li>
+      <li>Define the k-armed bandit, the action values \(q_*(a)\), the estimates \(Q_t(a)\), and pseudo-regret.</li>
       <li>Derive the incremental sample-average update and the constant-step-size recursion from first principles.</li>
       <li>Explain why greedy action selection can lock onto a suboptimal arm, with an explicit example.</li>
       <li>Compare ε-greedy, optimistic initialization, UCB1, softmax, Thompson sampling and gradient bandits.</li>
@@ -32,6 +33,7 @@ format:
     </ul>
   </div>
 </div>
+```
 
 ## Motivation: one state, k choices
 
@@ -137,6 +139,7 @@ The two definitions answer different questions. Realised regret is what a single
 
 The left panel of Figure 1 draws the one-state MDP. The agent chooses an action, the environment returns a reward drawn from that arm’s distribution, and the same state is presented again. There is no transition arrow to a new state because there is no new state. The right panel shows four arms on a common reward axis: the bell curves are the reward distributions, the diamonds are the true means $q_*(a)$, and the circles are the current estimates $Q(a)$. The estimates need not equal the means; learning is the process of moving the circles toward the diamonds.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 1: one state, k actions, and the reward distributions behind each action</figcaption>
   <svg viewBox="0 0 900 540" role="img" aria-labelledby="fig-bandit-model-title fig-bandit-model-desc" style="width:100%;height:auto;display:block">
@@ -240,8 +243,9 @@ The left panel of Figure 1 draws the one-state MDP. The agent chooses an action,
     <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">S</span><span class="lab-legend-label">the single state of the one-state MDP</span></li>
     <li class="lab-legend-item role-inactive"><span class="lab-legend-swatch" aria-hidden="true">—</span><span class="lab-legend-label">shared baseline and reward axis</span></li>
   </ul>
-  <p class="lab-card-caption">Panel A: the agent sees the same state $S$ every round and chooses one of the arms; the environment returns only a reward, drawn from that arm’s distribution. Panel B: all four curves use the same reward scale and the same spread, so their horizontal positions are comparable. The diamond is the true mean and the circle is the current estimate; the estimate chart in the lab plays the same role.</p>
+  <p class="lab-card-caption">Panel A: the agent sees the same state \(S\) every round and chooses one of the arms; the environment returns only a reward, drawn from that arm’s distribution. Panel B: all four curves use the same reward scale and the same spread, so their horizontal positions are comparable. The diamond is the true mean and the circle is the current estimate; the estimate chart in the lab plays the same role.</p>
 </figure>
+```
 
 The same loop as a flowchart:
 
@@ -352,6 +356,7 @@ $$
 
 The weight of a reward decays geometrically with its age. The newest reward gets weight $\alpha$, the one before gets $\alpha(1-\alpha)$, and so on. The initial estimate gets weight $(1-\alpha)^n$, which tends to zero as $n$ grows. At $\alpha=1$ the estimate is just the latest reward; at $\alpha=0$ the estimate never moves. A useful rule of thumb is that a constant step size behaves like a memory of roughly $1/\alpha$ recent rewards: after $1/\alpha$ steps the weight on older rewards is about $e^{-1}$. Figure 2 plots these weights for three step sizes.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 2: exponential recency weights for three step sizes</figcaption>
   <svg viewBox="0 0 860 300" role="img" aria-labelledby="fig-weights-title fig-weights-desc" style="width:100%;height:auto;display:block">
@@ -430,8 +435,9 @@ The weight of a reward decays geometrically with its age. The newest reward gets
     <li class="lab-legend-item role-active"><span class="lab-legend-swatch" aria-hidden="true">▮</span><span class="lab-legend-label">weight α(1−α)ᵏ on a reward of age k</span></li>
     <li class="lab-legend-item role-inactive"><span class="lab-legend-swatch" aria-hidden="true">—</span><span class="lab-legend-label">age axis and zero baseline</span></li>
   </ul>
-  <p class="lab-card-caption">For α = 0.10 the weights decay slowly and many past rewards matter; for α = 0.60 almost all weight is on the newest reward. All three panels use the same vertical scale, so the bar heights are comparable. Each panel’s weights sum to one only when the infinite tail is included; after 11 terms the remaining tail is $(1-\alpha)^{11}$.</p>
+  <p class="lab-card-caption">For α = 0.10 the weights decay slowly and many past rewards matter; for α = 0.60 almost all weight is on the newest reward. All three panels use the same vertical scale, so the bar heights are comparable. Each panel’s weights sum to one only when the infinite tail is included; after 11 terms the remaining tail is \((1-\alpha)^{11}\).</p>
 </figure>
+```
 
 The sample average is the special case $\alpha_n=1/n$. It converges to the true mean by the law of large numbers, but it cannot track a changing mean. A constant $\alpha$ is biased toward recent rewards and does not converge to a single number when the mean moves; that bias is the price of tracking. The choice is a bias–variance trade-off: small $\alpha$ averages over a long window (low variance, slow adaptation); large $\alpha$ reacts quickly but is noisy.
 
@@ -450,6 +456,7 @@ A deterministic example makes the failure sharp. Two arms pay $0$ and $1$ every 
 
 A stochastic version shows that the lock-in is not merely a tie-breaking artefact. Let arm A have reward distribution $N(0.3,0.5^2)$ and arm B have $N(0.7,0.5^2)$, so B is better by 0.4 on average. Start both estimates at 0 and break ties toward A. Suppose A’s first sample is 1.8. Then $Q(A)=1.8>Q(B)=0$, so greedy keeps choosing A. As the sample average settles toward 0.3 it remains above the untouched initial value 0, so B is still never sampled. On this path the agent locks onto the worse arm and pays 0.4 pseudo-regret per pull. The lucky first sample, not the true mean, decided the rest of the run. Figure 3 shows the distributions, the early samples and the two estimates.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 3: a lucky early sample can make greedy ignore the better arm</figcaption>
   <svg viewBox="0 0 860 360" role="img" aria-labelledby="fig-lockin-title fig-lockin-desc" style="width:100%;height:auto;display:block">
@@ -508,6 +515,7 @@ A stochastic version shows that the lock-in is not merely a tie-breaking artefac
   </ul>
   <p class="lab-card-caption">The two curves are drawn with equal spread. The diamond marks the true mean; the filled circle below the axis is the estimate. The first A sample is high, so greedy never pays the small cost of sampling B. A single optimistic or ε-greedy pull of B would give B a chance to produce a sample near its higher mean; one noisy sample is not a proof, but it breaks the permanent lock.</p>
 </figure>
+```
 
 The lesson is not that greedy is always bad. When the estimates are already accurate, greedy is optimal. The lesson is that greedy has **no mechanism to reduce uncertainty** about an arm it has not tried. Exploration is the missing ingredient.
 
@@ -557,6 +565,7 @@ where $N_t(a)$ is the number of pulls of arm $a$ before round $t$, $t$ is the to
 
 The square-root term is an **exploration bonus**. It is large when $N_t(a)$ is small and shrinks as the arm is sampled. The logarithm in the numerator grows slowly, so the bonus can eventually overcome any fixed gap, but only after many pulls. The arm chosen is the one with the highest upper end of its plausible range: UCB is optimistic in the face of uncertainty.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 4: UCB chooses the arm with the highest upper confidence bound</figcaption>
   <svg viewBox="0 0 820 400" role="img" aria-labelledby="fig-ucb-title fig-ucb-desc" style="width:100%;height:auto;display:block">
@@ -635,8 +644,9 @@ The square-root term is an **exploration bonus**. It is large when $N_t(a)$ is s
     <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">↑</span><span class="lab-legend-label">upper bound Q(a) + c√(ln t / N(a))</span></li>
     <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">▶</span><span class="lab-legend-label">chosen arm: highest upper bound</span></li>
   </ul>
-  <p class="lab-card-caption">The parameters are $t=25$, $c=1.5$, $N=(8,5,2,6,4)$, and $Q=(0.80,0.60,0.50,0.30,0.20)$. Arm 1 has the largest estimate, but its bound is only 1.75. Arm 3 has a lower estimate and far fewer pulls, so its bonus is large enough to win. UCB does not choose the arm that looks best; it chooses the arm that could be best.</p>
+  <p class="lab-card-caption">The parameters are \(t=25\), \(c=1.5\), \(N=(8,5,2,6,4)\), and \(Q=(0.80,0.60,0.50,0.30,0.20)\). Arm 1 has the largest estimate, but its bound is only 1.75. Arm 3 has a lower estimate and far fewer pulls, so its bonus is large enough to win. UCB does not choose the arm that looks best; it chooses the arm that could be best.</p>
 </figure>
+```
 
 Why does this work? Suppose all estimates are within a confidence radius of their true means. If the optimal arm’s estimate is optimistic enough to be selected, the chosen arm’s upper bound is at least the optimal mean. A suboptimal arm with gap $\Delta_a$ can only keep winning while its bonus is on the order of $\Delta_a$, which requires $N_t(a)$ to be on the order of $\ln t/\Delta_a^2$. Summing over arms gives the familiar **UCB1 regret bound**: for rewards in a bounded interval and a suitable $c$,
 
@@ -850,6 +860,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
 **Predict first.** Before pulling, decide which algorithm you expect to find the best arm fastest: greedy, ε-greedy, optimistic greedy, UCB1 or softmax. Then reveal the true means and check whether the arm with the largest estimate is actually the best. Does the answer change after 100 pulls?
 :::
 
+```{=html}
 <div class="lab" id="bandit-lab">
   <div id="bandit-card-host"></div>
   <noscript>
@@ -871,6 +882,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
     <p>Total reward = 7.5; pseudo-regret = 4.5. The live lab uses seed 7 by default and a stochastic ten-armed Gaussian testbed, so its numbers differ from this deterministic trace.</p>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** The estimate chart starts at $Q_1$ for every arm and the true-mean chart is hidden until you reveal it. Pull once and read the status line: it names the decision rule (explore or exploit, an untried arm, or the largest UCB score) and the updated estimate. With UCB1 the first ten pulls sweep the arms because every $N(a)$ is zero. With optimistic greedy and $Q_1=5$, the estimates start far above the true means and fall as each arm is sampled. With Thompson sampling the environment switches to ten Bernoulli arms and the estimate is the Beta posterior mean, not a sample average. The running-average and regret plots use the same pulls; regret never decreases. Try a seed with an unlucky best-arm estimate and see how long the algorithms take to recover.
@@ -882,6 +894,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
 **Predict first.** Three ε values are compared on the same 200 seeded ten-armed problems: 0, 0.01 and 0.1. Which one has the highest average reward at pull 20? Which one at pull 500? Does the curve with the most exploration early necessarily win later?
 :::
 
+```{=html}
 <div class="lab" id="epsilon-lab">
   <div id="epsilon-card-host"></div>
   <noscript>
@@ -900,6 +913,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
     <p>For a fixed ε &gt; 0, every suboptimal arm is pulled with probability at least ε/k on every round, so the expected pseudo-regret is linear in the number of pulls. The live experiment uses seeds 1–200, 200 runs and 500 pulls per curve; the curves are computed in the browser and are not stored results.</p>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** The experiment is deliberately not run on page load. Press Run experiment and watch the progress element move through the three conditions. Each curve uses the same bandit seeds, so the comparison is not confounded by a lucky set of arms. The greedy curve can be excellent for a while and then flatten; ε = 0.1 pays a visible exploration cost but recovers faster from a bad early estimate. The percentage-optimal plot makes the trade-off explicit: exploration spends pulls on non-optimal arms. These are live seeded simulations, not a reproduction of a stored figure.
@@ -911,6 +925,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
 **Predict first.** In the default five-arm scenario, arm 1 has the largest estimate $Q=0.80$. Which arm will UCB1 choose? Before moving a slider, compute the five bonuses with $t=25$, $c=1.5$, and $N=(8,5,2,6,4)$. Then raise $c$ and predict which arm benefits most.
 :::
 
+```{=html}
 <div class="lab" id="ucb-lab">
   <div id="ucb-card-host"></div>
   <noscript>
@@ -931,6 +946,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
     <p>Arm 3 is chosen. Arm 1 has the largest estimate but a smaller bonus because it has been pulled 8 times. The sum of the N values is 25, matching t.</p>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** Each whisker starts at $Q(a)$ and ends at the upper bound. The chosen arm is marked with ▶ and its score is printed above the cap. Arm 1 has the highest estimate, yet arm 3 wins because $N(a_3)=2$ makes its uncertainty large. Lower $N(a_1)$ and the bonus for arm 1 grows; raise $c$ and the uncertain arms gain even more. Set $N(a)=0$ to see the infinite-score case: UCB1 must try an untried arm. The note under the chart reports when $t$ and $\sum_a N(a)$ disagree; in a real history they are equal.
@@ -942,6 +958,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
 **Predict first.** Three Bernoulli arms have true success probabilities 0.20, 0.50 and 0.80, and all start with a uniform $\mathrm{Beta}(1,1)$ prior. After one success on arm C, what happens to C’s density: does it shift left, shift right, or become narrower? What happens after a failure? Predict the posterior parameters before stepping.
 :::
 
+```{=html}
 <div class="lab" id="thompson-lab">
   <div id="thompson-card-host"></div>
   <noscript>
@@ -960,6 +977,7 @@ assert abs(epsilon / k - 0.1) < 1e-12
     </table>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** Step once: three θ values are drawn, one per arm, and the arm with the largest draw is pulled. The status line prints the draws, the chosen arm and the reward. The table shows α and β for each arm, and the curve for the pulled arm changes shape. A success increments α and moves mass to the right; a failure increments β and moves mass to the left. More pulls make the posterior narrower. The axis is fixed at 0–14 so the curves do not jump in scale; the true probabilities are listed in the table, while the algorithm sees only the rewards.

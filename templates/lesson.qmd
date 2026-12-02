@@ -11,8 +11,8 @@ format:
 <!--
   LESSON TEMPLATE
   ===============
-  Copy this file to learn/dsa/<slug>.qmd or learn/rl/<slug>.qmd, rename it,
-  and delete this comment. The six current lesson filenames are fixed in
+  Copy this file to learn/<subject>/<slug>.qmd, rename it,
+  and delete this comment. Written lesson filenames are fixed in
   _quarto.yml, the subject indexes and the revision hub.
 
   Checklist before publishing:
@@ -32,10 +32,16 @@ format:
   <div class="lab"> use plain HTML, <code>text</code>, and MathJax delimiters
   written as \( ... \) (not $ ... $). Leave a blank line before and after each
   raw HTML block so Pandoc keeps it intact.
+
+  A raw block whose inner tags are indented by four spaces can be parsed as an
+  indented code block when Pandoc treats the outer <div> as a native div. Wrap
+  such blocks in a fenced raw block (```{=html} ... ```) as this file does;
+  never rely on indentation to protect nested HTML.
 -->
 
 ## Objectives and prerequisites
 
+```{=html}
 <div class="lesson-meta">
   <div>
     <h3>Learning objectives</h3>
@@ -53,6 +59,7 @@ format:
     </ul>
   </div>
 </div>
+```
 
 ## Motivation and intuition
 
@@ -144,6 +151,7 @@ the parameter. Write the prediction down, then test it.
       explain: frame => frame.message
     });
 -->
+```{=html}
 <div class="lab" id="lesson-slug-lab">
   <div class="lab-slider">
     <div class="lab-slider-head">
@@ -175,6 +183,7 @@ the parameter. Write the prediction down, then test it.
     teach something when JavaScript is unavailable.
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** Explain which quantity changed, which stayed invariant,

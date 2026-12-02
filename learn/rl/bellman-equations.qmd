@@ -10,28 +10,30 @@ format:
 
 ## Objectives and prerequisites
 
+```{=html}
 <div class="lesson-meta">
   <div>
     <h3>Learning objectives</h3>
     <ul>
-      <li>Define the state value $v_\pi(s)$ and the action value $q_\pi(s,a)$, and explain how they differ from a sampled return.</li>
+      <li>Define the state value \(v_\pi(s)\) and the action value \(q_\pi(s,a)\), and explain how they differ from a sampled return.</li>
       <li>Derive the Bellman expectation equation in three labelled steps, naming the law of total expectation and the Markov property.</li>
       <li>Write the Bellman optimality equations and explain why a maximum replaces the policy average.</li>
-      <li>Solve $v=r_\pi+\gamma P_\pi v$ exactly on small chains, and check the solution by synchronous iteration.</li>
-      <li>Prove that the Bellman optimality operator is a $\gamma$-contraction in the sup norm, and use the bound to justify a stopping rule.</li>
-      <li>Run policy evaluation and value iteration on a gridworld, read the change $\Delta$, and extract a greedy policy.</li>
+      <li>Solve \(v=r_\pi+\gamma P_\pi v\) exactly on small chains, and check the solution by synchronous iteration.</li>
+      <li>Prove that the Bellman optimality operator is a \(\gamma\)-contraction in the sup norm, and use the bound to justify a stopping rule.</li>
+      <li>Run policy evaluation and value iteration on a gridworld, read the change \(\Delta\), and extract a greedy policy.</li>
     </ul>
   </div>
   <div>
     <h3>Prerequisites</h3>
     <ul>
-      <li>Lesson L01: the return recursion $G_t=R_{t+1}+\gamma G_{t+1}$, the Markov property, policies and the terminal-state convention.</li>
+      <li>Lesson L01: the return recursion \(G_t=R_{t+1}+\gamma G_{t+1}\), the Markov property, policies and the terminal-state convention.</li>
       <li>Conditional expectation and the law of total expectation: average over the first step, then average what follows.</li>
       <li>Matrices: matrix-vector multiplication, the identity matrix, and the idea of an eigenvalue or spectral radius.</li>
       <li>Python lists, dictionaries and loops; no third-party libraries are used.</li>
     </ul>
   </div>
 </div>
+```
 
 ## Motivation and intuition
 

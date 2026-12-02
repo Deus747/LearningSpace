@@ -49,32 +49,44 @@
   --lab-muted: #64748b;
 
   /* Shape and type. */
-  --lab-radius: 12px;
-  --lab-radius-sm: 8px;
+  --lab-radius: 16px;
+  --lab-radius-sm: 10px;
   --lab-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 body.quarto-dark {
   /* Semantic roles — dark theme (contract palette). */
   --lab-active: #60a5fa;
-  --lab-active-fill: rgba(96, 165, 250, 0.18);
+  --lab-active-fill: rgba(96, 165, 250, 0.14);
   --lab-candidate: #fbbf24;
-  --lab-candidate-fill: rgba(251, 191, 36, 0.16);
+  --lab-candidate-fill: rgba(251, 191, 36, 0.12);
   --lab-success: #4ade80;
-  --lab-success-fill: rgba(74, 222, 128, 0.16);
+  --lab-success-fill: rgba(74, 222, 128, 0.12);
   --lab-error: #f87171;
-  --lab-error-fill: rgba(248, 113, 113, 0.18);
+  --lab-error-fill: rgba(248, 113, 113, 0.14);
   --lab-inactive: #9ca3af;
-  --lab-inactive-fill: rgba(156, 163, 175, 0.16);
+  --lab-inactive-fill: rgba(143, 143, 152, 0.12);
   --lab-extra: #c084fc;
-  --lab-extra-fill: rgba(192, 132, 252, 0.18);
+  --lab-extra-fill: rgba(192, 132, 252, 0.14);
 
-  /* Surfaces and text. */
-  --lab-fg: #e6edf3;
-  --lab-bg: #222222;
-  --lab-surface: #2b2d31;
-  --lab-border: #3d444d;
-  --lab-muted: #9aa4b2;
+  /* Surfaces and text — near-black, low-chroma, ChatGPT-like. */
+  --lab-fg: #ececf1;
+  --lab-bg: #0d0d0f;
+  --lab-surface: #17171a;
+  --lab-border: #2a2a2f;
+  --lab-muted: #a1a1aa;
+
+  /* Bootstrap tokens used by the Quarto shell. */
+  --bs-body-bg: #0d0d0f;
+  --bs-body-color: #ececf1;
+  --bs-border-color: #2a2a2f;
+  --bs-secondary-bg: #17171a;
+  --bs-tertiary-bg: #1d1d21;
+  --bs-emphasis-color: #ffffff;
+  --bs-secondary-color: #a1a1aa;
+  --bs-link-color: #d8d8df;
+  --bs-link-hover-color: #ffffff;
+  --bs-code-color: #e6e6ec;
 }
 
 /* ==========================================================================
@@ -684,11 +696,28 @@ table.revision-table tbody tr:nth-child(even) {
 }
 
 #quarto-document-content :not(pre) > code:not(.sourceCode) {
-  padding: 0.08em 0.35em;
+  padding: 0.06em 0.22em;
   border: 1px solid var(--lab-border);
   border-radius: 4px;
   background: var(--lab-surface);
   font-size: 0.88em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#quarto-document-content mjx-container {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+#quarto-document-content mjx-container[display="true"] {
+  display: block;
+}
+
+#quarto-document-content .math.display {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 #quarto-document-content .callout {
@@ -723,7 +752,7 @@ table.revision-table tbody tr:nth-child(even) {
 .subject-grid,
 .how-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
   margin: 1.25rem 0 1.75rem;
 }
@@ -746,7 +775,16 @@ table.revision-table tbody tr:nth-child(even) {
   border-color: var(--lab-active);
 }
 
+.subject-card > section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
 .subject-card h3 {
+  min-height: 2.6em;
   margin: 0;
   font-size: 1.2rem;
   line-height: 1.3;
@@ -1041,4 +1079,175 @@ table.revision-table tbody tr:nth-child(even) {
     animation: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+
+/* ==========================================================================
+   Responsive tables
+   ========================================================================== */
+
+.table-scroll {
+  max-width: 100%;
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+
+.table-scroll:focus-visible {
+  outline: 3px solid var(--lab-active);
+  outline-offset: 2px;
+}
+
+.table-scroll > table {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+#growth-table {
+  overflow-x: auto;
+}
+
+.growth-table {
+  min-width: 520px;
+}
+
+/* ==========================================================================
+   Near-black site chrome
+   Bootstrap's darkly shell is overridden here; lesson components read the
+   --lab-* tokens above and need no separate dark rules.
+   ========================================================================== */
+
+body.quarto-dark {
+  background-color: var(--lab-bg);
+  color: var(--lab-fg);
+}
+
+body.quarto-dark .navbar {
+  background-color: var(--lab-bg) !important;
+  border-bottom: 1px solid var(--lab-border);
+  box-shadow: none;
+}
+
+body.quarto-dark .navbar .navbar-brand,
+body.quarto-dark .navbar .nav-link,
+body.quarto-dark .navbar .navbar-title {
+  color: var(--lab-muted);
+}
+
+body.quarto-dark .navbar .nav-link:hover,
+body.quarto-dark .navbar .nav-link:focus,
+body.quarto-dark .navbar .nav-link.active,
+body.quarto-dark .navbar .navbar-brand:hover {
+  color: var(--lab-fg);
+}
+
+body.quarto-dark #quarto-sidebar,
+body.quarto-dark .sidebar {
+  background-color: #09090b;
+  border-color: var(--lab-border);
+}
+
+body.quarto-dark #quarto-sidebar .sidebar-title,
+body.quarto-dark #quarto-sidebar .sidebar-title a {
+  color: var(--lab-fg);
+  font-weight: 700;
+}
+
+body.quarto-dark #quarto-sidebar a,
+body.quarto-dark #quarto-sidebar .sidebar-item-text {
+  color: var(--lab-muted);
+}
+
+body.quarto-dark #quarto-sidebar a:hover,
+body.quarto-dark #quarto-sidebar a.active,
+body.quarto-dark #quarto-sidebar .sidebar-item-text.active {
+  color: var(--lab-fg);
+}
+
+body.quarto-dark #TOC .nav-link {
+  color: #8f8f98;
+}
+
+body.quarto-dark #TOC .nav-link:hover {
+  color: var(--lab-fg);
+  border-left-color: var(--lab-border);
+}
+
+body.quarto-dark #TOC .nav-link.active {
+  color: var(--lab-fg) !important;
+  border-left-color: var(--lab-border) !important;
+}
+
+body.quarto-dark #quarto-document-content a {
+  color: #d8d8df;
+  text-decoration-color: #5a5a63;
+  text-underline-offset: 0.18em;
+}
+
+body.quarto-dark #quarto-document-content a:hover {
+  color: #ffffff;
+  text-decoration-color: #ffffff;
+}
+
+body.quarto-dark #quarto-document-content pre,
+body.quarto-dark #quarto-document-content div.sourceCode {
+  background-color: #121214;
+  border-color: var(--lab-border);
+}
+
+body.quarto-dark #quarto-document-content :not(pre) > code:not(.sourceCode) {
+  background: #18181b;
+  border-color: #303036;
+}
+
+body.quarto-dark .nav-footer {
+  background-color: #09090b;
+  border-top: 1px solid var(--lab-border);
+}
+
+/* Mermaid renders its own light theme; retint the generated SVG in dark mode. */
+body.quarto-dark .cell svg .cluster rect {
+  fill: transparent !important;
+  stroke: var(--lab-border) !important;
+}
+
+body.quarto-dark .cell svg .node rect,
+body.quarto-dark .cell svg .node polygon,
+body.quarto-dark .cell svg .node circle {
+  fill: var(--lab-surface) !important;
+  stroke: var(--lab-border) !important;
+}
+
+body.quarto-dark .cell svg .nodeLabel,
+body.quarto-dark .cell svg .nodeLabel span {
+  color: var(--lab-fg) !important;
+  fill: var(--lab-fg) !important;
+}
+
+body.quarto-dark .cell svg .cluster-label,
+body.quarto-dark .cell svg .cluster-label span {
+  color: var(--lab-muted) !important;
+  fill: var(--lab-muted) !important;
+}
+
+body.quarto-dark .cell svg .flowchart-link,
+body.quarto-dark .cell svg .edgePath path {
+  stroke: var(--lab-muted) !important;
+}
+
+body.quarto-dark .cell svg .arrowMarkerPath {
+  fill: var(--lab-muted) !important;
+  stroke: var(--lab-muted) !important;
+}
+
+body.quarto-dark .cell svg {
+  display: block;
+  margin: 0 auto;
+}
+
+body.quarto-dark .quarto-title .title,
+body.quarto-dark h1,
+body.quarto-dark h2,
+body.quarto-dark h3,
+body.quarto-dark h4 {
+  letter-spacing: -0.015em;
 }

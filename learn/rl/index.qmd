@@ -18,20 +18,16 @@ This track treats reinforcement learning as a sequence of modelling decisions: w
 
 ## Study path
 
-Solid arrows show the written lessons in their recommended order. Dashed arrows connect planned topics on the roadmap: a dashed box is not a written lesson yet, and a dashed arrow does not promise a publication date.
+Read the three written lessons in the order shown. The planned continuation is listed under **Planned next**; a planned topic is not a written lesson yet, and no publication date is promised.
 
-```{mermaid}
-flowchart LR
-  L01["L01 · Discounted returns"] --> L02["L02 · Bellman equations"]
-  L01 --> L03["L03 · Bandits"]
-  L02 -.-> MDP["Planned · MDPs formalised"]
-  MDP -.-> DP["Planned · Dynamic programming"]
-  DP -.-> MC["Planned · Monte Carlo"]
-  MC -.-> TD["Planned · Temporal-difference learning"]
-  TD -.-> Q["Planned · Q-learning"]
-  L03 -.-> Q
-  classDef planned stroke-dasharray:5 5,fill:transparent,stroke:#94a3b8;
-  class MDP,DP,MC,TD,Q planned
+```{=html}
+<div class="track-path" role="list" aria-label="Written reinforcement-learning lessons in order">
+  <span class="track-path-stage" role="listitem">L01 · Discounted returns</span>
+  <span class="track-path-arrow" aria-hidden="true">→</span>
+  <span class="track-path-stage" role="listitem">L02 · Bellman equations</span>
+  <span class="track-path-arrow" aria-hidden="true">→</span>
+  <span class="track-path-stage" role="listitem">L03 · Bandits</span>
+</div>
 ```
 
 ## Planned next

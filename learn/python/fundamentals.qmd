@@ -1,0 +1,741 @@
+---
+title: "P01 — Names, Objects and Mutability"
+subtitle: "Every assignment binds a name to an object; mutability decides whether a second name can see your change."
+description: "Python's object model for revision: identity, type and value, aliasing, rebinding, shallow and deep copies, mutable defaults, and the exact cost of each operation."
+categories: [Python]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Separate an object's identity, type and value, and use <code>is</code> and <code>==</code> correctly.</li>
+      <li>Predict whether an assignment aliases, rebinds or copies, and trace the result by hand.</li>
+      <li>Choose between no copy, a shallow copy and <code>copy.deepcopy</code> from the shape of the data.</li>
+      <li>Explain why <code>+=</code> mutates a list but rebinds an <code>int</code>.</li>
+      <li>Diagnose mutable default arguments and shared class attributes from the object graph.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Running Python 3 and reading a short traceback.</li>
+      <li>Literals, assignment, lists, dictionaries and <code>def</code>.</li>
+      <li>Comfort with the idea that a function receives arguments by name.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Two programs that look almost identical produce different answers:
+
+```python
+a = [1, 2]
+b = a
+b.append(3)
+assert a == [1, 2, 3]     # the change leaked through b
+```
+
+```python
+x = 10
+y = x
+x += 1
+assert y == 10            # the change did not leak through y
+```
+
+The difference is not the `+=`. It is whether the object itself can change. A list is **mutable**: `append` edits the object both names refer to. An `int` is **immutable**: `+=` cannot edit the number, so it builds a new number and rebinds `x`. `y` keeps referring to the old object.
+
+::: {.callout-note}
+## Intuition
+
+Think of a **name** as a label and an **object** as a box. `b = a` puts a second label on the same box; it does not clone the box. `b.append(3)` writes inside that box, so both labels show the change. `x += 1` on an `int` cannot write inside the box, so Python makes a new box holding `11` and moves the label `x` to it. The label `y` stays on the old box holding `10`.
+:::
+
+This model explains the surprises that show up in interviews and production: a function that mutates its argument, a default list that accumulates values across calls, a "copy" that still edits the original, and two dictionaries that appear equal but are not the same object.
+
+## Formal definitions
+
+An **object** has three properties, fixed by the Python data model:
+
+- **identity**: a token that distinguishes it from every other object; `id(x)` exposes it, and `x is y` tests it;
+- **type**: the object's class, exposed by `type(x)`; it determines the operations the object supports;
+- **value**: the data the object represents; `x == y` tests equality of values, not identity.
+
+A **name** is an entry in a namespace that refers to an object. An **assignment** statement evaluates the right-hand side to an object and binds the left-hand target name to that object. It never copies the object.
+
+Two names are **aliases** when they refer to the same object:
+
+$$
+a \text{ is an alias of } b \iff \operatorname{id}(a) = \operatorname{id}(b).
+$$
+
+An object is **mutable** if its value can change while its identity stays the same. It is **immutable** if every operation that appears to change it must instead produce a new object.
+
+| Kind | Types | Can change in place? | Hashable? |
+|:-----|:------|:---------------------|:----------|
+| Immutable scalars | `int`, `float`, `complex`, `bool`, `None` | No | Yes |
+| Immutable sequences | `str`, `bytes`, `tuple`, `frozenset` | No | Usually; a tuple is hashable only if every element is |
+| Mutable containers | `list`, `dict`, `set`, `bytearray` | Yes | No |
+
+The table is a consequence of the data model, not a list to memorise: an object is hashable only if its hash never changes, so mutable containers are excluded.
+
+::: {.callout-note}
+## Three ways to share
+
+- **Alias**: `b = a`. One object, several names. No cost, and every mutation is visible through every name.
+- **Shallow copy**: `b = a[:]`, `list(a)`, `a.copy()`, `copy.copy(a)`. A new outer container whose elements are the *same* objects as in `a`.
+- **Deep copy**: `copy.deepcopy(a)`. A new graph of objects: every reachable mutable object is copied, with a memo table so cycles terminate.
+:::
+
+## Visual model
+
+The left panel shows aliasing on a mutable object; the right panel shows rebinding on an immutable one. Object numbers stand for identities — they are labels for this trace, not real memory addresses.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: names are labels, objects are boxes</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Diagram of names, objects and rebinding; scrolls horizontally on narrow screens">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 186" role="img" aria-labelledby="fig-p01-title fig-p01-desc" style="width:100%;height:auto">
+      <title id="fig-p01-title">Two names on one list, and rebinding an int</title>
+      <desc id="fig-p01-desc">Left: names a and b both point to list object 1 containing 1, 2, 3, because b = a created no new object. Right: name x points to a new int object 3 holding 11, while y still points to int object 2 holding 10.</desc>
+      <g font-family="system-ui, sans-serif" fill="currentColor">
+        <text x="16" y="18" font-size="13" font-weight="700">Mutable: one object, two names</text>
+        <text x="400" y="18" font-size="13" font-weight="700">Immutable: += creates a new object</text>
+
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="16" y="36" width="60" height="32" rx="6"/>
+          <rect x="16" y="88" width="60" height="32" rx="6"/>
+          <path d="M76 52h44l52 18"/>
+          <path d="M164 66l-8-4m8 4-8 5"/>
+          <path d="M76 104h44l52-18"/>
+          <path d="M164 82l-8-4m8 4-8 5"/>
+          <rect x="172" y="40" width="180" height="76" rx="8"/>
+
+          <rect x="400" y="36" width="60" height="32" rx="6"/>
+          <rect x="400" y="88" width="60" height="32" rx="6"/>
+          <path d="M460 52h72"/>
+          <path d="M532 48l-8-4m8 4-8 4"/>
+          <path d="M460 104h72"/>
+          <path d="M532 100l-8-4m8 4-8 4"/>
+          <rect x="540" y="32" width="150" height="40" rx="6"/>
+          <rect x="540" y="84" width="150" height="40" rx="6"/>
+          <path d="M380 8v140" stroke-dasharray="4 4" opacity="0.7"/>
+        </g>
+
+        <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700" text-anchor="middle">
+          <text x="46" y="58">a</text>
+          <text x="46" y="110">b</text>
+          <text x="430" y="58">x</text>
+          <text x="430" y="110">y</text>
+        </g>
+
+        <text x="178" y="56" font-size="10.5" opacity="0.75">#1 · list</text>
+        <text x="262" y="80" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" text-anchor="middle">[1, 2, 3]</text>
+        <text x="262" y="102" font-size="10.5" opacity="0.75" text-anchor="middle">b.append(3) mutated this box</text>
+
+        <text x="546" y="48" font-size="10.5" opacity="0.75">#3 · int</text>
+        <text x="615" y="63" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700" text-anchor="middle">11</text>
+        <text x="546" y="100" font-size="10.5" opacity="0.75">#2 · int</text>
+        <text x="615" y="115" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700" text-anchor="middle">10</text>
+
+        <text x="16" y="146" font-size="11.5">b = a creates no object; append edits #1.</text>
+        <text x="16" y="163" font-size="11.5" opacity="0.75">Both names see [1, 2, 3].</text>
+        <text x="400" y="146" font-size="11.5">x += 1 computes 11 and rebinds x to #3.</text>
+        <text x="400" y="163" font-size="11.5" opacity="0.75">y still refers to #2, so y == 10.</text>
+      </g>
+      <g class="role-active" font-family="system-ui, sans-serif" fill="currentColor" font-size="10" font-weight="700">
+        <text x="690" y="27" text-anchor="end">new</text>
+      </g>
+    </svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">Rebinding changes which object a name refers to; mutation changes the object that names already share. The tag "new" marks the box created by <code>x += 1</code>.</p>
+</figure>
+```
+
+::: {.callout-note}
+## Reading the diagram
+
+Follow the arrows, not the letters. After `b = a`, two arrows end at box `#1`; there is no second box. After `x += 1`, the arrow from `x` ends at a new box `#3`, while `y` still ends at `#2`. Deleting or rebinding a name removes one arrow; it does not delete the box while another arrow still points at it.
+:::
+
+<div class="lab-quiz" data-title="Knowledge check: what assignment does">
+<script type="application/json">
+{
+  "question": "After a = [1, 2] and b = a, how many list objects exist?",
+  "options": [
+    {"text": "One: b is a second name for the same list.", "correct": true, "why": "Assignment binds a name to an existing object. It does not copy the value, so there is one list object with two names."},
+    {"text": "Two: b gets its own copy of the list.", "correct": false, "why": "A copy would need an operation such as a[:], list(a) or copy.copy(a). Plain assignment never copies."},
+    {"text": "One: b is a reference to a, not to the list.", "correct": false, "why": "Names do not refer to other names. Both names refer directly to the same list object."}
+  ],
+  "hint": "An assignment evaluates the right-hand side once, then binds the target name to that object."
+}
+</script></div>
+
+## Derivation
+
+### Why `b = a` exposes the append
+
+Trace the identities, not the values:
+
+1. `a = [1, 2]` creates a list object. Suppose its identity is `#1`. The name `a` refers to `#1`.
+2. `b = a` evaluates `a` to `#1` and binds `b` to `#1`. No constructor runs.
+3. `b.append(3)` looks up `b`, finds `#1`, and edits that object's stored elements.
+4. `a` still refers to `#1`, so reading `a` shows the edited elements.
+
+The step that would break the chain is a **new object**, not a new name. `c = a[:]` runs a slice, which builds a new list `#2` and copies the element references into it. Only then can `c.append(4)` leave `a` unchanged.
+
+### Why `x += 1` does not expose the change
+
+`x += 1` is shorthand for `x = x.__iadd__(1)` when `__iadd__` exists, and for `x = x + 1` otherwise. An `int` has no `__iadd__` that mutates it; `x + 1` returns a new `int`. The assignment then rebinds `x` to that new object. `y` was never part of the assignment, so it still refers to the old object.
+
+A list *does* implement `__iadd__`: `b += [3]` calls `list.__iadd__`, extends the existing list, and returns the same object. The name may be reassigned to the returned object, but the identity never changed, so aliases see the new elements. This is why `+=` is not reliably "the mutating version" of `+`: it depends on the type.
+
+### Why a shallow copy is not enough for nested data
+
+A shallow copy duplicates the outer container's **pointer array**, not the objects those pointers address. If the elements are immutable (`int`, `str`), sharing them is harmless because no one can mutate them. If an element is a list, both copies point at the same inner list, and a mutation through one copy is visible through the other.
+
+A deep copy walks the object graph. It copies the outer list, then each reachable list, dictionary or other mutable object, and records each original-to-copy pair in a memo dictionary. The memo is what makes cycles finite:
+
+```python
+import copy
+
+cyclic = []
+cyclic.append(cyclic)
+clone = copy.deepcopy(cyclic)
+assert clone[0] is clone      # the cycle is preserved
+assert clone is not cyclic
+```
+
+### The cost model
+
+| Operation | Time | Extra space | What happens |
+|:----------|:-----|:------------|:-------------|
+| `b = a` | $O(1)$ | None | One more reference to the same object |
+| `a is b` | $O(1)$ | None | Compares identities |
+| `a == b` for lists | $O(n)$ worst case | None | Element-wise comparison, short-circuits on the first difference |
+| `a[:]`, `list(a)`, `a.copy()` | $O(n)$ | $O(n)$ references | New outer pointer array |
+| `copy.copy(a)` | $O(n)$ | $O(n)$ references | Shallow copy through the `copy` protocol |
+| `copy.deepcopy(a)` | $O(N)$ | $O(N)$ objects + memo | Every reachable object copied once |
+| `list.append(x)` | amortised $O(1)$ | occasional reallocation | Capacity grows geometrically |
+
+Here $n$ is the number of top-level elements and $N$ is the number of objects reachable from the argument. Equality can stop early, but the worst case compares every element.
+
+## Worked example
+
+Run this program and track identities as well as values:
+
+```python
+a = [1, 2]
+b = a
+b.append(3)
+c = a[:]
+c.append(4)
+a = [9]
+```
+
+| Step | Statement | `a` | `b` | `c` | New object? |
+|:-----|:----------|:----|:----|:----|:------------|
+| 0 | — | unbound | unbound | unbound | — |
+| 1 | `a = [1, 2]` | `#1 [1, 2]` | — | — | `#1` list |
+| 2 | `b = a` | `#1 [1, 2]` | `#1` | — | none; `b` aliases `a` |
+| 3 | `b.append(3)` | `#1 [1, 2, 3]` | `#1 [1, 2, 3]` | — | none; `#1` mutated |
+| 4 | `c = a[:]` | `#1 [1, 2, 3]` | `#1` | `#2 [1, 2, 3]` | `#2` list |
+| 5 | `c.append(4)` | `#1 [1, 2, 3]` | `#1` | `#2 [1, 2, 3, 4]` | none; `#2` mutated |
+| 6 | `a = [9]` | `#3 [9]` | `#1 [1, 2, 3]` | `#2 [1, 2, 3, 4]` | `#3` list |
+
+Now separate identity from equality at each interesting checkpoint:
+
+| Checkpoint | `a is b` | `a == b` | Why |
+|:-----------|:---------|:---------|:-----|
+| After step 2 | True | True | Two names, one list |
+| After step 4 | True | True | `c` is a different list with equal contents |
+| After step 5 | True | True | `a` and `b` still share `#1`; `c` diverged |
+| After step 6 | False | False | `a` was rebound to `#3`; `b` still holds `#1` |
+
+The table is the whole lesson in miniature: identity answers "same object?", equality answers "same contents?". They agree here only because the values happen to be equal; they are independent questions.
+
+## Interactive lab 1: step through the bindings
+
+::: {.lab-prediction}
+**Predict first.** For the default program, write down the value of `b` after the last line and the number of list objects that still exist. Then predict what `a is b` and `a == b` show at the final step. Commit to your answers before pressing **Next step**.
+:::
+
+```{=html}
+<div class="lab" id="py-bindings-lab">
+  <div class="lab-controls" role="group" aria-label="Reference program">
+    <label for="py-bindings-preset">Program</label>
+    <select id="py-bindings-preset">
+      <option value="alias" selected>Aliasing and rebinding</option>
+      <option value="augment">In-place += versus a new list</option>
+      <option value="ints">Immutable ints: += rebinds</option>
+    </select>
+  </div>
+
+  <div id="py-bindings-view"></div>
+
+  <div class="binding-readouts" id="py-bindings-readouts"></div>
+
+  <div id="py-bindings-steps"></div>
+
+  <div id="py-bindings-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. For the default program the final state is:</p>
+    <table>
+      <caption>Final bindings after six statements</caption>
+      <thead><tr><th>name</th><th>object</th><th>value</th><th>note</th></tr></thead>
+      <tbody>
+        <tr><td>a</td><td>#3</td><td>[9]</td><td>rebound by the last line</td></tr>
+        <tr><td>b</td><td>#1</td><td>[1, 2, 3]</td><td>the original list, mutated by append</td></tr>
+        <tr><td>c</td><td>#2</td><td>[1, 2, 3, 4]</td><td>a slice of #1, then mutated independently</td></tr>
+      </tbody>
+    </table>
+    <p>At that point <code>a is b</code> is False and <code>a == b</code> is False, because <code>a</code> points at a different list with different contents.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The object list is the ground truth: a name row only points at an object. When an operation creates a container, a new object card appears; when it mutates, an existing card changes value and gets the "mutated" tag; when it rebinds, only the arrow moves. The shared-object callout states which names are aliases right now. `a is b` can be True while `a == b` is False later in the trace once the lists diverge — check that on the `augment` program.
+:::
+
+## Interactive lab 2: how deep does a copy go?
+
+::: {.lab-prediction}
+**Predict first.** Start from `a = [[1, 2], [3, 4]]`. For each copy rule, decide whether `a[0][0]` becomes `99` after `b[0][0] = 99`, and whether `len(a)` becomes `3` after `b.append([5, 6])`. Write the two answers for all three rules before changing the selector.
+:::
+
+```{=html}
+<div class="lab" id="py-copy-lab">
+  <div class="lab-controls" role="group" aria-label="Copy rule">
+    <label for="py-copy-mode">Copy rule</label>
+    <select id="py-copy-mode">
+      <option value="alias" selected>b = a — no copy</option>
+      <option value="shallow">b = a[:] — shallow copy</option>
+      <option value="deep">b = copy.deepcopy(a) — deep copy</option>
+    </select>
+  </div>
+
+  <div id="py-copy-view"></div>
+
+  <div class="binding-readouts" id="py-copy-readouts"></div>
+
+  <div id="py-copy-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. The three outcomes for <code>a = [[1, 2], [3, 4]]</code> are:</p>
+    <table>
+      <caption>Two mutations through b, observed through a</caption>
+      <thead><tr><th>copy rule</th><th>outer list shared?</th><th>inner rows shared?</th><th>a[0][0]</th><th>len(a)</th></tr></thead>
+      <tbody>
+        <tr><td>b = a</td><td>Yes</td><td>Yes</td><td>99</td><td>3</td></tr>
+        <tr><td>b = a[:]</td><td>No</td><td>Yes</td><td>99</td><td>2</td></tr>
+        <tr><td>b = copy.deepcopy(a)</td><td>No</td><td>No</td><td>1</td><td>2</td></tr>
+      </tbody>
+    </table>
+    <p>Only the deep copy isolates <code>a</code> from both mutations.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** Row ids decide the answer. When `b`'s first row has the same id as `a`'s first row, `b[0][0] = 99` edits the shared inner list and `a[0][0]` becomes `99`. When the outer id is also shared, `b.append` grows `a` as well. The deep copy gives every row a fresh id, so both readouts stay green. The readout colours are backed by values and the row tags, not colour alone.
+:::
+
+## Implementation
+
+Identity, equality and aliasing:
+
+```python
+a = [1, 2]
+b = a
+assert a is b
+assert a == b
+
+c = [1, 2]
+assert a == c
+assert a is not c          # equal values, different objects
+
+d = a[:]
+assert d == a
+assert d is not a
+d.append(3)
+assert a == [1, 2]         # the slice protected the outer list
+```
+
+Shallow versus deep copying of nested data:
+
+```python
+import copy
+
+grid = [[1, 2], [3, 4]]
+shallow = grid[:]
+shallow[0][0] = 99
+assert grid[0][0] == 99    # the row object was shared
+assert grid is not shallow # the outer list was copied
+
+grid = [[1, 2], [3, 4]]
+deep = copy.deepcopy(grid)
+deep[0][0] = 99
+assert grid[0][0] == 1     # nothing below the top level was shared
+assert deep == [[99, 2], [3, 4]]
+```
+
+Function arguments are references too. Rebinding the parameter does not affect the caller; mutating the object does:
+
+```python
+def rebind(items):
+    items = [0]            # only the local name changes
+    return items
+
+def mutate(items):
+    items.append(0)        # the caller's list changes
+
+original = [1, 2]
+rebind(original)
+assert original == [1, 2]
+mutate(original)
+assert original == [1, 2, 0]
+```
+
+The mutable default argument is the same aliasing bug hidden in a function definition. The default is evaluated **once**, when the `def` statement runs:
+
+```python
+def broken(item, bucket=[]):
+    bucket.append(item)
+    return bucket
+
+assert broken(1) == [1]
+assert broken(2) == [1, 2]     # the same default list was reused
+```
+
+The fix is to bind an immutable sentinel and create the container per call:
+
+```python
+def add_item(item, bucket=None):
+    if bucket is None:
+        bucket = []
+    bucket.append(item)
+    return bucket
+
+assert add_item(1) == [1]
+assert add_item(2) == [2]      # a fresh list on every call
+
+shared = []
+assert add_item(3, shared) is shared
+assert shared == [3]
+```
+
+The same trap appears as a mutable class attribute:
+
+```python
+class Bag:
+    items = []                 # one list shared by every instance
+
+first, second = Bag(), Bag()
+first.items.append("a")
+assert second.items == ["a"]   # both read the class-level list
+```
+
+Define `self.items` inside `__init__` when each instance needs its own container.
+
+`+=` follows the type, not a single global rule:
+
+```python
+a = [1, 2]
+b = a
+b += [3]                       # list.__iadd__ mutates #1
+assert a == [1, 2, 3]
+assert a is b
+
+c = a + [4]                    # list.__add__ builds a new list
+assert c == [1, 2, 3, 4]
+assert c is not a
+
+x = 10
+y = x
+x += 1                         # ints are immutable: x is rebound
+assert x == 11 and y == 10
+assert x is not y
+```
+
+Finally, immutability is what makes a value usable as a dictionary key. A tuple is hashable only if every element is:
+
+```python
+assert hash((1, 2)) == hash((1, 2))
+
+try:
+    hash((1, [2]))
+except TypeError:
+    pass
+else:
+    raise AssertionError("a tuple containing a list is unhashable")
+```
+
+## Dry run: the mutable default across calls
+
+The default `bucket=[]` is created once. Every call that omits the argument receives that same list, so state accumulates between calls.
+
+| Call | Default list before | Returned value | Default list after |
+|:-----|:--------------------|:---------------|:-------------------|
+| `broken(1)` | `#1 []` | `#1 [1]` | `#1 [1]` |
+| `broken(2)` | `#1 [1]` | `#1 [1, 2]` | `#1 [1, 2]` |
+| `broken(3)` | `#1 [1, 2]` | `#1 [1, 2, 3]` | `#1 [1, 2, 3]` |
+| `broken(4, [])` | `#1 [1, 2, 3]` | `#2 [4]` | `#1 [1, 2, 3]` |
+
+The last row is the control: passing an explicit list bypasses the default, so the shared object is untouched. This is a deterministic trace of the code above, not a measured timing result.
+
+## Analysis and comparisons
+
+| Strategy | New outer object? | Shares inner objects? | Time | Use when |
+|:---------|:------------------|:----------------------|:-----|:---------|
+| `b = a` | No | All | $O(1)$ | You intentionally want one shared object |
+| `b = a[:]`, `a.copy()`, `copy.copy(a)` | Yes | Yes | $O(n)$ | The elements are immutable, or sharing them is intended |
+| `copy.deepcopy(a)` | Yes | No | $O(N)$ | Nested mutable data must be independent |
+
+The costs follow from the representation. A Python name is a reference; a list stores an array of references; copying a list copies that array, not the objects it points to. A deep copy must visit each reachable object once, which is why it can be dramatically more expensive on a large nested structure.
+
+### Patterns to recognise
+
+- **A function stores or returns a container the caller also holds.** Decide explicitly whether the function mutates it or copies it, and say so in the docstring. Defensive copying at a public boundary is cheaper than debugging shared state later.
+- **A value is used as a dictionary key or set member.** It must be immutable in the ways that affect its hash. Prefer tuples of scalars, strings or frozen records; never a list or a tuple containing one.
+- **A nested structure is passed to another component.** Ask whether the component may mutate the inner objects. If yes, pass a deep copy; if it only reads, aliasing is both safe and cheaper.
+- **A comparison involves `None`, `True` or `False`.** Use `is`; these are singletons. For every other value, use `==` unless the question really is object identity.
+
+Memory notes worth remembering:
+
+- Rebinding creates a reference; the old object is reclaimed when its reference count reaches zero, unless a cycle needs the cyclic garbage collector.
+- `del name` removes a binding, not necessarily the object. The object survives while another name, container slot or frame refers to it.
+- `id()` is only unique **during an object's lifetime**. After an object is freed, a later object may reuse the same id, so stored ids are not stable identifiers.
+- CPython caches small integers (currently $-5$ through $256$) and may intern some strings, so two equal literals can be the same object. That is an implementation detail; use `==` for values and reserve `is` for singletons and identity checks.
+
+## Edge cases and misconceptions
+
+- **`b = a` is not a copy.** It is the most common source of accidental shared state. Copy explicitly at the boundary where independence begins.
+- **`==` and `is` answer different questions.** `a == b` compares values; `a is b` compares identities. Use `is None`, `is True` and `is False` for singletons, not for numbers or strings.
+- **`is` with literals is unreliable.** `a = 256; b = 256; a is b` may be `True` in CPython because of the small-integer cache, and `a = 257; b = 257` may disagree between contexts. Neither result is guaranteed by the language.
+- **A shallow copy still shares nested objects.** `copy.copy([[1]])` copies only the outer list; editing the inner list edits both.
+- **A tuple is not deeply immutable.** `t = ([1],)` cannot be reassigned at index 0, but `t[0].append(2)` succeeds and changes the tuple's contents.
+- **Mutable defaults persist across calls.** `def f(x, seen=[])` reuses one list; use `None` and construct inside the body.
+- **Class attributes are shared.** Assigning `self.items = []` in `__init__` shadows the class attribute; mutating `self.items.append(...)` without that assignment edits the shared class list.
+- **`list.sort()` returns `None`.** It sorts in place. `sorted(a)` returns a new list. Mixing them up silently replaces your list with `None`.
+- **Stored `id()` values are not stable.** Freeing an object lets a future object reuse its id; do not use raw ids as long-lived keys.
+
+::: {.callout-warning}
+## The bug this lesson prevents
+
+A function that accepts a list and appends to it mutates the caller's object. If the caller reuses that list as a cache or default, the mutation leaks into every later call. Decide at the boundary: document that the function mutates, copy defensively, or return a new object instead.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why does <code>b = a; b.append(3)</code> change <code>a</code>, while <code>y = x; x += 1</code> leaves <code>y</code> unchanged?</summary>
+
+Assignment binds a name to an object. `b = a` creates a second name for the same list, and `append` mutates that object. `x += 1` on an `int` cannot mutate the number; it computes a new `int` and rebinds `x`. `y` was never involved in the rebinding, so it keeps the old object.
+</details>
+
+<details>
+<summary>When should you use <code>is</code> instead of <code>==</code>?</summary>
+
+Use `is` when the question is identity: the singletons `None`, `True`, `False`, sentinels you create yourself, or checking that two names refer to the same mutable object. Use `==` for value equality, including numbers, strings and containers. `is` on numbers or strings accidentally relies on interning and caching, which the language does not guarantee.
+</details>
+
+<details>
+<summary>Why is a tuple containing a list unhashable?</summary>
+
+Hashing a tuple hashes its elements. A list is mutable, so its hash could change after insertion into a dictionary or set, breaking the hash table's lookup invariant. Python therefore raises `TypeError: unhashable type: 'list'`. A tuple is hashable only when every element is hashable.
+</details>
+
+<details>
+<summary>What does <code>deepcopy</code> do with a cyclic structure?</summary>
+
+It keeps a memo mapping each original object to its copy. When it reaches an object it has already copied, it returns the existing copy instead of recursing forever. The result preserves the cycle: in `cyclic = []; cyclic.append(cyclic)`, the clone's first element is the clone itself.
+</details>
+
+<details>
+<summary>Predict the output and explain the shared object.</summary>
+
+<pre><code>def f(x, acc=[]):
+    acc.append(x)
+    return acc
+
+print(f(1))
+print(f(2))
+print(acc)
+</code></pre>
+
+The first call returns `[1]`; the second returns `[1, 2]` because both calls share the default list. The final `print(acc)` raises `NameError`, because `acc` is a local name inside the function and is not defined at module level. The fix is `acc=None` plus `acc = []` inside the body.
+</details>
+
+### Practice problems
+
+1. **Easy — predict and verify.** For `a = [1, 2]; b = a; c = a[:]; b.append(3)`, state the value of `a`, `b` and `c`, and whether `a is b`, `a is c`, `a == c`. Check each claim in the REPL.
+2. **Easy — identity or equality?** Give one pair of objects where `a == b` is True but `a is b` is False, and one pair where `a is b` is True but `a == b` is False. Explain why the second pair is unusual.
+3. **Medium — defensive copy.** Write `snapshot(matrix)` that returns a deep copy of a 2-D list without importing `copy`, and prove that mutating the result does not change the input.
+4. **Medium — fix the cache.** A function `memo(fn, cache={})` stores results keyed by the argument. Explain the bug, fix it, and state one requirement on the argument for the cache key to work.
+5. **Hard — graph copy.** Implement `clone_graph(value)` for nested lists and dictionaries, including a self-referencing list, using a memo dictionary. Test that the clone preserves cycles and shares nothing mutable with the original.
+
+<details>
+<summary>Solution sketch: defensive copy</summary>
+
+<pre><code>def snapshot(matrix):
+    return [row[:] for row in matrix]
+
+grid = [[1, 2], [3, 4]]
+copy_grid = snapshot(grid)
+copy_grid[0][0] = 99
+assert grid[0][0] == 1
+assert copy_grid == [[99, 2], [3, 4]]
+</code></pre>
+
+The comprehension creates a new outer list and a new row for every row, so no inner list is shared. This works for two levels; arbitrary nesting needs recursion or `copy.deepcopy`.
+</details>
+
+<details>
+<summary>Solution sketch: identity or equality</summary>
+
+Two distinct but equal lists: `a = [1, 2]; b = [1, 2]` gives `a == b` and `a is not b`. The reverse is unusual because equality normally compares content: `nan = float("nan"); pair = (nan, nan)` gives `pair[0] is pair[1]` while `pair[0] == pair[1]` is False, since IEEE 754 defines NaN as unequal to itself. That example also shows why `==` is not a reliable identity test.
+</details>
+
+<details>
+<summary>Solution sketch: the memo cache</summary>
+
+The default dictionary is created once and persists across calls, so every caller shares one cache. Fix it with `cache=None` and allocate inside. Keys must be hashable; a list argument cannot be a key, while a tuple of hashable values can.
+</details>
+
+<details>
+<summary>Solution sketch: clone a graph with cycles</summary>
+
+<pre><code>def clone_graph(value, memo=None):
+    if memo is None:
+        memo = {}
+    if isinstance(value, list):
+        if id(value) in memo:
+            return memo[id(value)]
+        out = []
+        memo[id(value)] = out
+        out.extend(clone_graph(item, memo) for item in value)
+        return out
+    if isinstance(value, dict):
+        if id(value) in memo:
+            return memo[id(value)]
+        out = {}
+        memo[id(value)] = out
+        for key, item in value.items():
+            out[key] = clone_graph(item, memo)
+        return out
+    return value
+
+cyclic = []
+cyclic.append(cyclic)
+copy_of_cyclic = clone_graph(cyclic)
+assert copy_of_cyclic is not cyclic
+assert copy_of_cyclic[0] is copy_of_cyclic
+</code></pre>
+
+The memo is keyed by the original object's identity and stores the clone before recursing. That early registration is what breaks the cycle; without it the recursion never terminates.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Binding | `name = expr` binds the name to the object the expression evaluates to; it never copies that object. |
+| Identity vs equality | `a is b` asks whether both names refer to one object; `a == b` asks whether their values compare equal. |
+| Aliasing | Two names for one object. Any in-place mutation is visible through both. |
+| Mutability | A list, dict or set can change while keeping its identity; an int, str or tuple cannot, so operations such as `+=` rebind the name. |
+| Shallow copy | `a[:]` and `copy.copy(a)` copy the outer container and share the elements. |
+| Deep copy | `copy.deepcopy(a)` copies every reachable mutable object and uses a memo to handle cycles. |
+| Cost | Binding and `is` are $O(1)$; a shallow copy is $O(n)$ references; a deep copy is $O(N)$ over the reachable graph. |
+| Trap | Mutable defaults and class attributes are created once and shared; use `None` and construct per call. |
+| Connection | This model underpins function arguments, containers and every later data-structure lesson. |
+:::
+
+### Recall questions
+
+<div class="lab-quiz" data-title="Recall check: aliasing">
+<script type="application/json">
+{
+  "question": "What does b = a do when a refers to a list?",
+  "options": [
+    {"text": "Binds b to the same list object; no copy is made.", "correct": true, "why": "Assignment binds a name to an existing object. Mutation through either name is visible through the other."},
+    {"text": "Creates a shallow copy of the list and binds b to it.", "correct": false, "why": "A shallow copy needs an explicit operation such as a[:], list(a) or copy.copy(a)."},
+    {"text": "Creates a deep copy of the list and binds b to it.", "correct": false, "why": "Assignment never copies. A deep copy requires copy.deepcopy(a) or an equivalent traversal."}
+  ],
+  "hint": "Count the objects, not the names."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: shallow copy">
+<script type="application/json">
+{
+  "question": "a = [[1, 2], [3, 4]]; b = a[:]; b[0][0] = 99. What is a[0][0]?",
+  "options": [
+    {"text": "99, because the inner row is shared with the shallow copy.", "correct": true, "why": "a[:] copies the outer list but not the row objects, so b[0] and a[0] are the same list."},
+    {"text": "1, because a[:] copies the whole nested structure.", "correct": false, "why": "A slice is shallow: it copies references to the rows, not the rows themselves."},
+    {"text": "It raises an error, because lists cannot be copied with a slice.", "correct": false, "why": "List slicing is valid; it creates a new outer list."}
+  ],
+  "hint": "Ask which inner objects the two outer lists point at."
+}
+</script></div>
+
+<details>
+<summary>Why does <code>+=</code> mutate a list but rebind an <code>int</code>?</summary>
+
+`list.__iadd__` extends the existing list and returns the same object, so aliases see the change. An `int` has no in-place addition; `x + 1` creates a new object, and the augmented assignment rebinds `x` to it. The old object remains reachable through any other name bound to it.
+</details>
+
+<details>
+<summary>Why is <code>copy.copy</code> dangerous for nested data?</summary>
+
+It duplicates only the top-level container. Every element is still a reference to the original object. If those elements are mutable, editing one through the copy edits the original. Use `copy.deepcopy` or an explicit element-by-element copy when the nested objects must be independent.
+</details>
+
+### Flashcards
+
+<div class="lab-flashcards" data-title="Names and objects flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What does an assignment statement do?", "back": "It evaluates the right-hand side to an object and binds the target name to that object. It does not copy the object."},
+    {"front": "What is the difference between is and ==?", "back": "is tests identity (the same object); == tests value equality. Two distinct lists can be == but never is."},
+    {"front": "Which built-in types are mutable?", "back": "list, dict, set and bytearray. int, float, str, tuple, frozenset and bytes are immutable."},
+    {"front": "What does a[:] copy?", "back": "The outer list only. The element references are shared, so a nested list is still common to both copies."},
+    {"front": "When is copy.deepcopy needed?", "back": "When nested mutable objects must be independent. It copies every reachable object and memoises cycles."},
+    {"front": "Why does b += [3] change a when b = a?", "back": "list.__iadd__ mutates the shared list in place and returns the same object, so both names see the extension."},
+    {"front": "Why does x += 1 leave y unchanged when y = x?", "back": "ints are immutable. x + 1 creates a new int and rebinds x; y keeps referring to the old object."},
+    {"front": "What is the mutable-default trap?", "back": "A default value is evaluated once at def time. def f(x, acc=[]) reuses one list across calls; use acc=None and create the list inside."},
+    {"front": "Is a tuple always deeply immutable?", "back": "No. Its references cannot be reassigned, but a contained mutable object can still change, and such a tuple is not hashable."},
+    {"front": "How much does a shallow copy cost?", "back": "O(n) time and O(n) references for n top-level elements. A deep copy is O(N) over every reachable object."}
+  ]
+}
+</script></div>
+
+## References and next lesson
+
+- Python 3 documentation, *Data model* — object identity, type and value; `__eq__` and `__hash__`.
+- Python 3 documentation, *Built-in functions* — `id()`, `hash()` and the identity comparison operator.
+- Python 3 documentation, `copy` module — shallow copy, deep copy and the memo mechanism.
+- Luciano Ramalho, *Fluent Python*, 2nd edition, chapter 6 — object references, mutability and recycling.
+- CPython source, `Objects/longobject.c` — the small-integer cache; an implementation detail, not a language guarantee.
+
+::: {.lesson-nav}
+[Previous: Python curriculum](index.qmd) · Next: P02 — Operators, Conditionals and Loops (planned)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/fundamentals.js"></script>

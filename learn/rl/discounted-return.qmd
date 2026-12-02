@@ -10,27 +10,29 @@ format:
 
 ## Objectives and prerequisites
 
+```{=html}
 <div class="lesson-meta">
   <div>
     <h3>Learning objectives</h3>
     <ul>
-      <li>Define a finite Markov decision process (MDP) as the tuple $(\mathcal S,\mathcal A,p,\gamma)$ and explain the Markov property.</li>
+      <li>Define a finite Markov decision process (MDP) as the tuple \((\mathcal S,\mathcal A,p,\gamma)\) and explain the Markov property.</li>
       <li>Compute a discounted return from a reward sequence, both as a sum and by the backward recursion.</li>
       <li>Explain why discounting makes continuing-task returns finite and derive the effective-horizon bound.</li>
-      <li>Distinguish a reward, a return and a value, and avoid the $R_{t+1}$ timing error.</li>
-      <li>Use $G_t=R_{t+1}+\gamma G_{t+1}$ as the bridge to the Bellman equations in L02.</li>
+      <li>Distinguish a reward, a return and a value, and avoid the \(R_{t+1}\) timing error.</li>
+      <li>Use \(G_t=R_{t+1}+\gamma G_{t+1}\) as the bridge to the Bellman equations in L02.</li>
     </ul>
   </div>
   <div>
     <h3>Prerequisites</h3>
     <ul>
       <li>Conditional probability, expected value, and finite sums.</li>
-      <li>The geometric series $\sum_{k=0}^{\infty}\gamma^k=1/(1-\gamma)$ for $|\gamma|<1$.</li>
+      <li>The geometric series \(\sum_{k=0}^{\infty}\gamma^k=1/(1-\gamma)\) for \(|\gamma|<1\).</li>
       <li>Basic Python: lists, loops, functions, and assertions.</li>
       <li>No prior reinforcement learning is assumed; all notation is introduced here.</li>
     </ul>
   </div>
 </div>
+```
 
 ## Motivation and intuition
 
@@ -80,6 +82,7 @@ sequenceDiagram
 
 The same loop as a static diagram makes the signal directions explicit.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 1: the agent–environment interaction loop</figcaption>
   <svg viewBox="0 0 760 330" role="img" aria-labelledby="fig-loop-title fig-loop-desc" style="width:100%;height:auto;display:block">
@@ -125,8 +128,9 @@ The same loop as a static diagram makes the signal directions explicit.
     <li class="lab-legend-item role-extra"><span class="lab-legend-swatch" aria-hidden="true">E</span><span class="lab-legend-label">environment and dynamics</span></li>
     <li class="lab-legend-item role-candidate"><span class="lab-legend-swatch" aria-hidden="true">R</span><span class="lab-legend-label">reward / next-state feedback</span></li>
   </ul>
-  <p class="lab-card-caption">The agent maps the current state $S_t$ to an action; the environment maps the current state and action to a reward $R_{t+1}$ and the next state $S_{t+1}$, which becomes the agent's $S_t$ at the next iteration. The loop is the object that an MDP formalises.</p>
+  <p class="lab-card-caption">The agent maps the current state \(S_t\) to an action; the environment maps the current state and action to a reward \(R_{t+1}\) and the next state \(S_{t+1}\), which becomes the agent's \(S_t\) at the next iteration. The loop is the object that an MDP formalises.</p>
 </figure>
+```
 
 The arrow directions matter. The agent does not choose the reward, and the environment does not choose the action. The policy belongs to the agent; the transition kernel belongs to the environment.
 
@@ -237,6 +241,7 @@ and let the reward be zero forever after absorption. Then every episode can be t
 
 The following tiny MDP isolates the definitions. There is one action, `go`, available at $S_0$. With probability $0.8$ the episode enters the good terminal state $S_1$ and earns $+1$; with probability $0.2$ it enters the bad terminal state $S_2$ and earns $-1$.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 2: a one-step MDP with stochastic outcomes</figcaption>
   <svg viewBox="0 0 700 300" role="img" aria-labelledby="fig-mdp-title fig-mdp-desc" style="width:100%;height:auto;display:block">
@@ -284,8 +289,9 @@ The following tiny MDP isolates the definitions. There is one action, `go`, avai
     <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">✓</span><span class="lab-legend-label">good terminal (+1)</span></li>
     <li class="lab-legend-item role-error"><span class="lab-legend-swatch" aria-hidden="true">✗</span><span class="lab-legend-label">bad terminal (−1)</span></li>
   </ul>
-  <p class="lab-card-caption">The transition is stochastic even though there is only one action. Since both outcomes are terminal and pay at step 1, $G_0=R_1$ and $\mathbb E[G_0]=0.8(+1)+0.2(-1)=0.6$, independent of $\gamma$.</p>
+  <p class="lab-card-caption">The transition is stochastic even though there is only one action. Since both outcomes are terminal and pay at step 1, \(G_0=R_1\) and \(\mathbb E[G_0]=0.8(+1)+0.2(-1)=0.6\), independent of \(\gamma\).</p>
 </figure>
+```
 
 The same information in a transition table:
 
@@ -334,6 +340,7 @@ $$
 
 The two formulas agree if we use the absorbing-terminal convention of the previous section, because all rewards after $T$ are zero.
 
+```{=html}
 <figure class="lab-card">
   <figcaption class="lab-card-title">Figure 3: one trajectory and the shrinking discount weights</figcaption>
   <svg viewBox="0 0 880 330" role="img" aria-labelledby="fig-timeline-title fig-timeline-desc" style="width:100%;height:auto;display:block">
@@ -398,8 +405,9 @@ The two formulas agree if we use the absorbing-terminal convention of the previo
     <li class="lab-legend-item role-success"><span class="lab-legend-swatch" aria-hidden="true">✓</span><span class="lab-legend-label">terminal state</span></li>
     <li class="lab-legend-item role-default"><span class="lab-legend-swatch" aria-hidden="true">○</span><span class="lab-legend-label">ordinary state</span></li>
   </ul>
-  <p class="lab-card-caption">At $\gamma=0.90$ the weights are $1.00$, $0.90$ and $0.81$. The discounted contributions are $-1.00$, $-0.90$ and $+8.10$, whose sum is $G_0=6.20$. The large final reward is still the largest contribution, but its weight is no longer 1.</p>
+  <p class="lab-card-caption">At \(\gamma=0.90\) the weights are \(1.00\), \(0.90\) and \(0.81\). The discounted contributions are \(-1.00\), \(-0.90\) and \(+8.10\), whose sum is \(G_0=6.20\). The large final reward is still the largest contribution, but its weight is no longer 1.</p>
 </figure>
+```
 
 ### Why discount? Convergence
 
@@ -597,6 +605,7 @@ At $\gamma=0.9$ this reads $G_2=10$, $G_1=-1+9=8$, and $G_0=-1+0.9(8)=6.2$.
 **Predict first.** With rewards $-1,-1,+10$, what happens to $G_0$ as $\gamma$ rises from $0$ to $0.5$? Does it rise immediately, stay flat, or dip first? Write your prediction down, then move the slider.
 :::
 
+```{=html}
 <div class="lab" id="return-lab">
   <div id="return-card-host"></div>
   <p class="lab-status" id="return-status" role="status" aria-live="polite"></p>
@@ -617,6 +626,7 @@ At $\gamma=0.9$ this reads $G_2=10$, $G_1=-1+9=8$, and $G_0=-1+0.9(8)=6.2$.
     </table>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** At $\gamma=0.90$ the three bars are $-1.00,-0.90,+8.10$ and the readout is $6.200$. As $\gamma$ falls to $0$, the second and third bars shrink to zero and the total tends to $-1.000$. As $\gamma$ rises to $1$, all weights become $1$ and the total tends to $8.000$. The second bar is negative, so the total is not monotone: it dips to $-1.025$ at $\gamma=0.05$ before rising. The fixed axis is deliberate; if the chart rescaled on every slider move, the bars would appear to change size for the wrong reason. Try editing the rewards: with a positive second reward the initial slope changes sign, and with only one non-zero reward the return is simply that reward times its weight.
@@ -629,6 +639,7 @@ At $\gamma=0.9$ this reads $G_2=10$, $G_1=-1+9=8$, and $G_0=-1+0.9(8)=6.2$.
 **Predict first.** Fix $\gamma=0.90$. If you tighten the tolerance from $\epsilon=0.1$ to $\epsilon=0.001$, does the number of steps $H$ roughly double, triple, or grow more slowly? Compare with the nominal horizon $1/(1-\gamma)=10$.
 :::
 
+```{=html}
 <div class="lab" id="horizon-lab">
   <div id="horizon-card-host"></div>
   <p class="lab-status" id="horizon-status" role="status" aria-live="polite"></p>
@@ -648,6 +659,7 @@ At $\gamma=0.9$ this reads $G_2=10$, $G_1=-1+9=8$, and $G_0=-1+0.9(8)=6.2$.
     </table>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** The blue curve $\gamma^k$ decays; the green curve $1-\gamma^k$ rises to $1$. The vertical marker is the smallest $H$ with $\gamma^H\le\epsilon$, and the horizontal line is $\epsilon$. At the default, $\gamma^{44}\approx0.0097$ is just below $\epsilon=0.01$; the share of mass beyond step $44$ is $\gamma^{45}\approx0.0087$, also below $\epsilon$. Tightening $\epsilon$ moves $H$ to the right, but the time constant $1/(1-\gamma)$ stays at $10.0$. At $\gamma=1$ the plot is intentionally empty: the geometric series diverges and no finite horizon exists. Try $\gamma=0$ to see the opposite extreme: only the immediate reward has weight, so $H=1$.
@@ -677,6 +689,7 @@ At $\gamma=0.90$ this is $1.44$. The safe action has expected return $1$, so the
 **Predict first.** Start at $\gamma=0.90$ and press Next step until the episode ends. Will the sampled $G_0$ be exactly $1.44$? Then lower $\gamma$ and replay the same seed: does the sampled path change, or only its return?
 :::
 
+```{=html}
 <div class="lab" id="mdp-rollout-lab">
   <div id="mdp-card-host"></div>
   <noscript>
@@ -695,6 +708,7 @@ At $\gamma=0.90$ this is $1.44$. The safe action has expected return $1$, so the
     </table>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** A single sampled episode is either the failure path with $G_0=0$ or the success path with $G_0=2\gamma$. At $\gamma=0.90$ those values are $0$ and $1.80$, and the average over many episodes approaches $1.44$. The sampled path is not the expectation; changing the seed changes the path. Changing $\gamma$ keeps the sampled transition path fixed for the same seed but rescales the delayed reward: at $\gamma=0$ the success path also returns $0$, while the safe action still returns $1$. This is exactly why a myopic agent can prefer the immediate reward and a patient agent can prefer the delayed one. The dashed edge is an available action that the fixed policy does not take; it is not a mistake in the diagram.
@@ -707,6 +721,7 @@ At $\gamma=0.90$ this is $1.44$. The safe action has expected return $1$, so the
 **Predict first.** With rewards $-1,-1,+10$ and $\gamma=0.90$, the terminal boundary is $G_3=0$. Which return is computed first: $G_0$, $G_1$, or $G_2$? Before pressing Next step, write down the value you expect for that first computed return.
 :::
 
+```{=html}
 <div class="lab" id="returns-backward-lab">
   <div id="backward-card-host"></div>
   <noscript>
@@ -725,6 +740,7 @@ At $\gamma=0.90$ this is $1.44$. The safe action has expected return $1$, so the
     </table>
   </noscript>
 </div>
+```
 
 ::: {.lab-observe}
 **What to observe.** The first computed cell is $G_2=10$, not $G_0$. Each step uses the return immediately to its right: $G_t=R_{t+1}+\gamma G_{t+1}$. The final $G_0=6.200$ matches the forward sum $-1-0.90+8.10$. At $\gamma=0$, the recursion gives $G_2=10$, $G_1=-1$ and $G_0=-1$: only the immediate reward survives each step. At $\gamma=1$, it gives $G_2=10$, $G_1=9$ and $G_0=8$: every reward has weight one. Try an empty list to see the boundary case $G_0=0$, and a single reward to see that the first computed value is already $G_0$.

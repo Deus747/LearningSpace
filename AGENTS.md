@@ -52,11 +52,12 @@ Every browser library follows this pattern:
 
 ## Lesson authoring
 
-- Start from `templates/lesson.qmd`. Lesson files live in `learn/dsa/` or `learn/rl/` and use lowercase-hyphen slugs. The six current filenames are fixed:
-  - DSA: `binary-search.qmd` (L01), `binary-heaps.qmd` (L02), `graph-traversal.qmd` (L03).
+- Start from `templates/lesson.qmd`. Lesson files live in `learn/dsa/`, `learn/rl/` or `learn/python/` and use lowercase-hyphen slugs. The current written filenames are fixed:
+  - DSA: `time-space-complexity.qmd` (D13); the remaining lessons follow the 28-topic curriculum on the DSA index.
   - RL: `discounted-return.qmd` (L01), `bellman-equations.qmd` (L02), `bandits.qmd` (L03).
+  - Python: `fundamentals.qmd` (P01).
 - Every lesson ends with the exact H2 `## Quick revision` so the revision hub can link to `#quick-revision`.
-- The front matter includes `title`, `subtitle`, an optional `description`, `categories` (`[DSA]` or `[RL]`), and `format: html: toc: true`. Omit dates from lesson front matter.
+- The front matter includes `title`, `subtitle`, an optional `description`, `categories` (`[DSA]`, `[RL]` or `[Python]`), and `format: html: toc: true`. Omit dates from lesson front matter.
 - Interactive blocks are raw HTML `<div class="lab" id="...">` with a `<noscript>` fallback. Because Pandoc does not process Markdown inside raw HTML, use plain HTML or `<code>` there and write MathJax delimiters as `\(...\)` rather than `$...$`.
 - Scripts go at the end of the body as plain `<script src="../../assets/js/lib/core.js"></script>` tags in dependency order: core, rng (if used), quiz, visual libraries, then the lesson file. No `defer`.
 - Place a "Predict first" prompt before every lab and a "What to observe" explanation after it.

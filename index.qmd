@@ -1,6 +1,6 @@
 ---
 title: "Learning Lab"
-subtitle: "An interactive, first-principles textbook for data structures, algorithms and reinforcement learning — with a revision hub and a study diary."
+subtitle: "An interactive, first-principles textbook for Python, data structures, algorithms and reinforcement learning — with a revision hub and a study diary."
 format:
   html:
     toc: false
@@ -14,10 +14,10 @@ format:
 
 ### [Data Structures & Algorithms](learn/dsa/index.qmd)
 
-Searching, heaps and graph traversal, built from invariants, exact traces and honest cost analysis.
+Twenty-eight lessons, from Big-O and arrays to graphs and dynamic programming, built from invariants and honest cost analysis.
 
 ::: {.subject-start}
-Start with [Binary Search (L01)](learn/dsa/binary-search.qmd).
+Start with [Time and Space Complexity (D13)](learn/dsa/time-space-complexity.qmd).
 :::
 ::::
 
@@ -30,6 +30,18 @@ Returns, Bellman equations and bandits, with deterministic labs that make the ar
 
 ::: {.subject-start}
 Start with [Discounted Returns (L01)](learn/rl/discounted-return.qmd).
+:::
+::::
+
+:::: {.subject-card}
+<p class="subject-kicker">Python</p>
+
+### [Python](learn/python/index.qmd)
+
+The object model behind every algorithm: names, aliasing, mutability and the exact cost of a copy.
+
+::: {.subject-start}
+Start with [Names and Objects (P01)](learn/python/fundamentals.qmd).
 :::
 ::::
 :::::

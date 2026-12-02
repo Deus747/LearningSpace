@@ -20,29 +20,45 @@ website:
         text: DSA
       - href: learn/rl/index.qmd
         text: RL
+      - href: learn/python/index.qmd
+        text: Python
       - href: revision/index.qmd
         text: Revision
       - href: diary/index.qmd
         text: Diary
   sidebar:
-    style: docked
-    contents:
-      - section: "DSA"
-        contents:
-          - learn/dsa/index.qmd
-          - learn/dsa/binary-search.qmd
-          - learn/dsa/binary-heaps.qmd
-          - learn/dsa/graph-traversal.qmd
-      - section: "Reinforcement Learning"
-        contents:
-          - learn/rl/index.qmd
-          - learn/rl/discounted-return.qmd
-          - learn/rl/bellman-equations.qmd
-          - learn/rl/bandits.qmd
-      - revision/index.qmd
-      - diary/index.qmd
+    - id: dsa
+      title: "DSA"
+      style: docked
+      contents:
+        - learn/dsa/index.qmd
+        - learn/dsa/time-space-complexity.qmd
+    - id: rl
+      title: "RL"
+      style: docked
+      contents:
+        - learn/rl/index.qmd
+        - learn/rl/discounted-return.qmd
+        - learn/rl/bellman-equations.qmd
+        - learn/rl/bandits.qmd
+    - id: python
+      title: "Python"
+      style: docked
+      contents:
+        - learn/python/index.qmd
+        - learn/python/fundamentals.qmd
+    - id: revision
+      title: "Revision"
+      style: docked
+      contents:
+        - revision/index.qmd
+    - id: diary
+      title: "Diary"
+      style: docked
+      contents:
+        - diary/index.qmd
   page-footer:
-    left: "Learning Lab — interactive notes on algorithms and reinforcement learning."
+    left: "Learning Lab — interactive notes on algorithms, reinforcement learning and Python."
     right: "Built with [Quarto](https://quarto.org)"
 
 format:
@@ -59,6 +75,9 @@ format:
       - assets/css/components/tree-viz.css
       - assets/css/components/grid-viz.css
       - assets/css/components/plots.css
+      - assets/css/components/bindings.css
+      - assets/css/components/track.css
+      - assets/css/components/complexity.css
     toc: true
     toc-depth: 3
     code-copy: true
@@ -67,5 +86,6 @@ format:
     highlight-style: github
     html-math-method: mathjax
     smooth-scroll: true
+    include-after-body: assets/js/site-tables.html
 
 lang: en
