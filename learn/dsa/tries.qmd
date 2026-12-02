@@ -1,0 +1,434 @@
+---
+title: "D16 — Tries"
+subtitle: "Spell a key along a path of character edges so lookup and prefix queries cost the key length, not the number of stored keys."
+description: "Trie nodes and terminal flags, insert, search and prefix queries, exact traces on a shared-prefix dictionary, memory and time costs, autocomplete, and the cases where a hash set is simpler."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Model a trie as nodes joined by character-labelled edges, with a terminal flag marking words.</li>
+      <li>Insert, search and answer prefix queries in <code>O(L)</code> time for a key of length <code>L</code>.</li>
+      <li>Distinguish a stored word from a prefix that exists only because a longer word passes through it.</li>
+      <li>Enumerate the words below a prefix and account for the output-sensitive cost.</li>
+      <li>Compare tries with hash sets and sorted arrays, including memory overhead and when each wins.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="../python/strings.qmd">P03 — Strings</a> or equivalent comfort with indexing and concatenation.</li>
+      <li><a href="hashing.qmd">D03 — Hashing</a>: expected <code>O(1)</code> lookup and when it degrades.</li>
+      <li><a href="trees-and-bst.qmd">D14 — Trees and binary search trees</a>: root, depth, path, edge and traversal.</li>
+      <li>Python dictionaries, classes, recursion and closures.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A spell checker must decide whether `care` is a word, and an autocomplete box must list every word beginning with `ca`. A hash set answers exact membership quickly, but it has no idea which keys share a prefix: finding them means scanning every stored key. A sorted array can binary-search the prefix range, but inserting a new word shifts the array.
+
+A **trie** (from re**trie**val, usually pronounced "try") stores keys character by character. The root represents the empty string. Every edge is labelled with one character, and a node represents the prefix spelled by the path from the root. A word is stored by marking the node at the end of its path as **terminal**. Keys with the same prefix share the same initial path, so `cat`, `car` and `card` reuse the edges `c → a` instead of storing three independent strings.
+
+The running dictionary is
+
+```
+cat, car, card, dog, do
+```
+
+and its trie has nine nodes: the root, the shared `c` and `a` nodes, the branches for `t` and `r`, the `d` under `car`, and the `d → o → g` branch that also marks `do` as a word. Five of the nine nodes are terminal: `cat`, `car`, `card`, `do` and `dog`.
+
+::: {.callout-note}
+## Intuition
+
+Each node stores "what comes next", not a whole string. Following the characters of a query walks one path; if the path stops early, the key is absent; if it reaches a node marked terminal, the key is a word. A prefix query is just a walk that stops at the prefix node and reads off every terminal descendant.
+:::
+
+## Formal model
+
+A trie node has two fields:
+
+- `children`: a map from character to child node;
+- `terminal`: a boolean that is true when the path to this node spells a stored word.
+
+The root represents the empty string $\varepsilon$. For a node at depth $d$, the path from the root spells a string of length $d$; the node's **path string**. The trie invariant is:
+
+> A string $w$ is stored exactly when the node reached by following the characters of $w$ exists and has `terminal = true`.
+
+A prefix $p$ **exists** when its path exists, regardless of the terminal flag. This distinction is the whole point of the flag:
+
+| Stored words | Path `car` | `terminal` at `car` | `search("car")` | `starts_with("car")` |
+|:-------------|:-----------|:--------------------|:----------------|:---------------------|
+| `cat`, `car` | exists | true | true | true |
+| `cat`, `card` | exists | false | false | true |
+| `dog` | missing | — | false | false |
+
+For $n$ keys with maximum length $L$, the number of nodes is at most $1+\sum_i |w_i|$, which is $O(nL)$ in the worst case when no prefixes are shared. With sharing, it is bounded by the total number of distinct prefixes plus one. The space is therefore proportional to the number of distinct prefixes, not to the number of keys alone.
+
+| Operation | Time | Why |
+|:----------|:-----|:----|
+| insert $w$ | $O(\lvert w\rvert)$ | one edge per character |
+| search $w$ | $O(\lvert w\rvert)$ | one edge per character |
+| prefix check $p$ | $O(\lvert p\rvert)$ | one edge per character |
+| list words under $p$ | $O(\lvert p\rvert + S)$ | walk $p$, then visit the subtree with $S$ nodes |
+| delete $w$ | $O(\lvert w\rvert)$ plus pruning | clear the terminal flag, remove childless non-terminal nodes |
+
+The listing cost is output-sensitive: $S$ counts every node in the matched subtree, including internal nodes that are not terminal. If the subtree holds $m$ words of total remaining length $T$, then $S \le T$, so the walk plus output is $O(\lvert p\rvert + T)$.
+
+## Worked trace and visual model
+
+The running trie is:
+
+```{mermaid}
+flowchart TD
+  root["root ε"] --> c["c"]
+  c --> ca["a"]
+  ca --> cat["t ✓"]
+  ca --> car["r ✓"]
+  car --> card["d ✓"]
+  root --> d["d"]
+  d --> do["o ✓"]
+  do --> dog["g ✓"]
+```
+
+The check marks terminal nodes. Every other node is a prefix that exists because at least one word passes through it. There are nine nodes, five of which are terminal; `car` and `do` are words even though they also have longer words below them.
+
+### Insert `card` into a trie that already holds `cat` and `car`
+
+| Step | Character | Child exists? | Action | Nodes |
+|:----:|:----------|:--------------|:-------|------:|
+| 0 | start | — | begin at root | 5 |
+| 1 | c | yes | follow the shared edge | 5 |
+| 2 | a | yes | follow the shared edge | 5 |
+| 3 | r | yes | follow the shared edge; `car` is terminal | 5 |
+| 4 | d | no | create the node and mark it terminal | 6 |
+
+Four character steps and one new node. A trie does not copy the prefix `car` for the new word; it extends the existing path.
+
+### Search `care` and search `ca`
+
+- `care`: follow c, a, r; the next character e has no edge below r, so the search stops after three matched characters and returns false. The node for `car` being terminal is irrelevant because the query is longer.
+- `ca`: both edges exist, so the path reaches a node. That node is not terminal, so `search("ca")` is false while `starts_with("ca")` is true.
+
+### List words under `ca`
+
+Walk c then a. Read the subtree: `r` is terminal, so `car` is emitted; its child `d` emits `card`; then `t` emits `cat`. A depth-first traversal that visits children in sorted order returns `car, card, cat`, which is lexicographic order. The visit touches the `ca`, `car`, `card` and `cat` nodes, not the `dog` branch.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** With operation `search` and word `care`, write down the last prefix that exists and the character that fails. Then choose `search` with `ca`: will it report a word or a prefix? Finally choose `prefix` with `ca` and predict the three returned words in order.
+:::
+
+```{=html}
+<div class="lab" id="tries-lab">
+  <div class="lab-controls" role="group" aria-label="Trie operation and query word">
+    <label for="tries-operation">Operation</label>
+    <select id="tries-operation">
+      <option value="search" selected>Search word</option>
+      <option value="prefix">Words with prefix</option>
+      <option value="insert">Insert word</option>
+    </select>
+    <label for="tries-word">Word</label>
+    <input id="tries-word" type="text" inputmode="text" autocomplete="off" spellcheck="false" maxlength="8" pattern="[a-z]*" value="care">
+    <button type="button" id="tries-reset">Reset</button>
+  </div>
+
+  <div id="tries-view"></div>
+
+  <div class="lab-grid" id="tries-readouts" aria-label="Characters matched, node count and words found"></div>
+
+  <div id="tries-steps"></div>
+
+  <div id="tries-legend"></div>
+
+  <p class="lab-status" id="tries-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. The dictionary is <code>cat, car, card, dog, do</code>, stored in a trie with 9 nodes. Searching <code>care</code> matches c, a, r and then fails at e, so it is absent after 3 characters. Searching <code>ca</code> reaches a node that is not terminal, so it is a prefix but not a word. Prefix queries for <code>ca</code> return <code>car, card, cat</code> in lexicographic order.</p>
+    <p>Inserting <code>cab</code> reuses c and a and creates one new b node; the trie then has 10 nodes, and <code>cab</code> becomes terminal.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The blue node is the current prefix; green marks a terminal word or a newly created node, and red marks either a missing edge or a node that is only a prefix. The matched-character readout equals the depth reached, not the query length. Inserting `card` should create no node because the path already exists; inserting `care` creates exactly one new `e` node. A word can be terminal while also having children: `car` and `do` show both roles at once.
+:::
+
+## Implementation
+
+```python
+class TrieNode:
+    __slots__ = ("children", "terminal")
+
+    def __init__(self) -> None:
+        self.children: dict[str, "TrieNode"] = {}
+        self.terminal = False
+
+
+class Trie:
+    def __init__(self) -> None:
+        self.root = TrieNode()
+
+    def insert(self, word: str) -> None:
+        node = self.root
+        for character in word:
+            child = node.children.get(character)
+            if child is None:
+                child = TrieNode()
+                node.children[character] = child
+            node = child
+        node.terminal = True
+
+    def _walk(self, text: str) -> TrieNode | None:
+        node = self.root
+        for character in text:
+            node = node.children.get(character)
+            if node is None:
+                return None
+        return node
+
+    def search(self, word: str) -> bool:
+        node = self._walk(word)
+        return node is not None and node.terminal
+
+    def starts_with(self, prefix: str) -> bool:
+        return self._walk(prefix) is not None
+
+    def words_with_prefix(self, prefix: str) -> list[str]:
+        node = self._walk(prefix)
+        if node is None:
+            return []
+        result: list[str] = []
+
+        def collect(current: TrieNode, text: str) -> None:
+            if current.terminal:
+                result.append(text)
+            for character in sorted(current.children):
+                collect(current.children[character], text + character)
+
+        collect(node, prefix)
+        return result
+
+
+trie = Trie()
+for word in ["cat", "car", "card", "dog", "do"]:
+    trie.insert(word)
+
+assert trie.search("car") is True
+assert trie.search("ca") is False
+assert trie.starts_with("ca") is True
+assert trie.starts_with("care") is False
+assert trie.words_with_prefix("ca") == ["car", "card", "cat"]
+assert trie.words_with_prefix("do") == ["do", "dog"]
+assert trie.words_with_prefix("z") == []
+
+trie.insert("care")
+assert trie.search("care") is True
+assert trie.words_with_prefix("ca") == ["car", "card", "care", "cat"]
+```
+
+`_walk` is the shared primitive: it returns the node for a string, or `None` when an edge is missing. `search` adds the terminal check, `starts_with` does not, and `words_with_prefix` walks once and then explores the subtree. `collect` sorts the child characters so the output is deterministic and lexicographic; without sorting, dictionary iteration order would decide the output order.
+
+`__slots__` avoids a per-node instance dictionary, which matters because a trie allocates one object per distinct prefix. Even so, a Python dict and object header per node are large; a hash set of whole strings is often smaller when prefix queries are not needed.
+
+Counting nodes confirms the sharing:
+
+```python
+def count_nodes(node: TrieNode | None) -> int:
+    if node is None:
+        return 0
+    return 1 + sum(count_nodes(child) for child in node.children.values())
+
+
+assert count_nodes(trie.root) == 10   # 9 shared nodes plus the e from "care"
+assert count_nodes(TrieNode()) == 1
+```
+
+Deletion is not shown as a method because the interesting part is the cleanup: clear `terminal`, then remove nodes on the path back to the root that have no children and are not terminal. Removing a shared prefix used by another word would corrupt that word, so pruning must stop at the first node that still has children or another terminal use. The path length bounds deletion at $O(\lvert w\rvert)$.
+
+## Complexity
+
+| Structure | Search $w$ | Insert $w$ | List prefix $p$ | Space |
+|:----------|:-----------|:-----------|:----------------|:------|
+| trie | $O(\lvert w\rvert)$ | $O(\lvert w\rvert)$ | $O(\lvert p\rvert + S)$ | $O(\text{distinct prefixes})$ |
+| hash set | $O(\lvert w\rvert)$ expected | $O(\lvert w\rvert)$ expected | $O(n\lvert p\rvert)$ scan | $O(\text{total characters})$ |
+| sorted array | $O(\lvert w\rvert\log n)$ | $O(n)$ shift | $O(\lvert p\rvert\log n + \text{output})$ | $O(\text{total characters})$ |
+
+Here $n$ is the number of keys, $S$ is the number of nodes in the matched subtree, and $L$ is the maximum key length. The trie's advantage is not asymptotically faster exact search than a hash set; it is that prefix structure is explicit, so a prefix query does not scan unrelated keys. The price is pointer or dictionary overhead per node and a potentially large number of nodes for keys with little shared structure.
+
+A trie is a good fit when the alphabet is small, keys share prefixes, and prefix or lexicographic operations are frequent. A hash set is simpler and usually faster for exact membership with long, unrelated keys. A sorted array or a balanced search tree is better when the key set changes rarely and binary search plus a range scan is enough.
+
+### Where tries pay off
+
+| Application | Query the trie answers directly |
+|:------------|:--------------------------------|
+| Autocomplete | every stored word with a given prefix |
+| Spell checking | exact membership, with cheap prefix suggestions when the word is absent |
+| IP routing | the longest stored prefix that matches an address |
+| Word games | whether a rack of letters can extend a partial word along a path |
+| Binary trie | maximum XOR with a value, by choosing the opposite bit at each level |
+
+The last row is not a string trie: the alphabet is `{0, 1}` and the key is a fixed-width binary number. The node model and the walk are the same, which is why the same structure reappears in bitwise algorithms (D24).
+
+## Patterns and pitfalls
+
+- **Terminal flag is not optional.** Without it, every existing path would look like a word, and `ca` would be indistinguishable from `car`. The flag is the difference between a word and a prefix.
+- **The empty string is a valid key.** Its terminal flag lives on the root. Decide explicitly whether the empty string is allowed; most dictionaries do not store it, but word games sometimes do.
+- **Normalise before inserting.** Case folding, Unicode normalisation and whitespace rules must be applied consistently to insertions and queries, or `Car` and `car` become different keys.
+- **Deletion must prune carefully.** A node shared by another word must not be removed. Clear the terminal flag first, then prune only childless, non-terminal nodes on the path back to the root.
+- **Dense arrays versus dictionaries.** A 26-way array per node is fast for lowercase English but wastes memory; a dictionary adapts to sparse alphabets but pays hashing overhead. Both are valid; choose from the alphabet and the workload.
+- **Output can dominate.** Listing every word under a short prefix such as `a` is inherently proportional to the subtree, not to the prefix length. Report the output-sensitive bound.
+- **Unsorted child iteration is not lexicographic.** Python dictionaries preserve insertion order, not alphabetical order; sort the keys if the API promises sorted results.
+- **A trie is not a hash set with a prefix method.** Storing all suffixes, or scanning all keys to test a prefix, changes the complexity; the trie's gain comes from shared paths.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+Returning true for `search("ca")` because the path `c → a` exists. The path proves only that some stored word begins with `ca`; it does not prove that `ca` itself was inserted. Check the terminal flag at the final node, and keep `starts_with` as a separate operation.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Implement a trie and explain why search is O(L), not O(n).</summary>
+
+Each character follows one child edge, so the loop runs once per character and does not depend on how many keys are stored. The node reached after $L$ steps is the unique node for that string; its terminal flag decides membership. The cost is $O(L)$ time and $O(1)$ extra space beyond the query string, while the trie itself uses space proportional to the distinct prefixes.
+</details>
+
+<details>
+<summary>Design a data structure that supports search with '.' matching any single character.</summary>
+
+Store a trie and recurse over the query. A normal character follows one edge; a `.` tries every child at that position. The worst case branches over the alphabet at each wildcard, so the cost is $O(\alpha^k)$ for $k$ wildcards in the worst case, or $O(L)$ when there are none. Memoise states if the same node and position can be reached repeatedly.
+</details>
+
+<details>
+<summary>Find the longest common prefix of a set of strings.</summary>
+
+Insert all strings into a trie, then walk down from the root while exactly one child exists and that node is not terminal. The path length is the longest common prefix. Building the trie costs the total input length; the walk costs the answer length. Alternatively, compare the first and last strings after sorting, which costs $O(n\log n)$ for the sort.
+</details>
+
+<details>
+<summary>Why is a binary trie useful for maximum XOR?</summary>
+
+Insert the binary representation of every number into a trie of bits, most significant first. To maximise $x \oplus y$ for a query $x$, walk from the root choosing the opposite bit whenever that child exists; this greedily makes the highest differing bit as large as possible. Each query costs the number of bits, $O(\log M)$ for values below $M$.
+</details>
+
+<details>
+<summary>When is a hash set a better choice than a trie?</summary>
+
+When the workload is exact membership only, keys are long and share few prefixes, and memory matters. A hash set stores each key once with expected $O(L)$ lookup and no per-node overhead. A trie wins when prefix queries, lexicographic enumeration or shared-prefix storage are central, or when the alphabet is small and the key set is dense in prefix space.
+</details>
+
+### Practice problems
+
+1. **Easy — trace insertion.** Insert `cart`, `carbon` and `car` into the running trie. How many new nodes does each insertion create?
+2. **Easy — prefix versus word.** For the running trie, list every query that is a prefix but not a word.
+3. **Medium — count prefixes.** Given a trie, count how many stored words have a given string as a prefix without listing them. Store subtree counts in each node.
+4. **Medium — replace words.** Given a dictionary and a sentence, replace each word by the shortest dictionary prefix that matches it. Use a trie and stop at the first terminal node.
+5. **Medium — delete and prune.** Implement deletion with pruning and test removing `car` when `card` remains, then removing `card`.
+6. **Hard — autocomplete ranking.** Return the top three completions of a prefix by stored frequency. Explain why a plain trie needs an extra ranking structure at each node and what it costs.
+
+<details>
+<summary>Solution: insert cart, carbon, car</summary>
+
+`cart` reuses c, a, r and creates t: one new node. `carbon` reuses c, a, r, then creates b, o, n: three new nodes. `car` reuses the existing path and only sets the terminal flag at r; it creates no node. The order matters for the flag but not for the node count.
+</details>
+
+<details>
+<summary>Solution: delete car when card remains</summary>
+
+Clear `terminal` at the `car` node. That node still has the child `d`, so pruning stops immediately; `card` remains searchable. Deleting `card` clears its terminal flag and removes the `d` node, but `car` now has no children and is still not terminal, so it can also be pruned. Continue upward only while each node has no children and is not terminal.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Node model | `children` maps a character to a child; `terminal` marks the end of a stored word. |
+| Invariant | A word is stored iff its character path exists and the final node is terminal. |
+| Costs | Insert, search and prefix check are $O(L)$; listing a prefix is $O(L+S)$ for $S$ subtree nodes. |
+| Word versus prefix | A path can exist without being a word; `search` checks `terminal`, `starts_with` does not. |
+| Space and sharing | Proportional to distinct prefixes, at most $1+\sum\lvert w_i\rvert$; a new shared prefix creates only the missing suffix. |
+| Deletion | Clear `terminal`, then prune childless non-terminal nodes upward, stopping at any shared node. |
+| Connection | D14 supplies the path/tree vocabulary; D17 uses queues and stacks to traverse graphs that are not trees. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: word versus prefix">
+<script type="application/json">
+{
+  "question": "The path for \"ca\" exists in a trie, but its node has terminal = false. What is true?",
+  "options": [
+    {"text": "\"ca\" is a prefix of some stored word but is not itself stored.", "correct": true, "why": "Path existence proves the prefix; the terminal flag is what records that the exact string was inserted."},
+    {"text": "\"ca\" must be stored, because its path exists.", "correct": false, "why": "Paths are created for every prefix of every inserted word, so path existence alone does not mark a word."},
+    {"text": "\"ca\" and every word below it are absent.", "correct": false, "why": "The subtree below the node may still contain terminal nodes for longer words."}
+  ],
+  "hint": "Separate the two facts a trie records: reachability and terminality."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: prefix query cost">
+<script type="application/json">
+{
+  "question": "Why does listing every word under a prefix cost more than O(L)?",
+  "options": [
+    {"text": "The walk costs O(L), but the traversal must visit the matched subtree, whose size can be much larger than L.", "correct": true, "why": "Output-sensitive cost is O(L + S); a one-character prefix can own almost the entire trie."},
+    {"text": "Each stored word must be compared with the prefix, which costs O(nL).", "correct": false, "why": "That is the hash-set scan; a trie reaches the prefix node directly and reads only its subtree."},
+    {"text": "Sorting the output costs O(n log n) and dominates the query.", "correct": false, "why": "A depth-first traversal in sorted child order is already lexicographic and costs O(S), not a comparison sort."}
+  ],
+  "hint": "Separate the cost of reaching the prefix node from the cost of reading its subtree."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Trie flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What does a trie node store?", "back": "A map from character to child node and a boolean terminal flag marking the end of a stored word."},
+    {"front": "What string does the root represent?", "back": "The empty string ε; its terminal flag records whether the empty string is stored."},
+    {"front": "How does search differ from starts_with?", "back": "Search walks the path and requires the final node to be terminal; starts_with only requires the path to exist."},
+    {"front": "What is the cost of insert and search for a key of length L?", "back": "O(L) time and O(1) extra space beyond the key and the trie, because one edge is followed per character."},
+    {"front": "What is the cost of listing words under a prefix p?", "back": "O(|p| + S), where S is the number of nodes in the matched subtree; this is output-sensitive."},
+    {"front": "How many nodes does a trie use?", "back": "At most 1 + sum of key lengths, or the number of distinct prefixes plus one; shared prefixes reduce it."},
+    {"front": "Why can a hash set be smaller than a trie in Python?", "back": "A hash set stores one object per key, while a trie stores a dictionary and object per distinct prefix, which is heavy for short or unrelated keys."},
+    {"front": "How do you delete a word from a trie?", "back": "Clear the terminal flag, then remove childless non-terminal nodes upward; stop at any node that has children or is terminal for another word."},
+    {"front": "When does a trie beat a hash set?", "back": "When prefix queries, lexicographic enumeration or shared-prefix storage matter, or the alphabet is small and prefixes are dense."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Edward Fredkin, "Trie Memory", *Communications of the ACM* 3(9), 1960 — the original trie proposal.
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — elementary data structures and string-matching context.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — string symbol tables, tries and ternary search tries.
+- Donald E. Knuth, *The Art of Computer Programming, Volume 3: Sorting and Searching* — digital searching.
+
+::: {.lesson-nav}
+[Previous: D15 — Heaps and Priority Queues](heaps-and-priority-queues.qmd) · [Next: D17 — Graphs, BFS and DFS](graph-traversal.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/tries.js"></script>

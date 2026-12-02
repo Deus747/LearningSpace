@@ -1,0 +1,539 @@
+---
+title: "D20 — Disjoint Set Union and Minimum Spanning Trees"
+subtitle: "Grow a cheapest acyclic network with Kruskal or Prim, and maintain connectivity with near-constant union-find."
+description: "Union-find with path compression and union by size, Kruskal and Prim on weighted undirected graphs, the cut and cycle properties, and the difference between an MST and a shortest-path tree."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Implement union-find with path compression and union by size, and state its amortised cost.</li>
+      <li>Trace Kruskal and Prim on the same weighted graph and verify that both produce weight 21.</li>
+      <li>Use the cut property to justify an accepted edge and the cycle property to reject one.</li>
+      <li>Explain why an MST is not a shortest-path tree, with a counterexample.</li>
+      <li>Choose Kruskal or Prim from graph density, edge order and the data structures already available.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="shortest-paths.qmd">D19 — Shortest Paths</a>: weighted graphs, relaxation and path costs.</li>
+      <li><a href="graph-traversal.qmd">D17 — Graph Traversal</a>: adjacency lists, connected components and visited sets.</li>
+      <li>Sorting, Python classes, <code>heapq</code>, and the definition of a tree as a connected acyclic graph.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A utility company must connect six towns with cable. Every possible link has a cost, and the network must stay connected without redundant loops. Buying every cheap-looking link can create a cycle and waste cable; buying links greedily without checking connectivity can leave two separate islands. The task is to choose exactly $n-1$ edges, keep the graph connected, and minimise the total cost.
+
+Two greedy algorithms solve it from opposite directions:
+
+- **Kruskal** sorts all edges by weight and accepts an edge whenever it joins two currently separate components. Union-find answers that "are these already connected?" question almost instantly.
+- **Prim** grows one tree from a start vertex, always adding the cheapest edge that leaves the tree.
+
+Both rely on the same **cut property**: the lightest edge crossing any cut is safe to include in some minimum spanning tree.
+
+::: {.callout-note}
+## Intuition
+
+Maintain a forest. At each step, add the cheapest edge that does not create a cycle. A cycle would be redundant: it connects vertices that are already connected and adds positive or zero cost. The cut property says the cheapest escape from any set of vertices can never hurt, because exchanging it for a heavier crossing edge of an optimal tree does not increase the total.
+:::
+
+## Formal model and definitions
+
+Let $G=(V,E)$ be a connected undirected graph with edge weights $w(e)\in\mathbb{R}$, $n=\lvert V\rvert$ and $m=\lvert E\rvert$.
+
+A **spanning tree** $T\subseteq E$ is a set of $n-1$ edges that connects every vertex and contains no cycle. Its weight is $w(T)=\sum_{e\in T} w(e)$. A **minimum spanning tree** (MST) is a spanning tree of minimum weight.
+
+A **cut** $(S,V\setminus S)$ partitions the vertices. An edge **crosses** the cut when its endpoints lie on different sides. A cut **respects** a set $A$ of edges when no edge of $A$ crosses it.
+
+Two exchange facts justify the greedy choice:
+
+- **Cut property.** For any cut, a minimum-weight edge crossing it belongs to some MST. If weights are distinct, it belongs to the unique MST.
+- **Cycle property.** On any cycle, an edge that is strictly heavier than every other edge of the cycle belongs to no MST.
+
+For the proof of the cut property, take an MST $T$ that does not contain the lightest crossing edge $e=(u,v)$. Adding $e$ to $T$ creates a cycle, and that cycle must cross the cut again at some edge $f\neq e$. Then $T' = T - f + e$ is a spanning tree with $w(T')\le w(T)$ because $w(e)\le w(f)$. Since $T$ was minimum, $T'$ is also minimum and contains $e$.
+
+The cycle property follows by the same exchange in reverse: if an MST contained the strictly heaviest edge $e$ of a cycle, removing $e$ would split the tree, and the rest of the cycle would supply a lighter edge reconnecting the two sides, contradicting minimality.
+
+Union-find maintains a partition of $\{0,\dots,n-1\}$:
+
+| Operation | Meaning | Cost with both optimisations |
+|:----------|:--------|:-----------------------------|
+| `find(x)` | representative (root) of $x$'s set | amortised $O(\alpha(n))$ |
+| `union(a,b)` | merge the two sets; `False` if already equal | amortised $O(\alpha(n))$ |
+| `count` | number of current components | $O(1)$ |
+
+$\alpha$ is the inverse Ackermann function; for every input that fits in memory, $\alpha(n)\le 4$. Path compression points every visited node directly at the root; union by size attaches the smaller tree under the larger root so the depth stays logarithmic even before compression.
+
+## Visual model
+
+The figure shows the parent forest before and after `find(3)`. Arrows point from a node to its parent; a root points to itself and is drawn as a double ring.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: path compression on a union-find forest</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Two union-find forests before and after path compression; scrolls horizontally on narrow screens">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" role="img" aria-labelledby="fig-dsu-title fig-dsu-desc" style="width:100%;height:auto">
+  <title id="fig-dsu-title">Union-find parent forest before and after find(3)</title>
+  <desc id="fig-dsu-desc">Left: node 3 points to 2, 2 points to 0, 1 points to 0, 4 points to 0, and 5 points to 4. Right: after find(3), nodes 3 and 2 both point directly to 0; the rest are unchanged.</desc>
+  <defs>
+    <marker id="dsu-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, sans-serif" fill="currentColor">
+    <text x="24" y="22" font-size="12" font-weight="700">before find(3)</text>
+    <text x="344" y="22" font-size="12" font-weight="700">after find(3)</text>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.75">
+      <path d="M52 116 L112 62" marker-end="url(#dsu-arrow)"/>
+      <path d="M194 116 L136 62" marker-end="url(#dsu-arrow)"/>
+      <path d="M198 204 L198 132" marker-end="url(#dsu-arrow)"/>
+      <path d="M120 204 L126 66" marker-end="url(#dsu-arrow)"/>
+      <path d="M58 214 L94 214" marker-end="url(#dsu-arrow)"/>
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.7">
+      <circle cx="124" cy="44" r="18"/>
+      <circle cx="124" cy="44" r="23" stroke-dasharray="2 3"/>
+      <circle cx="40" cy="124" r="18"/>
+      <circle cx="206" cy="124" r="18"/>
+      <circle cx="206" cy="214" r="18"/>
+      <circle cx="112" cy="214" r="18"/>
+      <circle cx="40" cy="214" r="18"/>
+    </g>
+    <g font-size="13" font-weight="700" text-anchor="middle">
+      <text x="124" y="49">0</text>
+      <text x="40" y="129">1</text>
+      <text x="206" y="129">2</text>
+      <text x="206" y="219">3</text>
+      <text x="112" y="219">4</text>
+      <text x="40" y="219">5</text>
+    </g>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.75">
+      <path d="M372 116 L432 62" marker-end="url(#dsu-arrow)"/>
+      <path d="M514 116 L456 62" marker-end="url(#dsu-arrow)"/>
+      <path d="M514 202 L454 60" marker-end="url(#dsu-arrow)"/>
+      <path d="M440 204 L442 66" marker-end="url(#dsu-arrow)"/>
+      <path d="M378 214 L416 214" marker-end="url(#dsu-arrow)"/>
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.7">
+      <circle cx="444" cy="44" r="18"/>
+      <circle cx="444" cy="44" r="23" stroke-dasharray="2 3"/>
+      <circle cx="360" cy="124" r="18"/>
+      <circle cx="526" cy="124" r="18"/>
+      <circle cx="526" cy="214" r="18"/>
+      <circle cx="434" cy="214" r="18"/>
+      <circle cx="360" cy="214" r="18"/>
+    </g>
+    <g font-size="13" font-weight="700" text-anchor="middle">
+      <text x="444" y="49">0</text>
+      <text x="360" y="129">1</text>
+      <text x="526" y="129">2</text>
+      <text x="526" y="219">3</text>
+      <text x="434" y="219">4</text>
+      <text x="360" y="219">5</text>
+    </g>
+
+    <g class="role-success" font-size="11.5" font-weight="700">
+      <text x="476" y="90">3 → 0</text>
+      <text x="476" y="104">2 → 0</text>
+    </g>
+    <text x="24" y="248" font-size="10.5" opacity="0.75">Both 2 and 3 lie on the path to root 0.</text>
+    <text x="344" y="248" font-size="10.5" opacity="0.75">The path is flattened; future finds reach 0 in one hop.</text>
+  </g>
+</svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">Path compression rewires every node on the search path to the root. The double ring marks a root, so the structure remains readable without relying on colour.</p>
+</figure>
+```
+
+## Worked trace: Kruskal, Prim and union-find
+
+The running graph has vertices `A`–`F` and nine undirected edges: `AB 2`, `AC 3`, `BC 1`, `BD 4`, `CD 5`, `CE 6`, `DE 7`, `DF 8`, `EF 9`.
+
+Kruskal sorts by weight, then asks union-find whether each edge joins different components.
+
+| Edge | Weight | Roots before | Decision | Components | Total |
+|:-----|-------:|:-------------|:---------|-----------:|------:|
+| BC | 1 | B, C | take | 5 | 1 |
+| AB | 2 | A, {B,C} | take | 4 | 3 |
+| AC | 3 | root of A, root of C: same | reject: cycle | 4 | 3 |
+| BD | 4 | {A,B,C}, D | take | 3 | 7 |
+| CD | 5 | same root | reject: cycle | 3 | 7 |
+| CE | 6 | {A,B,C,D}, E | take | 2 | 13 |
+| DE | 7 | same root | reject: cycle | 2 | 13 |
+| DF | 8 | {A,B,C,D,E}, F | take | 1 | 21 |
+| EF | 9 | same root | reject: cycle | 1 | 21 |
+
+Exactly five edges are accepted, which is $n-1=5$. The total is $1+2+4+6+8=21$.
+
+Prim from `A` grows one tree and repeatedly chooses the cheapest edge leaving it.
+
+| Tree | Crossing edges (weight) | Choose | Total |
+|:-----|:------------------------|:-------|------:|
+| `{A}` | AB 2, AC 3 | AB 2 | 2 |
+| `{A,B}` | AC 3, BC 1, BD 4 | BC 1 | 3 |
+| `{A,B,C}` | AC 3, BD 4, CD 5, CE 6 | BD 4 | 7 |
+| `{A,B,C,D}` | CD 5, CE 6, DE 7, DF 8 | CE 6 | 13 |
+| `{A,B,C,D,E}` | DE 7, DF 8, EF 9 | DF 8 | 21 |
+
+The same five edges appear, but in a different order: `AB, BC, BD, CE, DF`. Kruskal and Prim can return different MSTs when weights tie, but every MST has the same total weight.
+
+Now trace union-find on six elements with union by size. Equal sizes keep the first root, so the winner is deterministic.
+
+| Step | Operation | `parent` after | `size` at roots | Components |
+|:-----|:----------|:---------------|:----------------|-----------:|
+| 0 | initial | `[0,1,2,3,4,5]` | all 1 | 6 |
+| 1 | `union(0,1)` | `[0,0,2,3,4,5]` | 0:2 | 5 |
+| 2 | `union(2,3)` | `[0,0,2,2,4,5]` | 0:2, 2:2 | 4 |
+| 3 | `union(1,3)` | `[0,0,0,2,4,5]` | 0:4 | 3 |
+| 4 | `find(3)` | `[0,0,0,0,4,5]` | 0:4 | 3 |
+| 5 | `union(4,5)` | `[0,0,0,0,4,4]` | 0:4, 4:2 | 2 |
+| 6 | `union(0,4)` | `[0,0,0,0,0,4]` | 0:6 | 1 |
+| 7 | `find(5)` | `[0,0,0,0,0,0]` | 0:6 | 1 |
+
+At step 3 the root of 3 is 2, and `union(1,3)` compares roots 0 and 2. Both have size 2, so the first root 0 wins and 2 is attached under 0. At step 4, `find(3)` walks `3 → 2 → 0` and rewrites both links to 0. At step 7, `find(5)` walks `5 → 4 → 0` and flattens it.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** On the six-city network with **Kruskal**, predict the first three decisions and the final total. Switch to **Prim from A** and predict whether it accepts the same edges in the same order. Then choose **Four equal-weight sides** and compare Kruskal with Prim from `D`; predict whether the edge sets differ and whether the totals do.
+:::
+
+```{=html}
+<div class="lab" id="disjoint-set-union-and-mst-lab">
+  <div class="lab-controls" role="group" aria-label="MST graph, algorithm and start vertex">
+    <label for="disjoint-set-union-and-mst-graph">Graph</label>
+    <select id="disjoint-set-union-and-mst-graph">
+      <option value="network" selected>Six-city network: 6 vertices, 9 edges</option>
+      <option value="ties">Four equal-weight sides: 4 vertices, 6 edges</option>
+    </select>
+    <label for="disjoint-set-union-and-mst-algorithm">Algorithm</label>
+    <select id="disjoint-set-union-and-mst-algorithm">
+      <option value="kruskal" selected>Kruskal: sort edges, union-find</option>
+      <option value="prim">Prim: grow one tree</option>
+    </select>
+    <label for="disjoint-set-union-and-mst-start">Prim start</label>
+    <select id="disjoint-set-union-and-mst-start">
+      <option value="A" selected>A</option>
+    </select>
+  </div>
+
+  <div class="lab-grid">
+    <div id="disjoint-set-union-and-mst-view" aria-label="Weighted graph with accepted and rejected edges"></div>
+    <div id="disjoint-set-union-and-mst-parent" aria-label="Union-find parent array or Prim parent array"></div>
+  </div>
+  <div id="disjoint-set-union-and-mst-second" aria-label="Union-find sizes or Prim best keys"></div>
+
+  <div class="lab-grid" id="disjoint-set-union-and-mst-readouts" aria-label="MST counters"></div>
+  <div id="disjoint-set-union-and-mst-steps"></div>
+  <div id="disjoint-set-union-and-mst-legend"></div>
+
+  <p class="lab-status" id="disjoint-set-union-and-mst-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. On the six-city network, Kruskal takes <code>BC 1, AB 2, BD 4, CE 6, DF 8</code> and rejects <code>AC 3, CD 5, DE 7, EF 9</code>. The total is <code>1+2+4+6+8 = 21</code>.</p>
+    <p>Prim from <code>A</code> takes <code>AB 2, BC 1, BD 4, CE 6, DF 8</code>, also 21. On the four equal-weight sides, Kruskal takes <code>AB, BC, CD</code> (weight 3) while Prim from <code>D</code> takes <code>DA, AB, DC</code> (also weight 3); both are minimum spanning trees.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** Kruskal's parent array starts with one singleton root per vertex and merges two roots per accepted edge; a rejected edge leaves the component count unchanged, although `find` may still compress a path. The component counter falls by exactly one on each acceptance, starting at $n$ and ending at 1 for a connected graph. Prim's second array holds the cheapest known crossing edge for each outside vertex, not a distance from the start; an entry can fall several times before that vertex is added. On the tie graph, both algorithms reach weight 3 but choose different edge sets, which shows that "the MST" is not unique when weights repeat.
+:::
+
+## Implementation
+
+Union-find with path compression and union by size. `find` is iterative so a long chain cannot exhaust the recursion limit.
+
+```python
+class DSU:
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+        self.size = [1] * n
+        self.count = n
+
+    def find(self, x: int) -> int:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != x:      # second pass: compress every node
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a: int, b: int) -> bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.size[ra] < self.size[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+        self.count -= 1
+        return True
+
+
+dsu = DSU(6)
+assert dsu.union(0, 1) is True
+assert dsu.union(2, 3) is True
+assert dsu.union(1, 3) is True
+assert dsu.find(3) == 0
+assert dsu.parent == [0, 0, 0, 0, 4, 5]
+assert dsu.union(4, 5) is True
+assert dsu.union(0, 4) is True
+assert dsu.find(5) == 0
+assert dsu.parent == [0, 0, 0, 0, 0, 0]
+assert dsu.count == 1
+assert dsu.union(0, 3) is False     # already in the same component
+
+
+def kruskal(vertices, edges):
+    """edges: list of (u, v, weight). Returns (mst_edges, total_weight)."""
+    index = {v: i for i, v in enumerate(vertices)}
+    dsu = DSU(len(vertices))
+    mst = []
+    total = 0
+    for u, v, w in sorted(edges, key=lambda e: e[2]):
+        if dsu.union(index[u], index[v]):
+            mst.append((u, v, w))
+            total += w
+    return mst, total
+
+
+network_edges = [
+    ("A", "B", 2), ("A", "C", 3), ("B", "C", 1),
+    ("B", "D", 4), ("C", "D", 5), ("C", "E", 6),
+    ("D", "E", 7), ("D", "F", 8), ("E", "F", 9),
+]
+mst, total = kruskal(["A", "B", "C", "D", "E", "F"], network_edges)
+assert total == 21
+assert {(u, v) for u, v, _ in mst} == {("A", "B"), ("B", "C"), ("B", "D"), ("C", "E"), ("D", "F")}
+assert len(mst) == 5
+```
+
+Kruskal sorts once and asks union-find about each edge; a rejected edge is exactly one whose endpoints already share a root. Prim keeps a key for every vertex outside the tree: the cheapest edge connecting it to the tree. A heap of `(weight, parent, vertex)` entries makes the minimum crossing edge available in logarithmic time.
+
+```python
+import heapq
+
+
+def prim(graph, start):
+    """graph[u] is a list of (v, weight) pairs. Returns (mst_edges, total)."""
+    in_tree = {start}
+    heap = [(w, start, v) for v, w in graph[start]]
+    heapq.heapify(heap)
+    mst, total = [], 0
+
+    while heap and len(in_tree) < len(graph):
+        w, u, v = heapq.heappop(heap)
+        if v in in_tree:
+            continue                     # stale entry: v was added through a cheaper edge
+        in_tree.add(v)
+        mst.append((u, v, w))
+        total += w
+        for to, weight in graph[v]:
+            if to not in in_tree:
+                heapq.heappush(heap, (weight, v, to))
+    return mst, total
+
+
+graph = {
+    "A": [("B", 2), ("C", 3)],
+    "B": [("A", 2), ("C", 1), ("D", 4)],
+    "C": [("A", 3), ("B", 1), ("D", 5), ("E", 6)],
+    "D": [("B", 4), ("C", 5), ("E", 7), ("F", 8)],
+    "E": [("C", 6), ("D", 7), ("F", 9)],
+    "F": [("D", 8), ("E", 9)],
+}
+prim_mst, prim_total = prim(graph, "A")
+assert prim_total == 21
+assert {(u, v) for u, v, _ in prim_mst} == {("A", "B"), ("B", "C"), ("B", "D"), ("C", "E"), ("D", "F")}
+```
+
+The stale-entry check is essential. An outside vertex can receive several successively cheaper keys; when an old `(w, u, v)` is popped after `v` joined the tree, adding it would create a cycle. The `v in in_tree` guard discards that entry.
+
+## Complexity
+
+| Algorithm | Time | Auxiliary space | Best when |
+|:----------|:-----|:----------------|:----------|
+| Kruskal | $O(m\log m + m\,\alpha(n))$ | $O(n)$ for DSU; $O(m)$ if the sorted edge list is copied | Edges are already available or sparse; sorting is acceptable |
+| Prim, binary heap | $O(m\log n)$ | $O(n)$ keys plus $O(m)$ heap entries | Sparse graph, adjacency list available |
+| Prim, array scan | $O(n^2)$ | $O(n)$ | Dense graph with $m=\Theta(n^2)$ |
+| Union-find, both optimisations | $O(\alpha(n))$ amortised per operation | $O(n)$ | Dynamic connectivity, Kruskal, offline queries |
+
+Sorting dominates Kruskal: $m\log m$ can be written $m\log n$ when the graph is simple, because $m\le n(n-1)/2$. The DSU work is effectively linear. Prim with a heap can push up to $m$ entries and pop them, so the bound is $O(m\log n)$, not $O(n\log n)$; the array version trades the heap for a linear scan and wins on dense graphs.
+
+The MST itself needs $n-1$ edges, so the output is $\Theta(n)$ and is not counted as auxiliary if the caller owns it.
+
+## Patterns and pitfalls
+
+- **An MST is not a shortest-path tree.** On the triangle `A–B 1`, `B–C 2`, `A–C 2`, the MST uses `AB` and `AC` (or `AB` and `BC`), total 3. The path from `B` to `C` inside that MST is `B–A–C` with cost 3, while the direct edge `B–C` costs 2. MST minimises the sum over all edges, not distances from one source.
+- **Greedy needs the acyclicity check.** Adding the cheapest remaining edge without union-find can close a cycle: in the running graph, `AC 3` is cheaper than `BD 4`, but `A` and `C` are already connected through `B`.
+- **Unite the roots, not the queried nodes.** `parent[a] = b` without finding roots can create a cycle in the parent forest and break `find`.
+- **Union by size alone is not constant time.** It gives $O(\log n)$ height. Path compression alone gives amortised $O(\log n)$. Both together give $O(\alpha(n))$.
+- **Compression changes parent pointers.** That is intended, but code that stores a root and later assumes the old parent array is stale must call `find` again.
+- **Disconnected graphs have no spanning tree.** Kruskal returns a minimum spanning forest and `count > 1`; Prim stops after the start component. Do not report a spanning tree in that case.
+- **Ties mean multiple MSTs.** Kruskal and Prim may return different edge sets of the same weight. Compare total weight when checking an answer, not an exact edge list, unless the problem asks for a canonical tie-break.
+- **Negative weights are fine for MST.** No negative-cycle issue arises because a tree cannot repeat an edge and the objective is a sum over a fixed-size edge set.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+Using a shortest-path algorithm and calling the result an MST, or using an MST to answer "what is the cheapest route from A to B", are different questions. The triangle above is the smallest counterexample: the MST total is 3 and the shortest `B → C` path costs 2, but the MST path costs 3. State which objective the problem asks for before choosing an algorithm.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why is the lightest edge crossing a cut always safe for some MST?</summary>
+
+Let $e$ be a lightest crossing edge and $T$ an MST not containing $e$. Adding $e$ to $T$ creates a cycle; that cycle crosses the cut at another edge $f$. Replacing $f$ with $e$ keeps $n-1$ edges and connectivity, and the weight does not increase because $w(e)\le w(f)$. So an MST containing $e$ exists. This is the exchange argument behind both Kruskal and Prim.
+</details>
+
+<details>
+<summary>Why does Kruskal need union-find rather than a visited set?</summary>
+
+A visited set answers "have I seen this vertex?", but Kruskal needs "are these two vertices in the same component right now?". Components merge over time, so a static visited flag is wrong. Union-find maintains exactly that partition and supports the merge after each accepted edge.
+</details>
+
+<details>
+<summary>Compare Kruskal and Prim on sparse and dense graphs.</summary>
+
+Kruskal is $O(m\log m)$ from sorting and works well when the edge list is available or the graph is sparse. Prim with a binary heap is $O(m\log n)$ and needs adjacency lists; it avoids sorting all edges. On dense graphs, Prim with an array scan is $O(n^2)$ and often fastest because $m\log n$ is $O(n^2\log n)$ while the scan has small constants.
+</details>
+
+<details>
+<summary>What is the amortised cost of union-find, and what does α(n) mean?</summary>
+
+With path compression and union by size (or rank), a sequence of $m$ operations on $n$ elements costs $O(m\,\alpha(n))$, so each operation is amortised $O(\alpha(n))$. $\alpha$ is the inverse Ackermann function; it is at most 4 for any practical $n$, and it grows so slowly that the bound is effectively constant.
+</details>
+
+<details>
+<summary>Can an MST contain a negative edge? Can it contain a negative cycle?</summary>
+
+Yes to the negative edge: MST algorithms accept the cheapest safe edge regardless of sign. No to a negative cycle as a subgraph, because a spanning tree is acyclic by definition; if the input has a negative cycle, the MST simply ignores the extra edge that would close it.
+</details>
+
+### Practice problems
+
+1. **Easy — one Kruskal step.** On the running graph with `BC` already accepted, which edge does Kruskal consider next, and why is it accepted?
+2. **Easy — DSU find.** Given `parent = [0,0,0,2,4,4]`, trace `find(3)` and write the parent array afterward.
+3. **Medium — tie-breaking.** On the four equal-weight sides, list two different MSTs and verify both have weight 3.
+4. **Medium — cut argument.** For the cut `{A,B}` versus `{C,D,E,F}`, list the crossing edges and identify the lightest one. Does Kruskal take it?
+5. **Hard — dynamic connectivity.** Design a structure that supports adding edges and answering connectivity queries online. State the cost per operation and why deleting an edge is harder.
+
+<details>
+<summary>Solution: find(3) on the given parent array</summary>
+
+Start at 3: `parent[3] = 2`, `parent[2] = 0`, `parent[0] = 0`. The root is 0. Compress the path: set `parent[3] = 0` and `parent[2] = 0`. The array becomes `[0,0,0,0,4,4]`; the set containing 4 and 5 is untouched.
+</details>
+
+<details>
+<summary>Solution: the cut {A,B} versus {C,D,E,F}</summary>
+
+Crossing edges are `AC 3`, `BC 1`, `BD 4`, `CE 6`, `DE 7`, `DF 8` and `EF 9`; the lightest is `BC 1`. Kruskal takes it first. The cut property guarantees that this edge belongs to some MST, and indeed both Kruskal and Prim include it.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| MST | A spanning tree with $n-1$ edges and minimum total weight; it minimises a sum, not source distances. |
+| Cut and cycle | A lightest edge crossing any cut belongs to some MST; a strictly heaviest edge on a cycle belongs to none. |
+| Kruskal | Sort edges by weight; accept when union-find says the endpoints are in different components. $O(m\log m)$. |
+| Prim | Grow one tree; repeatedly add the cheapest crossing edge. $O(m\log n)$ with a heap, $O(n^2)$ with an array scan. |
+| Union-find | `find` with path compression, `union` by size: $O(\alpha(n))$ amortised, $O(n)$ space. |
+| Pitfall | An MST path is not a shortest path; the triangle `AB 1, BC 2, AC 2` is the smallest counterexample. |
+| Connection | D21 applies greedy exchange arguments to scheduling and interval problems. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: the cut property">
+<script type="application/json">
+{
+  "question": "Why is the lightest edge crossing a cut safe to add to an MST?",
+  "options": [
+    {"text": "Adding it to any MST creates a cycle; exchanging it for a heavier crossing edge on that cycle does not increase the total.", "correct": true, "why": "The cycle must cross the cut again. Replacing that other crossing edge with the lightest one keeps a spanning tree and cannot raise the weight."},
+    {"text": "Because it is the cheapest edge in the whole graph, so every MST must contain it.", "correct": false, "why": "The globally cheapest edge need not cross this particular cut, and the guarantee is about a cut, not the whole graph."},
+    {"text": "Because removing any edge from a tree disconnects it, so every edge is safe.", "correct": false, "why": "Every tree edge is a bridge, but not every graph edge can be added without creating a cycle. Safety is about preserving acyclicity."}
+  ],
+  "hint": "Add the edge to a supposed MST and look at the cycle it creates."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: MST versus shortest paths">
+<script type="application/json">
+{
+  "question": "On the triangle AB = 1, BC = 2, AC = 2, what is the MST weight and the shortest B → C path cost?",
+  "options": [
+    {"text": "MST weight 3; shortest B → C cost 2 via the direct edge.", "correct": true, "why": "The MST uses AB and AC (or AB and BC) for 1+2 = 3. The direct edge BC costs 2, which is cheaper than the MST path B–A–C costing 3."},
+    {"text": "MST weight 3; shortest B → C cost 3 along the MST path.", "correct": false, "why": "The direct edge BC exists and costs 2, so the shortest path does not have to follow the MST."},
+    {"text": "MST weight 5; shortest B → C cost 2.", "correct": false, "why": "A spanning tree needs only two edges on three vertices; 1+2 = 3 is already enough."}
+  ],
+  "hint": "Write both trees on three vertices, then compare the direct edge with the tree path."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Union-find and MST flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the cut property in one sentence.", "back": "For any cut, a minimum-weight edge crossing it belongs to some minimum spanning tree."},
+    {"front": "State the cycle property in one sentence.", "back": "On any cycle, an edge strictly heavier than every other edge of the cycle belongs to no MST."},
+    {"front": "What does find(x) return, and what does it change?", "back": "The root of x's set. Path compression rewires every node on the path to point directly at the root."},
+    {"front": "Why union by size rather than arbitrary attachment?", "back": "Attaching the smaller tree under the larger root keeps the height O(log n) before compression and makes the amortised bound O(α(n)) with compression."},
+    {"front": "What are Kruskal's time and space costs?", "back": "O(m log m + m α(n)) time, dominated by sorting, and O(n) auxiliary space for union-find (plus the edge list)."},
+    {"front": "What are Prim's two common implementations and their costs?", "back": "Binary heap with adjacency lists: O(m log n) time, O(n) keys plus O(m) heap entries. Array scan: O(n²) time, O(n) space, better on dense graphs."},
+    {"front": "What happens in Kruskal when the graph is disconnected?", "back": "It returns a minimum spanning forest; the DSU component count stays above 1 because no edge can connect the components."},
+    {"front": "Why can Kruskal and Prim return different edge sets?", "back": "Equal weights create ties. Both return an MST, so the total weight is the same, but the chosen edges can differ."},
+    {"front": "Give the smallest counterexample to 'MST path is a shortest path'.", "back": "Triangle AB = 1, BC = 2, AC = 2. The MST uses AB and AC (weight 3), so its B → C path costs 3, while the direct edge costs 2."},
+    {"front": "What is the total weight of the running six-city MST, and which edges does Kruskal take?", "back": "21: BC 1, AB 2, BD 4, CE 6, DF 8."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — chapters 19 and 21, disjoint sets and minimum spanning trees.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — chapter 4.3, minimum spanning trees, and the lazy Prim implementation.
+- Joseph B. Kruskal, "On the shortest spanning subtree of a graph and the traveling salesman problem", *Proceedings of the American Mathematical Society* 7(1), 1956.
+- Robert C. Prim, "Shortest connection networks and some generalizations", *Bell System Technical Journal* 36(6), 1957.
+- Bernard A. Galler and Michael J. Fischer, "An improved equivalence algorithm", *Communications of the ACM* 7(5), 1964 — early union-find with path compression.
+- Python documentation, `heapq` — the priority queue used by Prim.
+
+::: {.lesson-nav}
+[Previous: D19 — Shortest Paths](shortest-paths.qmd) · [Next: D21 — Greedy Algorithms](greedy-algorithms.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/disjoint-set-union-and-mst.js"></script>

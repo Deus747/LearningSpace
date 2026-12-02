@@ -1,0 +1,467 @@
+---
+title: "P09 — Exceptions, Modules and Context Managers"
+subtitle: "Control the failure path, name module boundaries, and release resources with a context manager."
+description: "The exception hierarchy and matching rule, try/except/else/finally order, chaining, custom exceptions, the import system and packages, and the context-manager protocol."
+categories: [Python]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Predict which <code>except</code>, <code>else</code> and <code>finally</code> suite runs for any path through a <code>try</code> statement.</li>
+      <li>Explain exception matching from the class hierarchy, and chain a new error to its cause.</li>
+      <li>Design a small custom exception hierarchy that callers can catch precisely.</li>
+      <li>Trace what <code>import</code> binds and when a module body executes.</li>
+      <li>Implement and use the context-manager protocol, including suppression.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Functions, scope, classes and dunder methods from P05–P07.</li>
+      <li>Reading a traceback: the last line names the exception, above it is the failing call.</li>
+      <li>The object model from P01: names refer to objects.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A function that turns text into a port number can fail in three ways: the text is not an integer, the integer is outside `1..65535`, or the caller passed the wrong type. Returning `-1` for every failure collapses those cases into one, forces each caller to remember to check, and silently continues when one forgets.
+
+An exception separates the happy path from the failure path: the function raises a typed object and the caller decides where that type is handled. Resources add a second requirement — a file, lock or transaction must be released on **every** exit, including an early `return` or an exception. The `with` statement makes that cleanup part of the scope.
+
+::: {.callout-note}
+## Intuition
+
+A `try` statement is a **guarded region with an ordered list of catchers**. If a statement raises, Python walks outward until some active handler accepts the exception's type. `else` is the "no exception happened" branch, `finally` is the "whatever happened, run this last" branch, and a context manager is the same cleanup idea packaged as an object: `__enter__` sets up, `__exit__` tears down, and `with` guarantees the second call.
+:::
+
+Raise the most specific type that describes the failure, and catch only what you can handle: a bare `except:` also catches `KeyboardInterrupt` and `SystemExit`, which a library almost never wants.
+
+## Formal model
+
+### The hierarchy
+
+Every exception derives from `BaseException`. The direct subclasses split control-flow exits from ordinary errors:
+
+| Type | Parent | Raised when |
+|:-----|:-------|:------------|
+| `BaseException` | — | root of the hierarchy; never raise it directly |
+| `SystemExit`, `KeyboardInterrupt`, `GeneratorExit` | `BaseException` | the interpreter stops, the user interrupts, a generator closes |
+| `Exception` | `BaseException` | ordinary application errors |
+| `ArithmeticError` | `Exception` | numeric failure; parent of `ZeroDivisionError` |
+| `LookupError` | `Exception` | bad key or index; parent of `KeyError`, `IndexError` |
+| `ValueError` | `Exception` | right type, unacceptable value |
+| `TypeError` | `Exception` | operation applied to the wrong type |
+| `OSError` | `Exception` | operating-system call failed |
+| `RuntimeError` | `Exception` | generic runtime failure; parent of `RecursionError` |
+
+`except E` catches `exc` exactly when `issubclass(type(exc), E)` is true. Handlers are tested **top to bottom**; the first match runs and the rest are skipped. `except (A, B)` catches either type. A bare `except:` is `except BaseException:`; `except Exception:` is the usual "all application errors" clause.
+
+### The four suites
+
+| Path through the statement | `except` | `else` | `finally` | Caller sees |
+|:---------------------------|:---------|:-------|:----------|:------------|
+| `try` completes normally | not run | runs | runs | the value or normal continuation |
+| `try` raises, a handler matches | runs | skipped | runs | handler completion, unless the handler raises |
+| `try` raises, no handler matches | not run | skipped | runs | the original exception |
+| `try` completes, `else` raises | not run | starts, then raises | runs | the exception from `else` |
+
+`else` runs only when control reaches the end of the `try` suite without an exception, so a `return`, `break` or `continue` inside `try` skips it while `finally` still runs. An exception raised inside `else` is **outside** the guarded suite, so the same statement's `except` clauses do not catch it.
+
+### Chaining and cleanup order
+
+A new exception raised while another is being handled keeps the old one as `__context__`. `raise New from old` sets `__cause__` explicitly; `raise New from None` hides the implicit context. `finally` runs in every case, and if it raises, returns or breaks, that transfer **replaces** the pending one: the original becomes the new exception's context, or is discarded when `finally` returns.
+
+### Modules, packages and imports
+
+A **module** is an object with a namespace, created by executing a `.py` file once. A **package** is a module backed by a directory; a regular package contains `__init__.py`, a namespace package (PEP 420) does not need one. `sys.modules` maps each fully qualified name to its module object, which is why a second `import` is cheap and does not re-run the body.
+
+| Statement | Name bound in the current namespace | Notes |
+|:----------|:-------------------------------------|:------|
+| `import pkg.mod` | `pkg` | the submodule is reachable as `pkg.mod` |
+| `import pkg.mod as m` | `m` | binds only `m`, not `pkg` |
+| `from pkg.mod import name` | `name` | binds the attribute now; later rebinding in the module is not seen |
+| `from . import sibling` | `sibling` | relative import, valid only inside a package |
+
+The finder checks built-in and frozen modules, then each `sys.path` entry in order: the script's directory, `PYTHONPATH`, the standard library, site-packages. The first match wins, which is why a local `random.py` shadows the standard-library module. `if __name__ == "__main__":` separates "run as a program" from "import as a library".
+
+### The context-manager protocol
+
+`with expr as target:` calls `__enter__()` and binds its return value to `target`. On every exit it calls `__exit__(exc_type, exc, tb)` exactly once:
+
+| Situation | Arguments to `__exit__` | Result |
+|:----------|:------------------------|:-------|
+| body completes | `(None, None, None)` | execution continues after `with` |
+| body raises | `(type, exc, traceback)` | a truthy return suppresses the exception; a falsey return propagates it |
+| `__enter__` raises | `__exit__` is not called | the exception propagates |
+| `__exit__` raises | — | the new exception replaces the body's exception |
+
+Several managers enter left to right and exit right to left, like nested `with` blocks. `contextlib.contextmanager` turns a generator into a manager: code before `yield` is the enter step, code after it is the exit step, and the exception is thrown into the generator at the `yield`, so a `try/finally` around the `yield` guarantees cleanup.
+
+## Worked example: parse a port
+
+One custom exception with two fields, chained to the low-level `ValueError`; `finally` logs every exit so the order is visible.
+
+```python
+log = []
+
+class PortError(ValueError):
+    def __init__(self, text, reason):
+        super().__init__(f"invalid port {text!r}: {reason}")
+        self.text = text
+        self.reason = reason
+
+def parse_port(text):
+    try:
+        port = int(text)
+    except ValueError as exc:
+        log.append("except")
+        raise PortError(text, "not an integer") from exc
+    else:
+        if not 1 <= port <= 65535:
+            raise PortError(text, "outside 1..65535")
+        log.append("else")
+        return port
+    finally:
+        log.append("finally")
+
+assert parse_port("8080") == 8080
+assert log == ["else", "finally"]
+log.clear()
+
+try:
+    parse_port("80x")
+except PortError as exc:
+    assert exc.reason == "not an integer"
+    assert isinstance(exc.__cause__, ValueError)
+else:
+    raise AssertionError("expected PortError")
+assert log == ["except", "finally"]
+
+log.clear()
+try:
+    parse_port("70000")
+except PortError as exc:
+    assert exc.reason == "outside 1..65535"
+    assert exc.__cause__ is None
+else:
+    raise AssertionError("expected PortError")
+assert log == ["finally"]
+```
+
+| Call | `try` | `except` | `else` | `finally` | Result |
+|:-----|:------|:---------|:-------|:----------|:-------|
+| `"8080"` | returns 8080 | not run | appends `else`, returns | appends `finally` | `8080` |
+| `"80x"` | raises `ValueError` | appends `except`, raises `PortError` from it | skipped | appends `finally` | `PortError`, cause `ValueError` |
+| `"70000"` | returns 70000 | not run — the raise happens in `else` | raises `PortError` | appends `finally` | `PortError`, no cause |
+
+The third row is the interview trap: `PortError` is a `ValueError`, yet the local `except ValueError` does not catch it, because the clause guards only the `try` suite. A caller must wrap the call in its own `try`.
+
+## Interactive lab: the exception-flow stepper
+
+The stepper uses a compact variant, `recover_port(text)`, with the same four suites: it recovers from `ValueError` with `port = 0`, so the handled path returns a value instead of raising.
+
+::: {.lab-prediction}
+**Predict first.** For the default program `recover_port("80x")` with `except ValueError`, decide in order: does the handler run, does `else` run, does `finally` run, and what does the function return? Then switch to **no matching handler** and predict what the caller receives. Commit to both answers before pressing **Next step**.
+:::
+
+```{=html}
+<div class="lab" id="p09-lab">
+  <div class="lab-controls" role="group" aria-label="Exception scenario">
+    <label for="p09-scenario">Program</label>
+    <select id="p09-scenario">
+      <option value="clean">try succeeds: else runs, then finally</option>
+      <option value="handled" selected>ValueError caught: else is skipped</option>
+      <option value="unhandled">no matching handler: the exception propagates</option>
+      <option value="else_raises">a raise in else is not caught by the same except</option>
+      <option value="finally_replaces">a raise in finally replaces the original</option>
+    </select>
+  </div>
+
+  <div id="p09-view"></div>
+  <div class="binding-readouts" id="p09-readouts"></div>
+  <div id="p09-steps"></div>
+  <div id="p09-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. For the default program the trace is:</p>
+    <table>
+      <caption>recover_port("80x") with except ValueError</caption>
+      <thead><tr><th>step</th><th>block</th><th>state</th><th>why</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>try</td><td>running</td><td>the guarded suite starts</td></tr>
+        <tr><td>2</td><td>try</td><td>raised ValueError</td><td><code>int("80x")</code> fails</td></tr>
+        <tr><td>3</td><td>except ValueError</td><td>matching</td><td>ValueError is a subclass of ValueError</td></tr>
+        <tr><td>4</td><td>except</td><td>done</td><td>the handler sets port = 0</td></tr>
+        <tr><td>5</td><td>else</td><td>skipped</td><td>else needs a clean try suite</td></tr>
+        <tr><td>6</td><td>finally</td><td>done</td><td>finally runs on every path</td></tr>
+        <tr><td>7</td><td>result</td><td>returns 0</td><td>execution continues after the try statement</td></tr>
+      </tbody>
+    </table>
+    <p>With <code>except KeyError</code> instead, step 3 reports no match, else is skipped, finally runs, and the ValueError propagates to the caller.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The block status is the ground truth: `pending` has not been reached, `running` is executing, `done` finished, `skipped` was bypassed, and `raised` produced the active exception shown on the right. Watch two counterexamples. In **else raises**, the `except ValueError` block is already `skipped` when `else` raises a `ValueError`: handlers guard the `try` suite only. In **finally replaces**, the original `ValueError` is still active when `finally` raises `RuntimeError`, so the result shows `RuntimeError` with `ValueError` as its context. The final readout names the value or the escaping type, so the outcome is readable without colour.
+:::
+
+## Implementation
+
+### A context manager that suppresses one type
+
+`__exit__` receives the exception triple; a truthy return suppresses, a falsey return propagates. This manager suppresses only `ValueError`.
+
+```python
+events = []
+
+class Transaction:
+    def __enter__(self):
+        self.active = True
+        events.append("enter")
+        return self
+    def __exit__(self, exc_type, exc, tb):
+        self.active = False
+        events.append("exit")
+        return exc_type is ValueError
+
+with Transaction() as tx:
+    assert tx.active
+assert events == ["enter", "exit"]
+
+events.clear()
+with Transaction():
+    raise ValueError("suppressed")
+assert events == ["enter", "exit"]
+
+try:
+    with Transaction():
+        raise KeyError("propagated")
+except KeyError:
+    pass
+else:
+    raise AssertionError("KeyError must propagate")
+```
+
+`contextlib.contextmanager` is the generator form: code before `yield` is the enter step, the code after it is the exit step, and a `try/finally` around the `yield` guarantees cleanup. `contextlib.suppress(E)` is the minimal manager for "ignore exactly this type".
+
+### Importing a package
+
+```python
+import sys, tempfile, pathlib, importlib
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    pkg = root / "p09_demo_pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("VERSION = '1.0'\n", encoding="utf-8")
+    (pkg / "core.py").write_text("def twice(n):\n    return 2 * n\n", encoding="utf-8")
+    sys.path.insert(0, str(root))
+    try:
+        import p09_demo_pkg.core as core      # binds core only
+        import p09_demo_pkg                   # binds the package
+        assert p09_demo_pkg.VERSION == "1.0"
+        assert core.twice(21) == 42
+        assert sys.modules["p09_demo_pkg.core"] is core
+
+        import p09_demo_pkg.core as again
+        assert again is core                  # cached; the body did not re-run
+
+        importlib.reload(core)                # explicitly re-executes core.py
+        assert core.twice(2) == 4
+    finally:
+        sys.path.remove(str(root))
+        for name in [key for key in sys.modules
+                     if key == "p09_demo_pkg" or key.startswith("p09_demo_pkg.")]:
+            del sys.modules[name]
+```
+
+`import p09_demo_pkg.core as core` binds `core` but **not** `p09_demo_pkg`; that is why the next line imports the package by name. The `finally` block removes the path entry and the cache entries so the example is repeatable in one process.
+
+## Complexity
+
+| Operation | Time | Auxiliary space | Notes |
+|:----------|:-----|:----------------|:------|
+| `try` body with no exception | $O(1)$ overhead in CPython 3.11+ | none | older versions and other implementations may differ |
+| raising and catching | $O(d)$ to build the traceback, $O(h)$ to match | $O(d)$ while the traceback lives | $d$ is stack depth, $h$ the handler-chain length |
+| `with` block | $O(1)$ calls plus the body | manager-dependent | two method calls per block |
+| first import of a module | $O(\text{module body})$ plus file I/O | the module namespace | executes once per process |
+| cached import | $O(1)$ dictionary lookup | none | `sys.modules[name]` |
+
+Constructing a traceback walks the stack, so raising is far more expensive than a branch; use exceptions for exceptional events, not for half the inputs of a hot parser. A `with` block adds two method calls, irrelevant beside the I/O it usually guards but measurable in a tight numeric loop.
+
+## Patterns and pitfalls
+
+- **Order handlers from specific to general.** `except Exception` before `except KeyError` makes the second clause unreachable.
+- **The exception name is cleared at the end of the handler.** `except ValueError as exc:` deletes `exc` on exit to break a traceback reference cycle; store `str(exc)` or the fields you need.
+- **`finally` can swallow an exception.** A `return`, `break` or `continue` inside `finally` discards the in-flight exception and turns a failure into a value.
+- **A raise in `finally` replaces the original.** The new exception carries the old one as `__context__`; inspect it before blaming the wrong line.
+- **`else` is not protected by `except`.** Put fallible work that should be handled inside the `try`, or give it its own `try`.
+- **`__exit__` must return truthy to suppress.** Forgetting the return value propagates the exception even though cleanup ran; if `__enter__` raises, `__exit__` is skipped.
+- **A module body runs once.** Module-level mutable state is shared by every importer; prefer functions and constants.
+- **Circular imports expose a half-built module.** Import inside the function that needs it, or move the shared definition to a third module.
+- **`from module import name` is a snapshot.** Rebinding `module.name` later does not update the local binding.
+- **Shadowing a standard-library name is silent.** A local `random.py` wins on `sys.path[0]` and breaks unrelated imports.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+A `finally` block that returns a default value turns every exception in its `try` into that value. The caller sees a normal result, the traceback disappears, and the bug surfaces much later. Let `finally` only release resources; put recovery in `except` and let an exception propagate when no handler can fix it.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>In what order do try, except, else and finally run when the try body raises and a handler matches?</summary>
+
+`try` starts; the raise jumps to the first matching `except`; its body runs; `else` is skipped because the `try` suite did not complete normally; `finally` runs last. If the handler raises, the new exception propagates after `finally`.
+</details>
+
+<details>
+<summary>Why is <code>except Exception</code> usually better than a bare <code>except:</code>?</summary>
+
+A bare `except:` catches `BaseException`, including `KeyboardInterrupt`, `SystemExit` and `GeneratorExit`, which prevents a user from stopping the program and can break shutdown. `except Exception:` still catches application errors but lets those control-flow exceptions through.
+</details>
+
+<details>
+<summary>What does <code>raise NewError(...) from exc</code> record?</summary>
+
+It sets `__cause__` on the new exception and marks the cause as explicit. Raising inside a handler without `from` sets `__context__` instead. Both appear in the traceback; `from None` sets `__suppress_context__` so the implicit context is hidden.
+</details>
+
+<details>
+<summary>Why does an exception raised in <code>else</code> escape the same statement's <code>except</code>?</summary>
+
+`else` runs after the `try` suite has completed, so the guarded region is over. The `except` clauses attach to the `try` suite, not to the whole statement. Wrap the `else` body in its own `try` to catch it.
+</details>
+
+<details>
+<summary>When is <code>__exit__</code> called, and what makes it suppress an exception?</summary>
+
+It is called exactly once when the `with` body exits, with `(None, None, None)` on normal completion or `(type, exc, tb)` while an exception propagates. It suppresses the exception only by returning a truthy value, and it is not called if `__enter__` raises.
+</details>
+
+### Practice problems
+
+1. **Easy — predict the log.** Write a `try/except/else/finally` whose `try` body returns, and list which suites append to a log. Check it in the REPL.
+2. **Easy — narrow the catch.** A function calls `int(text)` and catches `Exception`. Give an input that hides a real bug and rewrite the clause.
+3. **Medium — package layout.** Create `app/__init__.py`, `app/io.py` and `app/main.py` where `main.py` imports `io` relatively and runs only under `if __name__ == "__main__":`. State what `python -m app.main` binds.
+4. **Hard — error taxonomy.** Design exceptions for a service with validation, not-found and conflict failures. Make the base class catchable, keep the HTTP status out of the exception, and show a caller that handles two of the three specifically.
+
+<details>
+<summary>Solution sketch: the error taxonomy</summary>
+
+<pre><code>class ServiceError(Exception):
+    """Base class for every failure this service reports."""
+
+class ValidationError(ServiceError):
+    def __init__(self, field, reason):
+        super().__init__(f"{field}: {reason}")
+        self.field = field
+
+class NotFound(ServiceError):
+    pass
+
+class Conflict(ServiceError):
+    pass
+</code></pre>
+
+Callers catch `ValidationError` and `NotFound` where they can respond, and let `ServiceError` reach the top-level handler. The HTTP status belongs to the web layer, which maps types to codes; putting it on the exception couples the domain to one transport.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Matching rule | `except E` catches `exc` iff `type(exc)` is a subclass of `E`; the first matching clause wins. |
+| `else` | Runs only when the `try` suite completes normally; skipped after a raise or an early `return`/`break`/`continue`. |
+| `finally` | Runs on every exit; a `return` or raise inside it replaces the pending transfer. |
+| Chaining | `from exc` sets `__cause__`; a raise during handling sets `__context__`; `from None` hides the context. |
+| Imports | The body executes once; `sys.modules` caches it; `import a.b as m` binds only `m`. |
+| `with` | `__enter__` returns the `as` value; `__exit__(type, exc, tb)` is always called and suppresses on a truthy return. |
+| Cost | No-exception `try` is free in CPython 3.11+; raising costs a traceback walk; cached imports are $O(1)$. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: handler order">
+<script type="application/json">
+{
+  "question": "try: int('x') — which suite runs if the clause is except ValueError?",
+  "options": [
+    {"text": "except runs, else is skipped, finally runs.", "correct": true, "why": "int('x') raises ValueError, the handler matches, and else requires a clean try suite. finally always runs."},
+    {"text": "except runs, else runs, finally runs.", "correct": false, "why": "else never runs after the try suite raises; it is the success-only branch."},
+    {"text": "except runs and finally is skipped because the exception was handled.", "correct": false, "why": "finally runs on every path, including a handled exception."}
+  ],
+  "hint": "Ask which suite is the success branch and which one always runs."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: a raise in else">
+<script type="application/json">
+{
+  "question": "A ValueError is raised inside the else suite. Does the same try statement's except ValueError catch it?",
+  "options": [
+    {"text": "No. The except clauses guard only the try suite.", "correct": true, "why": "else runs after the guarded suite completed, so its exceptions are outside the protection of those handlers."},
+    {"text": "Yes, because the handler is still lexically part of the same try statement.", "correct": false, "why": "Lexical position is not the rule; the handler is attached to the try suite, not to else."},
+    {"text": "Only if the exception is a subclass of the caught type.", "correct": false, "why": "Subclass matching applies to exceptions from the try suite. It does not extend the guarded region to else."}
+  ],
+  "hint": "Where does the guarded region end?"
+}
+</script></div>
+```
+
+<details>
+<summary>Why does <code>finally</code> run before the exception reaches the caller?</summary>
+
+The `finally` suite is part of the statement's cleanup. Python executes it while unwinding, before leaving the statement, so the caller sees the exception only after cleanup completes. If `finally` raises, the new exception replaces the old one and the old becomes its context.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Exceptions, modules and with">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "When does except E catch an exception?", "back": "When type(exc) is a subclass of E. Handlers are tested top to bottom and the first match wins."},
+    {"front": "What is the difference between except: and except Exception:?", "back": "A bare except catches BaseException, including KeyboardInterrupt, SystemExit and GeneratorExit. except Exception catches ordinary application errors only."},
+    {"front": "When does else run?", "back": "Only when the try suite reaches its end without an exception. A return, break or continue in try skips else."},
+    {"front": "What does finally guarantee?", "back": "It runs on every exit from the try statement, including return and propagation. It is skipped only if the process is killed or the interpreter exits abruptly."},
+    {"front": "What is the difference between __cause__ and __context__?", "back": "__cause__ is set explicitly by raise ... from exc. __context__ is set implicitly when a new exception is raised while another is being handled."},
+    {"front": "What does import pkg.mod as m bind?", "back": "Only m, the submodule object. It does not bind pkg; a separate import pkg is needed."},
+    {"front": "What makes a class a context manager?", "back": "__enter__() and __exit__(exc_type, exc, tb). __exit__ is called once on exit and suppresses the exception only if it returns a truthy value."},
+    {"front": "Why does a second import not re-run the module body?", "back": "The module is cached in sys.modules under its dotted name. importlib.reload re-executes it explicitly."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Python 3 documentation, *Errors and Exceptions* and *The try statement* — suite order and matching rules.
+- Python 3 documentation, *The import system* — `sys.path`, `sys.modules`, packages, namespace packages and relative imports.
+- Python 3 documentation, `contextlib` — `contextmanager`, `suppress`, `closing` and `ExitStack`.
+- PEP 343, *The "with" statement*; PEP 3134, *Exception Chaining and Embedded Tracebacks*.
+- Luciano Ramalho, *Fluent Python*, 2nd edition, chapter 18 — `with`, `match` and `else` blocks.
+
+::: {.lesson-nav}
+[Previous: P08 — Iterators, Generators and Decorators](iterators-generators-decorators.qmd) · Next: [P10 — Memory Management, Copying and Garbage Collection](memory-management.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/exceptions-modules-context-managers.js"></script>

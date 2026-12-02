@@ -1,0 +1,510 @@
+---
+title: "D18 — Topological Sort and Cycle Detection"
+subtitle: "Order a dependency graph so every edge points forward, and prove that no order exists exactly when a directed cycle does."
+description: "DAGs and topological order, Kahn's indegree peeling, DFS white-gray-black colouring, back edges as cycle witnesses, cycle detection in directed and undirected graphs, exact traces and costs."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Define a DAG and a topological order, and prove that a topological order exists exactly when the graph is acyclic.</li>
+      <li>Run Kahn's algorithm with an explicit queue of indegree-zero vertices and state what an early empty queue proves.</li>
+      <li>Run colour DFS with white, gray and black states, and identify a back edge as a cycle witness.</li>
+      <li>Detect cycles in directed graphs with colours and in undirected graphs with a parent-aware DFS.</li>
+      <li>State the \(O(V+E)\) cost, the non-uniqueness of the order, and the implementation traps.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="graph-traversal.qmd">D17 — Graph traversal</a>: adjacency lists, BFS/DFS, visited sets.</li>
+      <li><a href="stacks-queues-deques.qmd">D10 — Stacks, queues and deques</a>: FIFO and LIFO frontiers.</li>
+      <li><a href="recursion.qmd">D12 — Recursion</a>: call-stack depth and recursive DFS.</li>
+      <li><a href="time-space-complexity.qmd">D01 — Time and space complexity</a>: stating \(O(V+E)\) without dropping the vertex term.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A build system knows that a library must be compiled before the program that imports it. A course catalogue knows that discrete mathematics must precede algorithms. A package manager knows which dependencies must be installed first. In each case the objects are vertices of a directed graph, and an edge $u\to v$ means "$u$ must come before $v$". The task is to arrange every vertex in a line so that every edge points from left to right: a **topological order**.
+
+The tempting greedy rule is "pick any vertex with no prerequisites, output it, remove it, and repeat". That rule is exactly Kahn's algorithm. The only subtlety is what happens when it stalls: if vertices remain but every one still has an incoming edge, the graph contains a directed cycle and no linear order can satisfy all constraints.
+
+DFS gives a second route. Colour the graph as it dives: white for undiscovered, gray for on the current recursion stack, black for finished. An edge to a gray vertex is an edge back into the current path, which closes a cycle. If no such edge exists, the order in which vertices turn black is a topological order once reversed.
+
+::: {.callout-note}
+## Intuition
+
+Kahn works from **prerequisites to dependents**: a vertex is ready when its last prerequisite is removed. DFS works from **dependents to prerequisites**: a vertex is finished only after everything it points to is finished, so the reverse finish order puts prerequisites first. Both algorithms refute a cycle in the same way: some vertex can never be released.
+:::
+
+## Formal model
+
+A **directed graph** $G=(V,E)$ has edges $(u,v)$ with a direction. The **indegree** of $v$ is the number of edges entering it, $\operatorname{indeg}(v)=|\{u : (u,v)\in E\}|$. A **source** has indegree 0. A **DAG** is a directed acyclic graph.
+
+A **topological order** is a permutation $\pi$ of $V$ such that for every edge $(u,v)\in E$, $\pi(u)<\pi(v)$. In words: every prerequisite appears before the thing that depends on it.
+
+**Theorem.** A directed graph has a topological order if and only if it is acyclic.
+
+*Necessity.* Suppose $(v_1,v_2),\dots,(v_k,v_1)$ is a directed cycle. A topological order would require $\pi(v_1)<\pi(v_2)<\cdots<\pi(v_k)<\pi(v_1)$, which is impossible. So a cyclic graph has no topological order.
+
+*Sufficiency.* A finite non-empty DAG always has a source. If every vertex had indegree at least 1, start anywhere and repeatedly walk backwards along an incoming edge. After $|V|+1$ steps some vertex repeats, and the segment between repeats is a directed cycle, a contradiction. Remove a source $s$ and all its outgoing edges; the remaining graph is still acyclic, so induction on $|V|$ supplies an order for the rest. Prepend $s$. This also proves the greedy rule never gets stuck before the graph is empty.
+
+### Kahn's invariant
+
+Let $R$ be the set of removed vertices. At every step the queue contains exactly the vertices outside $R$ whose current indegree is 0. Removing a vertex $u$ decrements the indegree of each outgoing neighbour; any neighbour that reaches 0 becomes ready and joins the queue.
+
+Each removal appends a vertex whose prerequisites are all already in $R$, so the output order is valid. If the queue empties with $|R|<|V|$, every remaining vertex has positive indegree **inside the remaining graph**. Following incoming edges backwards from any remaining vertex must eventually repeat a vertex, which is a directed cycle.
+
+### DFS colours
+
+| Colour | Meaning |
+|:-------|:--------|
+| White | Not discovered |
+| Gray | Discovered and still on the recursion stack; its descendants are being explored |
+| Black | Finished: every outgoing edge has been fully explored |
+
+An edge $u\to v$ with $v$ gray is a **back edge**: $v$ is an ancestor of $u$ on the current DFS path, so the tree path $v\leadsto u$ plus the edge $u\to v$ is a directed cycle. An edge to a black vertex is not a cycle: that vertex's subtree is complete and cannot reach back into the current path.
+
+If the graph is a DAG, every edge either goes to a white vertex (a tree edge) or to a black one (forward or cross edge). Then $v$ is finished before $u$, so $u$ appears before $v$ in the reverse finish order. Reversing the finish order therefore satisfies every edge.
+
+### Undirected cycle detection
+
+For an undirected simple graph, run DFS carrying the parent of each vertex. Ignoring the one edge back to the parent, any edge to an already visited vertex closes a cycle. A path has no such edge; a triangle has one. Parallel edges between the same two endpoints need edge identifiers, because skipping "the parent" would skip both copies; D20's disjoint-set structure handles the general case.
+
+## Worked trace and visual model
+
+The running DAG has six courses with prerequisites:
+
+```{mermaid}
+flowchart LR
+  A["A"] --> C["C"]
+  B["B"] --> C
+  B --> D["D"]
+  C --> E["E"]
+  D --> F["F"]
+  E --> F
+```
+
+Every arrow points from a prerequisite to the course that depends on it.
+
+| Vertex | A | B | C | D | E | F |
+|:-------|--:|--:|--:|--:|--:|--:|
+| Indegree | 0 | 0 | 2 | 1 | 1 | 2 |
+| Outgoing | C | C, D | E | F | F | — |
+
+### Kahn's algorithm
+
+Process the queue from the front. When a vertex is removed, decrement each outgoing neighbour and enqueue any neighbour that reaches indegree 0.
+
+| Step | Remove | New indegree-0 vertices | Queue after | Output so far |
+|:-----|:-------|:------------------------|:------------|:--------------|
+| 0 | — | A, B (initial sources) | `[A, B]` | — |
+| 1 | A | — (C: 2 → 1) | `[B]` | A |
+| 2 | B | C (1 → 0), D (1 → 0) | `[C, D]` | A, B |
+| 3 | C | E (1 → 0) | `[D, E]` | A, B, C |
+| 4 | D | — (F: 2 → 1) | `[E]` | A, B, C, D |
+| 5 | E | F (1 → 0) | `[F]` | A, B, C, D, E |
+| 6 | F | — | `[]` | A, B, C, D, E, F |
+
+The output `A, B, C, D, E, F` is one valid topological order. It is not unique: `B, A, C, D, E, F` also works because A and B are independent. Kahn's FIFO queue chooses one of the valid orders, and the choice depends on the initial order and on when neighbours become ready. Sorting the queue, or using a min-heap, produces the lexicographically smallest order instead.
+
+### DFS colouring
+
+Vertices are rooted in sorted order A, B, C, D, E, F.
+
+| Action | Vertex | Stack (gray path) | Finish order |
+|:-------|:-------|:------------------|:-------------|
+| Enter | A | `[A]` | — |
+| Enter | C | `[A, C]` | — |
+| Enter | E | `[A, C, E]` | — |
+| Enter | F | `[A, C, E, F]` | — |
+| Finish | F | `[A, C, E]` | F |
+| Finish | E | `[A, C]` | F, E |
+| Finish | C | `[A]` | F, E, C |
+| Finish | A | `[]` | F, E, C, A |
+| Enter | B | `[B]` | F, E, C, A |
+| Enter | D | `[B, D]` | F, E, C, A |
+| Finish | D | `[B]` | F, E, C, A, D |
+| Finish | B | `[]` | F, E, C, A, D, B |
+
+The finish order is `F, E, C, A, D, B`; reversing it gives `B, D, A, C, E, F`. Both that order and Kahn's order satisfy every edge, as they must. When B explores the edge B→C, C is already black, so there is no cycle: C's subtree is complete and has no edge back to B.
+
+### Add E → A: the graph becomes cyclic
+
+Adding the edge E→A gives A an incoming edge, so the initial indegree vector is `A=1, B=0, C=2, D=1, E=1, F=2` and the queue starts as `[B]`.
+
+| Step | Remove | New indegree-0 | Queue | Output |
+|:-----|:-------|:---------------|:------|:-------|
+| 0 | — | B | `[B]` | — |
+| 1 | B | D (D: 1 → 0) | `[D]` | B |
+| 2 | D | — (F: 2 → 1) | `[]` | B, D |
+
+The queue is empty after 2 of 6 vertices. A, C, E and F all have positive indegree in the remaining graph. Following incoming edges, for example F ← E ← C ← A ← E, repeats E: the cycle is A→C→E→A.
+
+DFS confirms it with a colour. Starting at A: enter A (gray), enter C (gray), enter E (gray), then follow E→A. A is gray, so this is a back edge and the cycle is `A, C, E, A`. A white vertex would mean a new subtree; a black one would be harmless. Only gray means "ancestor on the current path".
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** With the **DAG** and **Kahn**, predict the initial queue and the first three vertices removed. Before switching to **DFS colouring**, predict whether its order will be the same and whether it will still be valid. Then choose **DAG plus E → A** and predict how many vertices Kahn removes before it stops.
+:::
+
+```{=html}
+<div class="lab" id="topological-sort-lab">
+  <div class="lab-controls" role="group" aria-label="Topological algorithm and graph preset">
+    <label for="topological-sort-algorithm">Algorithm</label>
+    <select id="topological-sort-algorithm">
+      <option value="kahn" selected>Kahn: indegree queue</option>
+      <option value="dfs">DFS: white, gray, black</option>
+    </select>
+    <label for="topological-sort-graph">Graph</label>
+    <select id="topological-sort-graph">
+      <option value="dag" selected>DAG: A→C, B→C, B→D, C→E, D→F, E→F</option>
+      <option value="cycle">DAG plus E → A</option>
+    </select>
+    <button type="button" id="topological-sort-reset">Reset</button>
+  </div>
+
+  <div class="lab-grid">
+    <div id="topological-sort-view" aria-label="Directed graph with queue, finish and cycle states"></div>
+    <div id="topological-sort-frontier" aria-label="Kahn queue or DFS recursion stack"></div>
+  </div>
+
+  <div class="lab-grid" id="topological-sort-readouts" aria-label="Topological sort counters"></div>
+  <div id="topological-sort-steps"></div>
+  <div id="topological-sort-legend"></div>
+
+  <p class="lab-status" id="topological-sort-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. On the default DAG, Kahn's algorithm removes vertices in the order <code>A, B, C, D, E, F</code>. DFS colouring finishes them in <code>F, E, C, A, D, B</code>, whose reverse is <code>B, D, A, C, E, F</code>; both orders satisfy every edge.</p>
+    <p>With the added edge E → A, Kahn removes only <code>B, D</code> and then stops: four vertices have positive indegree, and the cycle is <code>A → C → E → A</code>. DFS reaches the same cycle when the edge E → A points to the gray vertex A.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** Kahn's queue holds only ready vertices, and every badge is the current indegree. Removing B frees both C and D at once, so the queue can hold several sources; that is why the order is not unique. DFS shows a different valid order because it finishes a whole dependency chain before trying B. On the cycle preset, Kahn's queue empties with four unprocessed vertices, and DFS marks the cycle edges red when E points back to gray A. Colour alone is not the signal: the back edge is labelled and the status names the cycle.
+:::
+
+## Implementation
+
+Vertices are 0-based; the running graph maps A–F to 0–5.
+
+```python
+from collections import deque
+
+
+def build_digraph(n, edges):
+    adj = [[] for _ in range(n)]
+    indegree = [0] * n
+    for u, v in edges:
+        adj[u].append(v)
+        indegree[v] += 1
+    for neighbours in adj:
+        neighbours.sort()
+    return adj, indegree
+
+
+def kahn(n, edges):
+    """Return (order, final indegree); order has n entries iff the graph is a DAG."""
+    adj, indegree = build_digraph(n, edges)
+    queue = deque(v for v in range(n) if indegree[v] == 0)
+    order = []
+    while queue:
+        u = queue.popleft()
+        order.append(u)
+        for v in adj[u]:
+            indegree[v] -= 1
+            if indegree[v] == 0:
+                queue.append(v)
+    return order, indegree
+
+
+edges = [(0, 2), (1, 2), (1, 3), (2, 4), (3, 5), (4, 5)]
+order, indegree = kahn(6, edges)
+assert order == [0, 1, 2, 3, 4, 5]
+assert indegree == [0, 0, 0, 0, 0, 0]
+
+cyclic = edges + [(4, 0)]
+order, indegree = kahn(6, cyclic)
+assert order == [1, 3]              # B, D
+assert indegree == [1, 0, 1, 0, 1, 1]
+```
+
+The final indegree vector is the proof: A, C, E and F still have incoming edges, so no topological order exists. `kahn` copies the indegrees, so the caller's edge list is untouched.
+
+```python
+WHITE, GRAY, BLACK = 0, 1, 2
+
+
+def find_cycle(n, edges):
+    """Return a closed cycle path such as [0, 2, 4, 0], or None."""
+    adj, _ = build_digraph(n, edges)
+    colour = [WHITE] * n
+    parent = [-1] * n
+    cycle = None
+
+    def visit(u):
+        nonlocal cycle
+        colour[u] = GRAY
+        for v in adj[u]:
+            if cycle is not None:
+                return
+            if colour[v] == WHITE:
+                parent[v] = u
+                visit(v)
+            elif colour[v] == GRAY:
+                path = [u]
+                current = u
+                while current != v:
+                    current = parent[current]
+                    path.append(current)
+                path.reverse()
+                path.append(v)
+                cycle = path
+        if cycle is None:
+            colour[u] = BLACK
+
+    for root in range(n):
+        if colour[root] == WHITE and cycle is None:
+            visit(root)
+    return cycle
+
+
+def dfs_topological(n, edges):
+    """Return the reversed finish order, raising on a cycle."""
+    adj, _ = build_digraph(n, edges)
+    colour = [WHITE] * n
+    finish = []
+
+    def visit(u):
+        colour[u] = GRAY
+        for v in adj[u]:
+            if colour[v] == WHITE:
+                visit(v)
+            elif colour[v] == GRAY:
+                raise ValueError("graph contains a directed cycle")
+        colour[u] = BLACK
+        finish.append(u)
+
+    for root in range(n):
+        if colour[root] == WHITE:
+            visit(root)
+    finish.reverse()
+    return finish
+
+
+assert dfs_topological(6, edges) == [1, 3, 0, 2, 4, 5]
+assert find_cycle(6, edges) is None
+assert find_cycle(6, cyclic) == [0, 2, 4, 0]      # A -> C -> E -> A
+try:
+    dfs_topological(6, cyclic)
+    raise AssertionError("expected a cycle")
+except ValueError:
+    pass
+```
+
+Recursive DFS states the colour invariant most clearly but uses $O(V)$ stack. Kahn is iterative and avoids Python's recursion limit on long graphs.
+
+```python
+def has_undirected_cycle(n, edges):
+    adj = [[] for _ in range(n)]
+    for u, v in edges:
+        adj[u].append(v)
+        adj[v].append(u)
+    seen = set()
+
+    def visit(u, parent):
+        seen.add(u)
+        for v in adj[u]:
+            if v == parent:
+                continue
+            if v in seen or visit(v, u):
+                return True
+        return False
+
+    for root in range(n):
+        if root not in seen and visit(root, -1):
+            return True
+    return False
+
+
+assert has_undirected_cycle(3, [(0, 1), (1, 2), (2, 0)]) is True
+assert has_undirected_cycle(3, [(0, 1), (1, 2)]) is False
+assert has_undirected_cycle(1, [(0, 0)]) is True
+```
+
+The parent check is exact only for a simple graph. With parallel edges A–B, both copies equal the parent on the second visit and are skipped; use edge identifiers or DSU (D20) then.
+
+## Complexity and comparisons
+
+| Method | Time | Auxiliary space | Cycle output | When it fits |
+|:-------|:-----|:----------------|:-------------|:-------------|
+| Kahn with a queue | $O(V+E)$ | $O(V)$ | Remaining vertices with positive indegree | Streaming build order; easy to make deterministic |
+| Kahn with a min-heap | $O((V+E)\log V)$ | $O(V)$ | Same | Lexicographically smallest order |
+| DFS colouring | $O(V+E)$ | $O(V)$ | Exact cycle path from the back edge | Recursive structure; cycle witness |
+| Undirected parent DFS | $O(V+E)$ | $O(V)$ | Boolean | Simple undirected graphs |
+| Recheck every edge against an order | $O(V+E)$ | $O(V)$ | — | Verifying a candidate order in a test |
+
+Both main algorithms touch every vertex once and every edge once. Building the adjacency list is $O(V+E)$; sorting each neighbour list adds $O(E\log E)$ in the worst case and is used here only to make traces reproducible.
+
+The topological order is not unique. A test that asserts one fixed order must either pin the queue discipline (as this lesson does) or check the edge constraints instead of the exact permutation. Checking constraints is the robust choice.
+
+## Patterns and pitfalls
+
+- **Topological sort is for directed graphs only.** An undirected edge has no before/after direction. Applying Kahn to an undirected graph will usually leave a cycle behind and report a false dependency loop.
+- **Kahn must decrement only outgoing edges.** Decrementing incoming edges, or forgetting to enqueue a vertex that reaches 0, leaves the queue empty prematurely.
+- **An early empty queue proves a cycle, not an error.** The remaining vertices are exactly those blocked by the cycle; report them or extract the cycle for a useful diagnostic.
+- **A visited set alone cannot detect directed cycles.** A DFS can reach a black vertex by a cross edge and still be acyclic. The cycle witness is an edge to a **gray** vertex, which is a back edge to the current path.
+- **Do not paint a vertex black while a descendant is still gray.** A cycle discovered below must propagate up; otherwise the algorithm may finish a vertex that is still part of a cycle.
+- **The undirected parent rule assumes a simple graph.** Parallel edges look like the parent edge; self-loops are cycles and must be handled explicitly.
+- **Recursive DFS costs $O(V)$ stack.** For a chain of $10^5$ vertices, use Kahn or an explicit stack.
+- **Multiple sources are normal.** A DAG can have many indegree-zero vertices; the initial queue is not a single vertex. Disconnected DAGs are handled by the same initial scan.
+- **For the smallest order, replace the queue with a min-heap.** The neighbour update still costs $O(E)$, and each heap operation costs $O(\log V)$.
+
+## Interview questions and practice
+
+<details>
+<summary>Prove that every non-empty DAG has a source.</summary>
+
+Suppose every vertex has indegree at least 1. Start at any vertex and repeatedly move to a predecessor. The graph is finite, so after at most $|V|$ steps a vertex repeats; the segment between the two occurrences is a directed cycle, contradicting acyclicity. Therefore some vertex has indegree 0. Removing it preserves acyclicity, which gives the inductive construction of a topological order.
+</details>
+
+<details>
+<summary>Why does Kahn's algorithm detect a cycle when the queue empties early?</summary>
+
+The queue contains vertices whose indegree within the unremoved graph is 0. If it is empty while vertices remain, every remaining vertex has an incoming edge from another remaining vertex. Following incoming edges backwards indefinitely must repeat a vertex, producing a directed cycle. Conversely, if a cycle exists, each of its vertices always has at least one incoming edge from the cycle, so none can ever reach indegree 0.
+</details>
+
+<details>
+<summary>What exactly does an edge to a gray vertex prove in DFS?</summary>
+
+Gray vertices are exactly the ancestors of the current vertex on the recursion stack. An edge $u\to v$ with $v$ gray closes the path $v\leadsto u$ with $u\to v$, forming a directed cycle. An edge to a black vertex points into an already completed subtree and cannot return to the current path; an edge to white starts a new subtree.
+</details>
+
+<details>
+<summary>How would you solve Course Schedule II?</summary>
+
+Build the prerequisite graph with an edge $a\to b$ when course $a$ must precede $b$, then run Kahn or DFS. Kahn returns the removal order and detects a cycle if fewer than $n$ courses are removed; DFS returns the reverse finish order and detects a cycle on a gray neighbour. Both are $O(V+E)$ time and $O(V+E)$ space including the graph.
+</details>
+
+<details>
+<summary>Is the topological order unique? Give two orders for the running DAG.</summary>
+
+No. A and B are both sources with no edge between them, so `A, B, C, D, E, F` and `B, A, C, D, E, F` are both valid. A unique order requires enough edges to force every pair, which means the DAG contains a Hamiltonian path consistent with the edges. Tests should verify each edge's relative position rather than compare against one arbitrary order.
+</details>
+
+<details>
+<summary>How do you detect a cycle in an undirected graph, and why skip the parent?</summary>
+
+DFS from each unvisited vertex, passing the parent. The edge back to the parent is the tree edge just used and does not create a cycle. Any other edge to an already visited vertex closes a cycle with the tree path. In a simple graph this is correct; parallel edges need edge IDs, and a self-loop is an immediate cycle. DSU offers an alternative: an edge whose endpoints are already in the same set closes a cycle.
+</details>
+
+<details>
+<summary>Return the lexicographically smallest topological order.</summary>
+
+Replace Kahn's FIFO queue with a min-heap of ready vertices. Repeatedly extract the smallest ready vertex, append it, decrement its outgoing neighbours and push any that become ready. Each vertex enters and leaves the heap once, so the cost is $O((V+E)\log V)$ with $O(V)$ extra space. A FIFO queue does not guarantee the smallest order because it may process a larger ready vertex before a smaller one.
+</details>
+
+### Practice problems
+
+1. **Easy — trace Kahn.** On the running DAG, list the queue after each removal and confirm the output satisfies every edge.
+2. **Easy — trace colours.** Run DFS from B first, then A, and write the finish order and the resulting topological order.
+3. **Medium — add a dependency.** Add D→C. Recompute indegrees and give one valid topological order; does the graph remain a DAG?
+4. **Medium — cycle witness.** Add C→B instead of D→C. Which edge does DFS report as the back edge, and what cycle does it close?
+5. **Hard — unique order.** Given a DAG, decide in $O(V+E)$ whether its topological order is unique. (Hint: at every step of Kahn, at most one ready vertex may exist.)
+6. **Hard — longest path.** Using a topological order, compute the length of the longest directed path in a DAG in $O(V+E)$. Explain why processing in topological order makes one pass sufficient.
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| DAG and topological order | A DAG has no directed cycle. A topological order is a permutation with $\pi(u)<\pi(v)$ for every edge $u\to v$, and it exists iff the graph is acyclic. |
+| Kahn | Repeatedly remove an indegree-0 vertex and decrement its outgoing neighbours; queue empty before all removed means a cycle. |
+| DFS colours | White undiscovered, gray on the recursion stack, black finished; a gray target is a back edge and a cycle. |
+| DFS order | Reverse the finish order of an acyclic graph to get a topological order. |
+| Undirected cycle | Parent-aware DFS; an edge to a visited non-parent closes a cycle. Simple graphs only. |
+| Cost and uniqueness | $O(V+E)$ time and $O(V)$ auxiliary space for both algorithms; a min-heap gives $O((V+E)\log V)$. Orders are generally not unique, so verify edge constraints or pin the queue discipline. |
+| Connection | D19 adds edge weights; D20 uses DSU for connectivity and MST, D23 uses topological order for DAG dynamic programming. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: early empty queue">
+<script type="application/json">
+{
+  "question": "Kahn's queue becomes empty after removing 2 of 6 vertices. What follows?",
+  "options": [
+    {"text": "The four remaining vertices have positive indegree, so the graph contains a directed cycle.", "correct": true, "why": "If every remaining vertex has an incoming edge from the remaining graph, following those edges backwards must repeat a vertex, which is a cycle."},
+    {"text": "The graph is a DAG but the queue was initialised with too few sources.", "correct": false, "why": "Kahn initialises the queue with every indegree-zero vertex. If one were missed, the input scan was wrong; under the stated algorithm an early empty queue is exactly the cycle certificate."},
+    {"text": "The remaining vertices are disconnected and can be appended in any order.", "correct": false, "why": "Disconnected vertices with indegree 0 would have entered the queue at initialisation or after a decrement; positive indegree means they are blocked, not merely disconnected."}
+  ],
+  "hint": "What does every remaining vertex have, and what does repeatedly following incoming edges produce?"
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: DFS colours">
+<script type="application/json">
+{
+  "question": "During DFS, an edge points to a vertex that is currently gray. What does that prove?",
+  "options": [
+    {"text": "The target is an ancestor on the current recursion stack, so the edge closes a directed cycle.", "correct": true, "why": "Gray vertices are exactly the active path from the root to the current vertex; an edge back into that path is a back edge."},
+    {"text": "The target is finished, so the graph is a DAG.", "correct": false, "why": "Finished vertices are black, not gray. An edge to a black vertex is a forward or cross edge and is harmless."},
+    {"text": "The target is undiscovered, so the edge is a tree edge.", "correct": false, "why": "Undiscovered vertices are white. An edge to white starts a new subtree; it does not close a cycle."}
+  ],
+  "hint": "Match each colour to its position relative to the recursion stack."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Topological sort flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Define a DAG.", "back": "A directed graph with no directed cycle."},
+    {"front": "Define a topological order.", "back": "A permutation of the vertices such that every edge u -> v has u before v."},
+    {"front": "When does a directed graph have a topological order?", "back": "Exactly when it is acyclic. A cycle would require a vertex to appear before itself."},
+    {"front": "What is Kahn's invariant?", "back": "The queue holds exactly the unremoved vertices whose current indegree is zero."},
+    {"front": "What does an early empty queue in Kahn prove?", "back": "Every remaining vertex has positive indegree, so following incoming edges must repeat a vertex: a directed cycle exists."},
+    {"front": "What do the three DFS colours mean?", "back": "White = undiscovered, gray = on the current recursion stack, black = finished."},
+    {"front": "Which DFS edge proves a directed cycle?", "back": "An edge to a gray vertex: a back edge into the current recursion path."},
+    {"front": "How do you get a topological order from DFS?", "back": "Append each vertex when it turns black, then reverse the finish order."},
+    {"front": "How do you detect a cycle in an undirected graph?", "back": "Parent-aware DFS: an edge to an already visited vertex other than the parent closes a cycle."},
+    {"front": "What is the cost of Kahn, and of the lexicographically smallest variant?", "back": "O(V+E) with a queue; O((V+E) log V) with a min-heap."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — Part VI, topological sort and strongly connected components.
+- Arthur B. Kahn, "Topological sorting of large networks", *Communications of the ACM* 5(11), 1962 — the original indegree-peeling algorithm.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — chapter 4, directed graphs, topological sort and cycle detection.
+- Python documentation, `collections.deque` — O(1) queue operations for Kahn's frontier.
+
+::: {.lesson-nav}
+[Previous: D17 — Graph Traversal](graph-traversal.qmd) · [Next: D19 — Shortest Paths](shortest-paths.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/topological-sort.js"></script>

@@ -1,0 +1,553 @@
+---
+title: "D09 — Linked Lists"
+subtitle: "Relink nodes instead of shifting array cells, and use two pointers to reverse, merge and detect cycles in linear time."
+description: "The node-and-pointer model, traversal, in-place reversal, merging with a dummy node, Floyd cycle detection and the costs of pointer chasing."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Draw the node-and-pointer model and explain why a linked list has no constant-time index.</li>
+      <li>Reverse a singly linked list in place without losing the remaining tail.</li>
+      <li>Merge two sorted lists with a dummy node and no head special case.</li>
+      <li>Detect a cycle with Floyd's slow and fast pointers, then locate its entry.</li>
+      <li>State the time and auxiliary-space cost of each operation.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>D01 — time and space complexity, including auxiliary space and amortised cost.</li>
+      <li>D02 — arrays, indices and contiguous storage.</li>
+      <li>Python classes, references and <code>None</code>.</li>
+      <li>D08 — sorting is useful context for merging ordered sequences.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A Python list stores its elements in one contiguous block. Inserting at the front has to move every later element, so it costs $O(n)$. A linked list stores each value in its own node together with a reference to the next node. Inserting at the front creates one node and changes one reference: $O(1)$, with no shifting.
+
+The trade is real. The $k$-th element is no longer at a computable address; you must follow $k$ links. There is no binary search, and each hop may miss the cache. A linked list is the right structure when you already hold a node and need to splice around it, or when the problem is fundamentally about pointer surgery — reversing, merging, cycle detection, and the queues and stacks of D10.
+
+::: {.callout-note}
+## Intuition
+
+Think of a scavenger hunt: each clue holds a value and the location of the next clue. You cannot jump to clue 7; you follow clues 1 through 6. Changing the hunt means rewriting one clue's "next location", not moving every clue. A final clue points to nothing (`None`), which is how traversal knows to stop.
+:::
+
+## Formal model
+
+A **node** is a pair $(v, p)$: a value $v$ and a pointer $p$ to the next node or to the null reference. A **singly linked list** is either the empty list, written $\bot$, or a node whose pointer is another singly linked list. This recursive definition is exactly the type:
+
+$$
+\text{List} = \bot \;\mid\; \text{Node}(\text{value},\, \text{List}).
+$$
+
+The **head** is a reference to the first node. The **tail** is the last node; its pointer is $\bot$. The **length** $n$ is the number of nodes reachable from the head.
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| `head` | Reference to the first node | node or `None` |
+| `node.next` | Reference to the successor | node or `None` |
+| `n` | Number of nodes | non-negative integer |
+| `i` | Zero-based position | $0 \le i < n$ |
+| `tail` | Last node, with `tail.next is None` | node or `None` |
+
+For an acyclic list the following hold:
+
+1. every node except the tail has exactly one successor;
+2. the tail's pointer is `None`;
+3. following `next` from the head visits every node exactly once and then stops.
+
+A **dummy** (sentinel) node is an extra node placed before the head. It holds no data. Its purpose is to make "insert at the front" and "delete the head" the same code as every other position: start with `tail = dummy`, build the result after it, and return `dummy.next`.
+
+### Costs
+
+| Operation | Time | Auxiliary space | Why |
+|:----------|:-----|:----------------|:----|
+| Access position $i$ | $O(i)$ | $O(1)$ | Follow $i$ links |
+| Search a value | $O(n)$ | $O(1)$ | No order unless sorted |
+| Insert/delete after a known node | $O(1)$ | $O(1)$ | Rewire two pointers |
+| Push at the head | $O(1)$ | $O(1)$ | One new node |
+| Traverse once | $O(n)$ | $O(1)$ | One pointer |
+| Reverse in place | $O(n)$ | $O(1)$ | Three pointers |
+| Merge two sorted lists | $O(n+m)$ | $O(1)$ | Reuse the nodes |
+| Floyd cycle detection | $O(n)$ | $O(1)$ | Two pointers |
+
+The space column counts auxiliary memory. The nodes themselves are the input. A recursive traversal would add $O(n)$ call-stack space, which is why the implementations below are iterative.
+
+## Visual model
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: a singly linked list of four nodes</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="A chain of four nodes, each holding a value and a next pointer; the last pointer is null">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 190" role="img" aria-labelledby="fig-d09-title fig-d09-desc" style="width:100%;height:auto">
+        <title id="fig-d09-title">A singly linked list with head, four nodes and a null terminator</title>
+        <desc id="fig-d09-desc">The head points to node 0 holding 1. Node 0 points to node 1 holding 2, node 1 to node 2 holding 3, node 2 to node 3 holding 4, and node 3 points to null.</desc>
+        <g font-family="system-ui, sans-serif" fill="currentColor">
+          <text x="128" y="34" text-anchor="middle" font-size="12" font-weight="700">head</text>
+          <path d="M128 42v22" stroke="currentColor" stroke-width="1.6" fill="none"/>
+          <path d="M124 60l4 8 4-8z" fill="currentColor"/>
+
+          <g class="role-active">
+            <rect x="96" y="68" width="64" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <text x="128" y="99" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">1</text>
+            <text x="128" y="136" text-anchor="middle" font-size="10.5" opacity="0.7">node 0</text>
+          </g>
+          <g>
+            <rect x="216" y="68" width="64" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <text x="248" y="99" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">2</text>
+            <text x="248" y="136" text-anchor="middle" font-size="10.5" opacity="0.7">node 1</text>
+          </g>
+          <g>
+            <rect x="336" y="68" width="64" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <text x="368" y="99" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">3</text>
+            <text x="368" y="136" text-anchor="middle" font-size="10.5" opacity="0.7">node 2</text>
+          </g>
+          <g>
+            <rect x="456" y="68" width="64" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <text x="488" y="99" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700">4</text>
+            <text x="488" y="136" text-anchor="middle" font-size="10.5" opacity="0.7">node 3 · tail</text>
+          </g>
+
+          <g stroke="currentColor" stroke-width="1.6" fill="none">
+            <path d="M160 92h44"/>
+            <path d="M280 92h44"/>
+            <path d="M400 92h44"/>
+            <path d="M520 92h32"/>
+          </g>
+          <g fill="currentColor">
+            <path d="M204 88l8 4-8 4z"/>
+            <path d="M324 88l8 4-8 4z"/>
+            <path d="M444 88l8 4-8 4z"/>
+            <path d="M552 88l8 4-8 4z"/>
+            <text x="600" y="96" font-size="13" font-weight="700">None</text>
+          </g>
+          <text x="248" y="52" text-anchor="middle" font-size="10.5" opacity="0.7">next</text>
+          <text x="128" y="166" text-anchor="middle" font-size="11" opacity="0.75">The head reference is the only way in.</text>
+          <text x="420" y="166" text-anchor="middle" font-size="11" opacity="0.75">Each box stores a value and one reference; the arrows are those references.</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">The highlighted node is the head. The value 4 lives in the tail, whose <code>next</code> is <code>None</code>. Nothing in the diagram stores the length or the address of node 3; both require traversal.</p>
+</figure>
+```
+
+## Derivation: reversing needs three pointers
+
+Suppose `curr` points at the node being rewired. Its old successor is needed after the rewiring: replacing `curr.next` with `prev` destroys the only reference to the rest of the list. Therefore save it first:
+
+```text
+next = curr.next      # 1. save the rest
+curr.next = prev      # 2. reverse this link
+prev = curr           # 3. advance the reversed prefix
+curr = next           # 4. advance to the saved rest
+```
+
+Before the loop, `prev = None` because the old head becomes the new tail and must point at null. The loop ends when `curr = None`. At that moment `prev` is the old tail and the new head. Every node is visited once, and the three pointers use constant space.
+
+::: {.callout-warning}
+## The order is the algorithm
+
+Writing `curr.next = prev` before saving `curr.next` loses the rest of the list. The first two lines are not interchangeable. This is the single most common linked-list bug.
+:::
+
+## Worked trace: reverse 1 → 2 → 3 → 4
+
+| Step | `prev` | `curr` | Saved `next` | Rewired link | Chain after the step |
+|:-----|:-------|:-------|:-------------|:-------------|:---------------------|
+| start | `None` | node 1 | node 2 | none | 1 → 2 → 3 → 4 |
+| 1 | node 1 | node 2 | node 3 | 1 → `None` | 1; 2 → 3 → 4 |
+| 2 | node 2 | node 3 | node 4 | 2 → 1 | 2 → 1; 3 → 4 |
+| 3 | node 3 | node 4 | `None` | 3 → 2 | 3 → 2 → 1; 4 |
+| 4 | node 4 | `None` | — | 4 → 3 | 4 → 3 → 2 → 1 |
+
+At the end, `curr` is null and `prev` is node 4, the new head. The returned list is `prev`.
+
+### Merge trace with a dummy node
+
+Merge `A = [1, 3, 5]` and `B = [2, 4, 6]`. Use `dummy` as a fixed anchor and `tail` as the last output node:
+
+| Step | Compare | Append | Advance | Output |
+|:-----|:--------|:-------|:--------|:-------|
+| 1 | 1 ≤ 2 | 1 | A → 3 | 1 |
+| 2 | 3 > 2 | 2 | B → 4 | 1 → 2 |
+| 3 | 3 ≤ 4 | 3 | A → 5 | 1 → 2 → 3 |
+| 4 | 5 > 4 | 4 | B → 6 | 1 → 2 → 3 → 4 |
+| 5 | 5 ≤ 6 | 5 | A → `None` | 1 → 2 → 3 → 4 → 5 |
+| 6 | A is `None` | attach 6 | — | 1 → 2 → 3 → 4 → 5 → 6 |
+
+The dummy removes the special case "the first output node becomes the head". The code always appends after `tail`, then returns `dummy.next`.
+
+### Floyd trace on a cycle
+
+Let the list be $1 \to 2 \to 3 \to 4 \to 5 \to 6 \to 3$. Slow moves one link per round, fast moves two.
+
+| Round | Slow | Fast | Note |
+|:------|:-----|:-----|:-----|
+| 0 | 1 | 1 | Both at the head |
+| 1 | 2 | 3 | — |
+| 2 | 3 | 5 | — |
+| 3 | 4 | 3 | Fast wrapped through 6 |
+| 4 | 5 | 5 | Meet |
+
+After the meeting, reset slow to the head and keep fast at the meeting node. Advance both one link per round:
+
+| Round | Slow | Fast |
+|:------|:-----|:-----|
+| 0 | 1 | 5 |
+| 1 | 2 | 6 |
+| 2 | 3 | 3 |
+
+They meet at 3, the first node of the cycle.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** Leave the mode on *Reverse* with values `1, 2, 3, 4`. Before pressing Next, predict which node `head` names after the last frame and how many `next` links have changed. Then switch to *Floyd cycle detection* with `1, 2, 3, 4, 5, 6` and cycle entry node 2: predict whether slow and fast meet at an even or an odd node.
+:::
+
+```{=html}
+<div class="lab" id="linked-lists-lab">
+  <div class="lab-controls">
+    <label for="linked-lists-scenario">Operation</label>
+    <select id="linked-lists-scenario">
+      <option value="reverse" selected>Reverse the chain</option>
+      <option value="traverse">Traverse left to right</option>
+      <option value="cycle">Floyd cycle detection</option>
+    </select>
+  </div>
+
+  <div class="lab-controls">
+    <label for="linked-lists-values">Node values</label>
+    <input id="linked-lists-values" type="text" size="24" value="1, 2, 3, 4">
+    <button type="button" id="linked-lists-apply">Apply values</button>
+    <button type="button" id="linked-lists-reset">Reset</button>
+  </div>
+
+  <div class="lab-controls" id="linked-lists-cycle-row" hidden>
+    <label for="linked-lists-cycle">Last node links back to position</label>
+    <input id="linked-lists-cycle" type="number" min="0" max="3" step="1" value="2">
+  </div>
+
+  <div class="lab-grid">
+    <div id="linked-lists-view" aria-label="Node chain with values, positions and next references"></div>
+    <div id="linked-lists-readouts"></div>
+  </div>
+
+  <div id="linked-lists-legend"></div>
+  <div id="linked-lists-steps"></div>
+  <p class="lab-status" id="linked-lists-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>With the default values <code>1, 2, 3, 4</code>, reversal returns <code>4, 3, 2, 1</code>. The first frame has <code>prev = None</code> and <code>curr = node 0</code>; each step saves <code>curr.next</code>, points <code>curr.next</code> at <code>prev</code>, then moves both pointers forward. At the end <code>prev</code> is node 3 (value 4), the new head.</p>
+    <p>For the cycle example, the tail links back to node 2 (value 3). Slow and fast meet at node 4 (value 5) after four rounds; resetting slow to the head and advancing both finds the cycle entry at node 2 after two more rounds.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** In *Reverse*, the `head` tag stays on node 0 until the final step, even though the chain is being rebuilt; only when `curr` becomes null does `head` move to the old tail. The `next` tag always names the saved successor, which is why the rest of the chain is never lost. In *Floyd cycle detection*, watch the pointer tags: `S` and `F` may pass each other, and the meeting frame is followed by a second phase that starts `S` at the head again. The readout `phase` changes from `walk` to `meet` to `locate` to `done`.
+:::
+
+## Implementation
+
+```python
+class Node:
+    __slots__ = ("value", "next")
+
+    def __init__(self, value, next=None):
+        self.value = value
+        self.next = next
+
+
+def from_values(values):
+    """Build a chain and return its head; the dummy node is discarded."""
+    dummy = Node(None)
+    tail = dummy
+    for value in values:
+        tail.next = Node(value)
+        tail = tail.next
+    return dummy.next
+
+
+def to_values(head):
+    values = []
+    node = head
+    while node is not None:
+        values.append(node.value)
+        node = node.next
+    return values
+
+
+def reverse(head):
+    """Reverse the links in place and return the new head."""
+    prev = None
+    curr = head
+    while curr is not None:
+        nxt = curr.next
+        curr.next = prev
+        prev = curr
+        curr = nxt
+    return prev
+
+
+def merge_sorted(a, b):
+    """Merge two ascending chains by relinking their nodes."""
+    dummy = Node(None)
+    tail = dummy
+    while a is not None and b is not None:
+        if a.value <= b.value:
+            tail.next = a
+            a = a.next
+        else:
+            tail.next = b
+            b = b.next
+        tail = tail.next
+    tail.next = a if a is not None else b
+    return dummy.next
+
+
+def has_cycle(head):
+    slow = fast = head
+    while fast is not None and fast.next is not None:
+        slow = slow.next
+        fast = fast.next.next
+        if slow is fast:
+            return True
+    return False
+
+
+def cycle_entry(head):
+    """Return the first node of the cycle, or None."""
+    slow = fast = head
+    while fast is not None and fast.next is not None:
+        slow = slow.next
+        fast = fast.next.next
+        if slow is fast:
+            break
+    else:
+        return None
+    slow = head
+    while slow is not fast:
+        slow = slow.next
+        fast = fast.next
+    return slow
+
+
+assert to_values(reverse(from_values([1, 2, 3, 4]))) == [4, 3, 2, 1]
+assert to_values(reverse(from_values([]))) == []
+assert to_values(merge_sorted(from_values([1, 3, 5]), from_values([2, 4, 6]))) == [1, 2, 3, 4, 5, 6]
+assert to_values(merge_sorted(from_values([]), from_values([7]))) == [7]
+assert has_cycle(from_values([1, 2, 3])) is False
+
+cyclic = from_values([1, 2, 3, 4, 5, 6])
+tail = cyclic
+while tail.next is not None:
+    tail = tail.next
+tail.next = cyclic.next.next          # node 6 points back to node 3
+assert has_cycle(cyclic) is True
+assert cycle_entry(cyclic).value == 3
+```
+
+`from_values` uses a dummy so an empty input needs no special case. `merge_sorted` relinks the existing nodes instead of allocating new ones; after the call the input heads are no longer the way into the merged chain. `cycle_entry` first finds a meeting point, then proves the entry by moving one pointer from the head and one from the meeting point at the same speed.
+
+### Why Floyd finds the entry
+
+Let the distance from the head to the cycle entry be $x$, and let the meeting point be $y$ links into the cycle of length $c$. When they meet, slow has travelled $x + y$ and fast has travelled $x + y + kc$ for some positive integer $k$. Fast travelled twice as far:
+
+$$
+2(x+y) = x + y + kc \quad\Longrightarrow\quad x + y = kc \quad\Longrightarrow\quad x = kc - y.
+$$
+
+So the distance from the head to the entry, $x$, equals the distance from the meeting point forward to the entry, $kc - y$. Advancing one pointer from the head and one from the meeting point therefore meets at the entry.
+
+## Complexity
+
+| Algorithm | Time | Auxiliary space | Notes |
+|:----------|:-----|:----------------|:------|
+| Traversal | $\Theta(n)$ | $O(1)$ | Follows each link once |
+| Reverse | $\Theta(n)$ | $O(1)$ | Three references |
+| Merge | $\Theta(n+m)$ | $O(1)$ | Reuses nodes; dummy is one extra node |
+| Floyd detection | $\Theta(n)$ | $O(1)$ | Slow advances at most $n$ links |
+| Cycle entry | $\Theta(n)$ | $O(1)$ | Two phases, each linear |
+
+The input nodes occupy $\Theta(n)$ memory, but that is the data structure, not auxiliary space. A recursive reverse or traversal would add $\Theta(n)$ stack frames in the worst case.
+
+## Patterns and pitfalls
+
+- **Save before rewiring.** Every pointer reversal starts with `nxt = curr.next`. If the old successor is no longer needed after the loop, you have lost the list.
+- **Use a dummy when the head can change.** Merging, deleting the head, and partitioning all become uniform when the first output node is `dummy.next`.
+- **Use two pointers for relative position.** Floyd detects cycles; a fast pointer at twice the speed finds the middle; two pointers with a fixed gap find the $n$-th node from the end in one pass.
+- **Return the new head, not the old one.** After reversing, the old `head` is the tail; returning it silently truncates the result to one node.
+- **Distinguish `node` identity from `node.value`.** Floyd compares references (`is` in Python), not values. Equal values in different nodes are not a meeting.
+- **An empty list is a valid list.** Every function above handles `None` without a special branch, except where the result is undefined.
+- **Recursion depth is a real limit.** A recursive traversal of $10^5$ nodes exceeds Python's default recursion limit; prefer the iterative loop.
+
+::: {.callout-warning}
+## Common pitfall: a cycle turns traversal into an infinite loop
+
+`to_values` above assumes an acyclic list. Calling it on the cyclic example never reaches `None`. Before traversing untrusted data, either run `has_cycle` first or bound the loop by a visited set or a step counter. The lab's cyclic chain shows the back edge explicitly so the failure is visible.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Reverse a linked list iteratively and recursively. Compare the costs.</summary>
+
+The iterative version uses `prev`, `curr` and a saved `nxt`, runs in $O(n)$ time and $O(1)$ auxiliary space. The recursive version reverses the tail first, then sets `head.next.next = head` and `head.next = None`; it uses $O(n)$ call-stack space and can overflow on a long list. Prefer iterative unless the interviewer asks for recursion.
+</details>
+
+<details>
+<summary>Find the middle node in one pass. What does "middle" mean for an even length?</summary>
+
+Move `slow` one link and `fast` two links while `fast` and `fast.next` are non-null. For an odd length, `slow` lands on the exact middle. For an even length it lands on the upper median: `[1, 2, 3, 4]` returns node 3. State the convention; the lower median uses a different loop condition.
+</details>
+
+<details>
+<summary>Why does Floyd's algorithm use $O(1)$ space while a visited set uses $O(n)$?</summary>
+
+Floyd stores only two references. A visited set stores every node identity, which is $O(n)$ extra memory. The trade is that Floyd cannot enumerate the cycle nodes; it only detects the cycle and finds the entry.
+</details>
+
+<details>
+<summary>Merge two sorted lists without allocating new nodes. What happens to the inputs?</summary>
+
+Relink the existing nodes: choose the smaller head, append it to the output, and advance that list. The dummy anchor removes the head special case. The input lists are consumed; their nodes now belong to the merged chain, so do not reuse the old heads as if they were independent lists.
+</details>
+
+<details>
+<summary>Remove the $n$-th node from the end in one pass.</summary>
+
+Use a dummy before the head. Advance `fast` $n+1$ links from the dummy, then move `slow` and `fast` together until `fast` is null. `slow` is now just before the node to delete; set `slow.next = slow.next.next` and return `dummy.next`. The dummy handles deleting the original head.
+</details>
+
+<details>
+<summary>Check whether a linked list is a palindrome in $O(n)$ time and $O(1)$ space.</summary>
+
+Find the middle with slow/fast pointers, reverse the second half, compare the two halves node by node, then reverse the second half back to restore the input. The comparison is linear and the reversal is in place. If restoring is not required, omit the final reversal but say so.
+</details>
+
+### Practice problems
+
+1. **Easy — length.** Write `length(head)` iteratively and state its cost.
+2. **Easy — push front.** Insert a value at the head and return the new head.
+3. **Medium — delete a value.** Remove the first node holding `value`, using a dummy to handle the head.
+4. **Medium — merge in place.** Merge two sorted lists and return the head; do not allocate data nodes.
+5. **Medium — intersection.** Given two lists that may share a suffix, return the first shared node using length difference or two pointers.
+6. **Hard — reorder.** Given $1 \to 2 \to \dots \to n$, reorder to $1 \to n \to 2 \to n-1 \to \dots$ in $O(n)$ time and $O(1)$ space.
+
+<details>
+<summary>Solution: reorder a list</summary>
+
+Find the middle, reverse the second half, then merge the first half and the reversed second half by alternating nodes. Each phase is linear and in place, so the total is $O(n)$ time and $O(1)$ auxiliary space. Split carefully for odd lengths; the first half should keep the extra node.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Node model | A node stores a value and a reference to the next node; the tail points to `None`. |
+| Access cost | Position $i$ costs $O(i)$ because links are followed one at a time. |
+| Reverse order | Save `next`, rewire `curr.next = prev`, advance `prev = curr`, `curr = next`. |
+| Dummy node | An extra anchor before the result; return `dummy.next` and avoid head special cases. |
+| Merge cost | $O(n+m)$ time, $O(1)$ auxiliary, reusing the input nodes. |
+| Floyd | Slow 1 step, fast 2; meeting plus a head restart finds the entry in $O(n)$ time, $O(1)$ space. |
+| Cycle danger | Traversal without a guard never terminates on a cyclic list. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: reverse order">
+<script type="application/json">
+{
+  "question": "In the iterative reverse loop, why must curr.next be saved before it is overwritten?",
+  "options": [
+    {"text": "It is the only reference to the rest of the list; overwriting it first loses every later node.", "correct": true, "why": "curr.next is the sole link to the unprocessed tail, so it must be copied into a local variable before the rewiring."},
+    {"text": "It makes the loop run in O(log n) time.", "correct": false, "why": "Saving the pointer does not change the number of visits; the loop is still linear."},
+    {"text": "Python requires a temporary variable for every attribute assignment.", "correct": false, "why": "Python allows direct assignment; the temporary is required by the algorithm, not the language."}
+  ],
+  "hint": "Ask what happens to the nodes after curr if curr.next is replaced by prev."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: Floyd pointers">
+<script type="application/json">
+{
+  "question": "After slow and fast meet inside a cycle, how is the cycle entry found?",
+  "options": [
+    {"text": "Move slow back to the head, keep fast at the meeting node, then advance both one link per round.", "correct": true, "why": "The head-to-entry distance equals the meeting-point-to-entry distance, so equal-speed pointers meet at the entry."},
+    {"text": "Move fast back to the head and advance it two links per round.", "correct": false, "why": "The second phase needs equal speeds from the head and the meeting point, not a speed change."},
+    {"text": "The meeting node is always the entry, so no second phase is needed.", "correct": false, "why": "They meet inside the cycle, not necessarily at its first node; the trace meets at 5 while the entry is 3."}
+  ],
+  "hint": "Use the relation x = kc − y from the derivation."
+}
+</script></div>
+```
+
+<details>
+<summary>Why is merging with a dummy node simpler than handling the head separately?</summary>
+
+Without a dummy, the first appended node must be stored as the result head, and every later append uses a different rule. With a dummy, `tail` always starts at a real node, so `tail.next = chosen` works for every position; the real head is simply `dummy.next`.
+</details>
+
+<details>
+<summary>What is the auxiliary space of an in-place reverse, and what is not counted?</summary>
+
+The auxiliary space is $O(1)$: three references (`prev`, `curr`, `nxt`). The $n$ nodes are the input structure and are not auxiliary. A recursive variant would count its call stack, which is $O(n)$.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Linked list flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Define a singly linked list recursively.", "back": "A list is either None, or a node holding a value and a pointer to another list."},
+    {"front": "What does the tail node point to?", "back": "None. If it points to an earlier node, the list has a cycle."},
+    {"front": "State the three assignments that reverse one link.", "back": "nxt = curr.next; curr.next = prev; prev = curr; curr = nxt."},
+    {"front": "Why use a dummy node?", "back": "It gives the result a fixed anchor so inserting at the head is the same operation as inserting anywhere else; return dummy.next."},
+    {"front": "What is the cost of accessing index i in a linked list?", "back": "O(i) time and O(1) auxiliary space, because each step follows one next reference."},
+    {"front": "What is the time and space cost of Floyd cycle detection?", "back": "O(n) time and O(1) auxiliary space; slow moves one link and fast moves two."},
+    {"front": "After Floyd's pointers meet, how do you find the cycle entry?", "back": "Reset slow to the head, keep fast at the meeting point, then advance both one link until they are the same node."},
+    {"front": "What happens if traversal has no cycle guard on a cyclic list?", "back": "It never reaches None, so it loops forever. Bound the steps or detect the cycle first."},
+    {"front": "Why is merging in place O(1) auxiliary space?", "back": "It relinks the existing nodes and allocates only a dummy anchor; no new data nodes are created."},
+    {"front": "When is a linked list a poor choice compared with a Python list?", "back": "When you need index access, binary search, cache-friendly scans, or less per-element memory overhead."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — chapter 10, elementary data structures, section on linked lists.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — section 1.3, linked lists and bags, queues and stacks.
+- LeetCode problems 206 (reverse), 21 (merge two sorted lists), 141 and 142 (linked-list cycle) — the standard interview variants.
+- Python documentation, *Data model* — references, identity and the `is` operator used by cycle detection.
+
+::: {.lesson-nav}
+[Previous: D08 — Sorting Algorithms](sorting.qmd) · [Next: D10 — Stacks, Queues and Deques](stacks-queues-deques.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lessons/linked-lists.js"></script>

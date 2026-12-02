@@ -1,5 +1,5 @@
 ---
-title: "D13 — Time and Space Complexity"
+title: "D01 — Time and Space Complexity"
 subtitle: "Choose an algorithm from the size of the input, then prove the bound instead of guessing it."
 description: "Big-O, Big-Theta and Big-Omega, operation counting, amortised analysis, space complexity, hidden Python costs and the constraint-to-complexity heuristics used in interviews."
 categories: [DSA]
@@ -536,7 +536,7 @@ Start with capacity 1 and double when full. The copies occur at sizes $1, 2, 4, 
 | Space | Count auxiliary memory and the recursion stack, not just arrays you allocate. |
 | Constraints | $n\le20$ suggests exponential; $n\le2\times10^5$ suggests $O(n\log n)$; $n\le10^7$ suggests $O(n)$. |
 | Hidden costs | `in list`, slicing and string concatenation inside loops turn linear code quadratic. |
-| Connection | Every later lesson states its cost in this vocabulary; D14 applies it to arrays and strings. |
+| Connection | Every later lesson states its cost in this vocabulary; D02 applies it to arrays and strings. |
 :::
 
 ### Recall questions
@@ -611,7 +611,7 @@ Each active call keeps a frame on the call stack. The maximum number of simultan
 - Python Wiki, *TimeComplexity* — the documented costs of built-in list, dict and set operations.
 
 ::: {.lesson-nav}
-[Previous: DSA curriculum](index.qmd) · Next: D14 — Arrays and Strings (planned)
+[Previous: DSA curriculum](index.qmd) · Next: D02 — Arrays and Strings (planned)
 :::
 
 <script src="../../assets/js/lib/core.js"></script>

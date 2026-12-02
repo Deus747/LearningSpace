@@ -1,0 +1,668 @@
+---
+title: "D26 — Advanced String Algorithms"
+subtitle: "Match patterns in linear time with borders, Z-boxes and rolling hashes, and find palindromes from their centres."
+description: "KMP and the prefix function, the Z-function, Rabin–Karp rolling hashes, centre-expansion palindromes, exact costs, proofs and the pitfalls that break each method."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Define a border and compute the prefix function in <code>O(n)</code> without rescanning.</li>
+      <li>Run KMP matching in <code>O(n + m)</code> and explain how overlaps are found.</li>
+      <li>Use the Z-function with a sentinel, and derive its linear-time Z-box invariant.</li>
+      <li>Build substring hashes with a rolling update, and state exactly what a collision can and cannot do.</li>
+      <li>Find the longest palindromic substring by centre expansion, and name the Manacher improvement.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="arrays-and-strings.qmd">D02 — Arrays and strings</a>: zero-based indexing, slicing and loop invariants.</li>
+      <li><a href="hashing.qmd">D03 — Hash tables</a>: expected versus worst-case cost, and why collisions matter.</li>
+      <li><a href="time-space-complexity.qmd">D01 — Time and space complexity</a>: amortised analysis and auxiliary space.</li>
+      <li>Python strings, list comprehensions, and the modulo operator.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Searching for a pattern of length $m$ in a text of length $n$ looks like it should cost $O(nm)$: at every start position, compare up to $m$ characters. That bound is real, not pessimistic. In a text of one million `a`s with the pattern `aaaaab`, every start position with six characters left matches five of them and then fails on the sixth, so a naive search performs just under six million comparisons for a match that never occurs.
+
+The waste is the re-reading. After matching `ababa` and then failing on `c`, a naive search throws away the whole prefix and restarts at the next text character. But the last three characters `aba` are also a prefix of the pattern. A smarter search keeps them and compares the next text character against the fourth pattern character.
+
+```text
+text     a b a b a b a c a b a b a c a
+pattern  a b a b a c a
+                 ↑ mismatch after matching "ababa"
+reuse        a b a          the border "aba" is already matched
+```
+
+The **prefix function** records, for every pattern prefix, the longest proper prefix that is also a suffix. That single table tells the matcher how far to fall back without ever moving backward in the text.
+
+::: {.callout-note}
+## Intuition
+
+A border is a string that reads the same at both ends of a prefix. When a mismatch happens, the longest border already matched is the largest piece of work worth keeping. The prefix function stores the length of that border for every position, so the fallback is a table lookup instead of a restart.
+:::
+
+## Formal model and definitions
+
+Let $\Sigma$ be an alphabet, and let $s$ be a string of length $n$ with characters $s[0], \dots, s[n-1]$. The half-open slice $s[l:r]$ has length $r-l$ and is empty when $l=r$.
+
+| Symbol | Meaning | Range |
+|:-------|:--------|:------|
+| $s[0:k]$ | prefix of length $k$ | $0 \le k \le n$ |
+| $s[i-k+1:i+1]$ | suffix of $s[0:i+1]$ of length $k$ | valid when $k \le i+1$ |
+| $\pi[i]$ | longest proper border of $s[0:i+1]$ | $0 \le \pi[i] \le i$ |
+| $z[i]$ | LCP length of $s$ and $s[i:]$ | $0 \le z[i] \le n-i$ |
+| $B, M$ | hash base and modulus | $B \ge 2$, $M \ge 2$ |
+
+**Prefix function.** For $0 \le i < n$,
+
+$$
+\pi[i] = \max\{\,k : 0 \le k \le i \ \text{and}\ s[0:k] = s[i-k+1:i+1]\,\}.
+$$
+
+The word *proper* matters: the border cannot be the whole prefix $s[0:i+1]$, whose length is $i+1$. Thus $\pi[0]=0$ always, and $\pi[i] \le i$.
+
+**Z-function.** For $1 \le i < n$, $z[i]$ is the length of the longest common prefix of $s$ and the suffix $s[i:]$. We set $z[0]=0$ by convention; some texts set it to $n$, so always check the convention before comparing tables.
+
+**Rolling hash.** Choose a base $B$ and a modulus $M$. For a substring $s[l:r]$ of length $L=r-l$,
+
+$$
+H(l,r) = \sum_{j=0}^{L-1} \operatorname{code}(s[l+j])\,B^{L-1-j} \bmod M.
+$$
+
+Two equal substrings always have equal hashes. Two different substrings may collide, so a hash match is only a candidate until the characters are verified.
+
+**Palindrome.** A string $p$ is a palindrome when $p = \operatorname{reverse}(p)$. A palindrome is fixed by its centre: one character for odd length, or the gap between two characters for even length. A string of length $n$ therefore has $2n-1$ centres.
+
+## Visual model: the border chain
+
+The pattern below is `ababaca`. Its prefix function is `[0, 0, 1, 2, 3, 0, 1]`. At pattern index $i=5$ the character is `c`, and the border length carried in from the previous position is $j=\pi[4]=3$ (`aba`). The matcher compares the next text character with `s[3] = b`; on a mismatch it falls back to $\pi[2]=1$, keeping the shorter border `a`, and then to $\pi[0]=0$.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: π stores the next comparison, not the next start</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Prefix-function values for ababaca with the fallback from index 3 to index 1; scrolls horizontally on narrow screens">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 236" role="img" aria-labelledby="fig-d26-title fig-d26-desc" style="width:100%;height:auto">
+        <title id="fig-d26-title">Prefix function of ababaca and a fallback along the border chain</title>
+        <desc id="fig-d26-desc">The pattern a b a b a c a has prefix-function values 0 0 1 2 3 0 1. Index 5 holds c and is the current position. Index 3 holds b and is the comparison position before the fallback. An arrow from index 3 to index 1 is labelled pi of index 2 equals 1; the next fallback reaches index 0.</desc>
+        <g font-family="system-ui, sans-serif" fill="currentColor">
+          <text x="70" y="22" font-size="12.5" font-weight="700">proper borders of every prefix of ababaca</text>
+
+          <text x="44" y="80" text-anchor="end" font-size="12" opacity="0.75">s</text>
+          <text x="44" y="166" text-anchor="end" font-size="12" opacity="0.75">π</text>
+
+          <g class="role-active">
+            <text x="543" y="46" text-anchor="middle" font-size="11" font-weight="700">i = 5</text>
+            <rect x="514" y="54" width="58" height="42" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="543" y="82" text-anchor="middle" font-size="20" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">c</text>
+            <rect x="514" y="142" width="58" height="36" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="543" y="166" text-anchor="middle" font-size="17" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">0</text>
+          </g>
+          <g class="role-candidate">
+            <text x="321" y="46" text-anchor="middle" font-size="11" font-weight="700">j = 3</text>
+            <rect x="292" y="54" width="58" height="42" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="321" y="82" text-anchor="middle" font-size="20" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">b</text>
+            <rect x="292" y="142" width="58" height="36" rx="8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="321" y="166" text-anchor="middle" font-size="17" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-weight="700">2</text>
+          </g>
+
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="70" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="144" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="218" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="366" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="440" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="70" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+            <rect x="144" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+            <rect x="218" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+            <rect x="366" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+            <rect x="440" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+            <rect x="514" y="54" width="58" height="42" rx="8" opacity="0.8"/>
+            <rect x="514" y="142" width="58" height="36" rx="8" opacity="0.8"/>
+          </g>
+
+          <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="700" text-anchor="middle">
+            <text x="99" y="82">a</text>
+            <text x="173" y="82">b</text>
+            <text x="247" y="82">a</text>
+            <text x="395" y="82">a</text>
+            <text x="469" y="82">a</text>
+            <text x="99" y="166" font-size="17">0</text>
+            <text x="173" y="166" font-size="17">0</text>
+            <text x="247" y="166" font-size="17">1</text>
+            <text x="395" y="166" font-size="17">3</text>
+            <text x="469" y="166" font-size="17">0</text>
+          </g>
+          <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" text-anchor="middle" opacity="0.7">
+            <text x="99" y="112">0</text>
+            <text x="173" y="112">1</text>
+            <text x="247" y="112">2</text>
+            <text x="321" y="112">3</text>
+            <text x="395" y="112">4</text>
+            <text x="469" y="112">5</text>
+            <text x="543" y="112">6</text>
+          </g>
+
+          <g class="role-candidate">
+            <path d="M321 142 C321 118, 173 118, 173 142" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M173 142 l-5 -8 m5 8 l5 -8" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="247" y="122" text-anchor="middle" font-size="11.5" font-weight="700">π[2] = 1</text>
+          </g>
+          <text x="70" y="204" font-size="12">At i = 5, “c” ≠ “b” at j = 3, so set j = π[2] = 1; “c” ≠ “b” again, so set j = π[0] = 0.</text>
+          <text x="70" y="222" font-size="12" opacity="0.78">No border extends, hence π[5] = 0. The fallback chain is 3 → 1 → 0, not 3 → 0.</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">The arrow follows the stored border length, not a character match. Every fallback strictly decreases \(j\), which is why the whole construction is linear.</p>
+</figure>
+```
+
+## Derivation
+
+### The prefix-function recurrence
+
+Suppose $\pi[i-1]=j$: the prefix of length $j$ equals the suffix of $s[0:i]$ of length $j$. To compute $\pi[i]$, try to extend that border with $s[i]$:
+
+- If $s[i]=s[j]$, the border grows to length $j+1$, so $\pi[i]=j+1$.
+- If not, the next candidate is the longest border of the current border, of length $\pi[j-1]$. Repeat until a character matches or $j=0$.
+
+The candidate borders of a prefix form a decreasing chain $j > \pi[j-1] > \pi[\pi[j-1]-1] > \cdots > 0$. Every border that could extend to end at $i$ must be a border of the previous prefix, so the chain contains all candidates. Trying them in decreasing order returns the longest.
+
+```python
+def prefix_function(pattern: str) -> list[int]:
+    pi = [0] * len(pattern)
+    for i in range(1, len(pattern)):
+        j = pi[i - 1]
+        while j > 0 and pattern[i] != pattern[j]:
+            j = pi[j - 1]
+        if pattern[i] == pattern[j]:
+            j += 1
+        pi[i] = j
+    return pi
+
+
+assert prefix_function("ababaca") == [0, 0, 1, 2, 3, 0, 1]
+assert prefix_function("aabaaab") == [0, 1, 0, 1, 2, 2, 3]
+assert prefix_function("aaaa") == [0, 1, 2, 3]
+assert prefix_function("") == []
+```
+
+The `if` after the loop is safe when `pattern` is non-empty: $j < i$, so `pattern[j]` is a valid character. For an empty pattern the loop body never runs.
+
+### Why the prefix-function construction is linear
+
+Let $j$ be the current border length. The only place $j$ grows is the successful comparison, where it grows by one. It starts at $0$ and never exceeds $n-1$. Every fallback sets $j=\pi[j-1]<j$, so it decreases $j$ by at least one. Total decreases cannot exceed total increases plus the initial value, hence the fallbacks across the whole loop number at most $n-1$. The outer loop runs $n-1$ times, so the total work is $O(n)$, not $O(n^2)$.
+
+This is an **amortised** argument: one iteration may fall back many times, but the total over all iterations is bounded.
+
+### KMP matching
+
+Keep $j$ = the length of the longest prefix of the pattern that is a suffix of the text read so far. For each text character:
+
+1. While $j>0$ and the character differs from `pattern[j]`, set $j=\pi[j-1]$.
+2. If the character equals `pattern[j]`, increment $j$.
+3. If $j=m$, record the match ending at the current index, then set $j=\pi[m-1]$ so overlapping matches remain possible.
+
+Step 3 is the one implementations forget. Resetting $j=0$ finds non-overlapping matches only. In `aaaaa` with pattern `aa`, the matches start at $0,1,2,3$; after a match, $\pi[1]=1$ keeps the final `a` available for the next start.
+
+### Z-function and the Z-box
+
+Maintain the rightmost interval $[l,r)$ such that $s[l:r]$ equals a prefix of $s$; this is a Z-box. For a new index $i$:
+
+- If $i \ge r$, no information is available, so compare from scratch.
+- If $i < r$, the characters at $i$ mirror those at $i-l$ inside the box, so start with $z[i]=\min(r-i, z[i-l])$. The $\min$ is necessary because the mirror value may reach past the box, where no information is known.
+
+Then extend by direct comparison and, if the match reaches past $r$, move the box to start at $i$. The right end $r$ never moves left and never exceeds $n$, which gives the $O(n)$ bound.
+
+A pattern search uses a sentinel that does not occur in either string: build $p + \# + t$ and report every text position whose $z$-value is at least $m$. The sentinel prevents a match from spilling out of the pattern into the text.
+
+### Rolling hash algebra
+
+With prefix hashes $P[0]=0$ and $P[k+1]=(P[k]B+\operatorname{code}(s[k])) \bmod M$,
+
+$$
+H(l,r) = \left(P[r] - P[l]\,B^{r-l}\right) \bmod M.
+$$
+
+To slide a window of length $m$ one character to the right:
+
+$$
+H(l+1,r+1) = \bigl((H(l,r) - \operatorname{code}(s[l])\,B^{m-1})\,B + \operatorname{code}(s[r])\bigr) \bmod M.
+$$
+
+Subtraction can produce a negative value in languages where `%` keeps the sign, so normalize with `(x % M + M) % M`.
+
+### Palindrome centres
+
+There are $n$ odd centres (each character) and $n-1$ even centres (each gap), so $2n-1$ expansions. Each expansion compares outward until a mismatch, at most $O(n)$ characters, giving $O(n^2)$ worst-case time and $O(1)$ extra space. Manacher's algorithm maintains the rightmost palindrome and mirrors radii inside it, reducing the total to $O(n)$; the centre-expansion implementation below is the one to know first.
+
+## Worked trace
+
+### Prefix function of `ababaca`
+
+| $i$ | $s[i]$ | $j$ before | Action | $\pi[i]$ |
+|:---:|:------:|:----------:|:-------|:--------:|
+| 0 | a | — | $\pi[0]=0$ by definition | 0 |
+| 1 | b | 0 | `b` ≠ `a`, no border to fall back to | 0 |
+| 2 | a | 0 | `a` = `a`, extend | 1 |
+| 3 | b | 1 | `b` = `b`, extend | 2 |
+| 4 | a | 2 | `a` = `a`, extend | 3 |
+| 5 | c | 3 | `c` ≠ `b`; $j=\pi[2]=1$; `c` ≠ `b`; $j=\pi[0]=0$; `c` ≠ `a` | 0 |
+| 6 | a | 0 | `a` = `a`, extend | 1 |
+
+Exact result: $\pi=[0,0,1,2,3,0,1]$. The longest proper border of the whole pattern has length $1$ (`a`).
+
+### KMP on `ababaca` in `abababacababaca`
+
+| Text index | Character | $j$ before | Decision | $j$ after |
+|:----------:|:---------:|:----------:|:---------|:---------:|
+| 0–4 | `ababa` | 0 | every character extends the prefix | 5 |
+| 5 | `b` | 5 | `b` ≠ `pattern[5] = c`; $j=\pi[4]=3$; then `b` = `pattern[3]` | 4 |
+| 6 | `a` | 4 | extends | 5 |
+| 7 | `c` | 5 | extends | 6 |
+| 8 | `a` | 6 | extends; $j=7=m$ | 7 → match at $8-7+1=2$ |
+| 8 | — | 7 | after the match, $j=\pi[6]=1$ | 1 |
+| 9–14 | `babaca` | 1 | each character extends; second match ends at 14 | 7 → match at $14-7+1=8$ |
+
+The fallback at index 5 is the important one: it reused the border `aba` and avoided re-reading the text. The matches at $2$ and $8$ overlap at text index $8$, and the post-match reset is what finds the second one.
+
+### Z-function of `aaabaab`
+
+| $i$ | Suffix | Known from a Z-box? | Comparisons | $z[i]$ | Box after |
+|:---:|:-------|:--------------------|:------------|:------:|:----------|
+| 1 | `aabaab` | no box | `aa` match, then `b` ≠ `a` | 2 | $[1,3)$ |
+| 2 | `abaab` | inside $[1,3)$, start at $\min(1,2)=1$ | `b` ≠ `a` | 1 | unchanged |
+| 3 | `baab` | outside | `b` ≠ `a` | 0 | unchanged |
+| 4 | `aab` | outside | `aab` matches the prefix | 2 | $[4,6)$ |
+| 5 | `ab` | inside $[4,6)$, start at $\min(1,2)=1$ | `b` ≠ `a` | 1 | unchanged |
+| 6 | `b` | outside | `b` ≠ `a` | 0 | unchanged |
+
+Exact result: $z=[0,2,1,0,2,1,0]$.
+
+### One rolling-hash update
+
+For text `abracadabra`, pattern `abra`, $B=31$, $M=10^9+7$, the pattern hash is $2{,}987{,}536$. The first window `abra` has the same hash. Removing the leading `a` and appending the next character `c`:
+
+$$
+\begin{aligned}
+97 \cdot 31^3 &= 97 \cdot 29{,}791 = 2{,}889{,}727,\\
+2{,}987{,}536 - 2{,}889{,}727 &= 97{,}809,\\
+(97{,}809 \cdot 31 + 99) \bmod (10^9+7) &= 3{,}032{,}178.
+\end{aligned}
+$$
+
+The second window `brac` has hash $3{,}032{,}178$, which differs from the pattern hash, so it is rejected without comparing characters. At starts $0$ and $7$ the hash matches and verification confirms `abra`.
+
+## Interactive lab: build the prefix function
+
+::: {.lab-prediction}
+**Predict first.** With the default pattern `ababaca`, what is $\pi[4]$? At $i=5$, how many fallbacks happen before $\pi[5]$ is assigned? Write both answers down, then step through the trace.
+:::
+
+```{=html}
+<div class="lab" id="advanced-string-algorithms-lab">
+  <div class="lab-controls" role="group" aria-label="Prefix-function example">
+    <label for="d26-pattern">Pattern</label>
+    <select id="d26-pattern">
+      <option value="ababaca" selected>ababaca</option>
+      <option value="aabaaab">aabaaab</option>
+      <option value="abcabcd">abcabcd</option>
+      <option value="aaaa">aaaa</option>
+    </select>
+  </div>
+
+  <div class="lab-grid">
+    <div id="d26-chars" aria-label="Pattern characters, current index i and comparison index j"></div>
+    <div id="d26-pi" aria-label="Prefix-function values with the current index highlighted"></div>
+  </div>
+
+  <div class="lab-grid" id="d26-readouts"></div>
+  <div id="d26-legend"></div>
+  <div id="d26-steps"></div>
+
+  <p class="lab-status" id="d26-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. For the default pattern <code>ababaca</code> the prefix function is
+    <code>[0, 0, 1, 2, 3, 0, 1]</code>. At <code>i = 5</code> the character <code>c</code> fails
+    against <code>s[3] = b</code>; the border falls back to <code>π[2] = 1</code>, fails again against
+    <code>s[1] = b</code>, falls back to <code>π[0] = 0</code>, and finally assigns
+    <code>π[5] = 0</code>. The longest proper border of the whole pattern is the single character
+    <code>a</code>.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The shaded prefix always has length $j$, and the `j` pointer marks the next character to compare, not the next start. At a fallback, $j$ strictly decreases but $i$ does not move. After the final step, the two arrays agree: the displayed $\pi$ values are exactly the table computed by hand. Try `aaaa` to see $j$ grow on every step, then `abcabcd` to see it reset to zero repeatedly.
+:::
+
+## Implementation
+
+The prefix function and KMP matcher are the core pair. The assertions cover the running example, overlaps and the empty pattern.
+
+```python
+def prefix_function(pattern: str) -> list[int]:
+    pi = [0] * len(pattern)
+    for i in range(1, len(pattern)):
+        j = pi[i - 1]
+        while j > 0 and pattern[i] != pattern[j]:
+            j = pi[j - 1]
+        if pattern[i] == pattern[j]:
+            j += 1
+        pi[i] = j
+    return pi
+
+
+def kmp_matches(text: str, pattern: str) -> list[int]:
+    """Start indices of every occurrence; an empty pattern returns []."""
+    if not pattern:
+        return []
+    pi = prefix_function(pattern)
+    matches = []
+    j = 0
+    for i, char in enumerate(text):
+        while j > 0 and char != pattern[j]:
+            j = pi[j - 1]
+        if char == pattern[j]:
+            j += 1
+        if j == len(pattern):
+            matches.append(i - len(pattern) + 1)
+            j = pi[j - 1]          # keep the longest border: find overlaps
+    return matches
+
+
+assert prefix_function("ababaca") == [0, 0, 1, 2, 3, 0, 1]
+assert kmp_matches("abababacababaca", "ababaca") == [2, 8]
+assert kmp_matches("aaaaa", "aa") == [0, 1, 2, 3]
+assert kmp_matches("abracadabra", "abra") == [0, 7]
+assert kmp_matches("abc", "abcd") == []
+assert kmp_matches("anything", "") == []
+```
+
+The matcher never moves `i` backward. The only index that moves backward is `j`, and it moves along the prefix-function table. The total number of `j` decreases is bounded by the number of increases, so after the $O(m)$ preprocessing the scan is $O(n)$.
+
+The Z-function provides the same search through a sentinel. The sentinel must be a value that cannot occur in the input; for ASCII text, `"\0"` is safe, while for arbitrary strings use integer code points or a tuple.
+
+```python
+def z_function(s: str) -> list[int]:
+    n = len(s)
+    z = [0] * n
+    left = right = 0                 # current Z-box [left, right)
+    for i in range(1, n):
+        if i < right:
+            z[i] = min(right - i, z[i - left])
+        while i + z[i] < n and s[z[i]] == s[i + z[i]]:
+            z[i] += 1
+        if i + z[i] > right:
+            left, right = i, i + z[i]
+    return z
+
+
+def z_matches(text: str, pattern: str) -> list[int]:
+    if not pattern:
+        return []
+    combined = pattern + "\0" + text
+    z = z_function(combined)
+    m = len(pattern)
+    return [i - (m + 1) for i in range(m + 1, len(combined)) if z[i] >= m]
+
+
+assert z_function("aaabaab") == [0, 2, 1, 0, 2, 1, 0]
+assert z_function("aaaa") == [0, 3, 2, 1]
+assert z_matches("abababacababaca", "ababaca") == [2, 8]
+assert z_matches("abc", "abcd") == []
+```
+
+Rabin–Karp replaces character comparison with arithmetic. The implementation verifies every hash hit, so a collision costs time but never changes the output.
+
+```python
+def rabin_karp(text: str, pattern: str, base: int = 31,
+               mod: int = 1_000_000_007) -> list[int]:
+    n, m = len(text), len(pattern)
+    if m == 0 or m > n:
+        return []
+    high = pow(base, m - 1, mod)      # base^(m-1) mod mod
+    pattern_hash = 0
+    for ch in pattern:
+        pattern_hash = (pattern_hash * base + ord(ch)) % mod
+    window_hash = 0
+    for ch in text[:m]:
+        window_hash = (window_hash * base + ord(ch)) % mod
+    matches = []
+    for start in range(n - m + 1):
+        if window_hash == pattern_hash and text[start:start + m] == pattern:
+            matches.append(start)
+        if start < n - m:
+            window_hash = ((window_hash - ord(text[start]) * high) * base
+                           + ord(text[start + m])) % mod
+    return matches
+
+
+assert rabin_karp("abracadabra", "abra") == [0, 7]
+assert rabin_karp("abababacababaca", "ababaca") == [2, 8]
+assert rabin_karp("aaaaa", "aa") == [0, 1, 2, 3]
+assert rabin_karp("abc", "") == []
+```
+
+Centre expansion is the simplest correct palindrome algorithm. It tests both parities at each centre.
+
+```python
+def longest_palindrome(s: str) -> str:
+    if not s:
+        return ""
+    best_left = best_right = 0
+
+    def expand(left: int, right: int) -> tuple[int, int]:
+        while left >= 0 and right < len(s) and s[left] == s[right]:
+            left -= 1
+            right += 1
+        return left + 1, right - 1
+
+    for centre in range(len(s)):
+        for left, right in (expand(centre, centre), expand(centre, centre + 1)):
+            if right - left > best_right - best_left:
+                best_left, best_right = left, right
+    return s[best_left:best_right + 1]
+
+
+assert longest_palindrome("babad") == "bab"
+assert longest_palindrome("cbbd") == "bb"
+assert longest_palindrome("aaaa") == "aaaa"
+assert longest_palindrome("") == ""
+```
+
+## Complexity
+
+| Method | Preprocessing | Search or total | Auxiliary space | Deterministic? |
+|:-------|:--------------|:----------------|:----------------|:---------------|
+| Naive scan | none | $O(nm)$ worst case | $O(1)$ | Yes |
+| KMP | $O(m)$ | $O(n)$ after preprocessing | $O(m)$ | Yes |
+| Z on `pattern#text` | $O(n+m)$ total | $O(n+m)$ | $O(n+m)$ | Yes |
+| Rabin–Karp | $O(m)$ | $O(n)$ expected, $O(nm)$ worst | $O(1)$ beyond the pattern | No; collisions are possible |
+| Centre expansion | none | $O(n^2)$ | $O(1)$ | Yes |
+| Manacher | none | $O(n)$ | $O(n)$ | Yes |
+
+Here $n$ is the text length and $m$ the pattern length. KMP and Z are deterministic worst-case linear. Rabin–Karp is expected linear under a random modulus or base, but an adversary who knows the hash can force collisions; verification keeps it correct, not fast.
+
+## Patterns and pitfalls
+
+::: {.callout-warning}
+## Common pitfall: resetting `j` to zero after a match
+
+With pattern `aa` in text `aaaa`, resetting to zero returns starts `0` and `2`, missing the overlaps at `1` and `3`. Set `j = pi[m-1]` after recording a match. The same bug appears in Z-based search when the sentinel is placed incorrectly.
+:::
+
+- **A border is proper.** $\pi[i]$ never equals $i+1$. If your implementation can return the whole prefix, the fallback chain can loop or fail to shrink.
+- **Fallback uses `pi[j-1]`, not `pi[j]`.** The previous character ends the border being shortened.
+- **Hash subtraction needs normalization.** In C++, Java, JavaScript and Go, `%` can be negative. Add the modulus before multiplying.
+- **A hash match is not an equality proof.** Verify candidates, use two moduli or a random base, and remember that verification turns a collision into extra work rather than a wrong answer.
+- **Sentinel collisions.** `pattern + "#" + text` is wrong when `#` can occur in the text. Use a value outside the alphabet.
+- **Palindrome parity.** The centre of `abba` is between the two `b`s, not at a character. Missing even centres returns only odd-length palindromes.
+- **Unicode indexing.** Python indexes code points, JavaScript strings index UTF-16 code units. `"é"` may be one or two units depending on normalization; for byte-level algorithms, operate on bytes with a declared encoding.
+- **Rabin–Karp is not always the fastest.** Its advantage is multiple patterns of the same length or 2D matching; KMP is simpler to make worst-case linear for one pattern.
+
+## Interview questions and practice
+
+<details>
+<summary>Why does the prefix function have enough information to avoid re-reading the text?</summary>
+
+At any point the matcher has read a prefix of the text whose suffix matches `pattern[:j]`. If the next character fails, any valid restart must begin inside that matched suffix. A restart is valid only if the corresponding pattern prefix equals a suffix of the matched text, which is exactly a border of `pattern[:j]`. The longest such border is $\pi[j-1]$; trying it first and then its own borders enumerates every candidate in decreasing length. None of those candidates requires looking at text characters already consumed, so the text pointer never moves backward.
+
+</details>
+
+<details>
+<summary>Prove that the shortest period of a non-empty string is n − π[n−1].</summary>
+
+Let $p=n-\pi[n-1]$. The border of length $\pi[n-1]$ equals the prefix of that length, so for every $i$ with $p \le i < n$, $s[i]=s[i-p]$ by the border equality. Thus $s$ is a prefix of repetitions of $s[0:p]$, so $p$ is a period. For any smaller period $q<p$, the suffix of length $n-q$ would equal the prefix of length $n-q$, making $n-q>\pi[n-1]$ a border, a contradiction. Hence $p$ is the smallest period. For `abcab`, $\pi[4]=2$ and $p=3$.
+
+</details>
+
+<details>
+<summary>How do you count overlapping occurrences of a pattern in O(n + m)?</summary>
+
+Run KMP and, after every full match, set $j=\pi[m-1]$. The recorded start indices are $i-m+1$ for each match ending at $i$. Do not reset $j$ to zero. Each text character is processed once and the fallback total is linear, so the count and the list cost $O(n+m)$ time and $O(m)$ space.
+
+</details>
+
+<details>
+<summary>When is Rabin–Karp preferable to KMP?</summary>
+
+When several patterns have the same length: hash all patterns into a set, then slide one window over the text and look up each window hash. KMP would need a separate pass per pattern. Rabin–Karp also extends naturally to 2D pattern matching and to substring equality queries. KMP wins when worst-case guarantees matter, when the alphabet is small, or when the text is adversarial and the hash parameters are public.
+
+</details>
+
+<details>
+<summary>Find the longest palindromic prefix of a string.</summary>
+
+Build `s + "#" + reverse(s)` with a sentinel absent from `s`, compute the prefix function, and read the last value. It is the longest prefix of `s` that equals a suffix of the reversed string, which is a palindromic prefix of `s`. The sentinel prevents a match longer than $|s|$. The cost is $O(n)$ time and $O(n)$ space.
+
+</details>
+
+<details>
+<summary>Why does a single hash not give deterministic O(1) substring equality?</summary>
+
+A hash maps arbitrarily many strings to $M$ residues, so collisions exist by the pigeonhole principle. With a fixed base and modulus, an adversary can construct colliding substrings. Two independent moduli, a random base chosen at runtime, or direct verification reduce the risk, but only verification makes the answer deterministic; it can turn a false hit into an $O(m)$ comparison.
+
+</details>
+
+### Practice problems
+
+1. **Easy — trace the table.** Compute $\pi$ for `abacabad` by hand. Check it with the implementation.
+2. **Easy — periods.** For `abcabcab`, find $\pi[7]$ and the shortest period. Is the period a divisor of the length?
+3. **Medium — palindromic prefix.** Use KMP to find the longest palindromic prefix of `abacaba` and confirm by inspection.
+4. **Medium — distinct substrings.** Use rolling hashes to count distinct substrings of length $k$. Explain why verification is still needed for a correctness guarantee.
+5. **Medium — repeated substring pattern.** Decide whether a string is a repetition of a shorter block using `n % (n - π[n-1]) == 0`.
+6. **Hard — Manacher.** Implement Manacher's algorithm for the longest palindromic substring and compare its radius table with centre expansion on `abacdfgdcaba`.
+7. **Hard — 2D Rabin–Karp.** Extend the rolling hash to a matrix and find all occurrences of a small pattern matrix in a larger one.
+
+<details>
+<summary>Solution sketch: repeated substring pattern</summary>
+
+Compute $p=n-\pi[n-1]$. If $n \bmod p = 0$, the string is $s[0:p]$ repeated $n/p$ times; otherwise it is not a whole number of repetitions. For `ababab`, $\pi[5]=4$ and $p=2$, so it is `ab` repeated three times. For `ababa`, $\pi[4]=3$ and $p=2$, but $5 \bmod 2=1$, so it is not a repetition of one block even though it has period $2$.
+
+</details>
+
+<details>
+<summary>Solution sketch: longest palindromic prefix</summary>
+
+For `abacaba`, `s + "#" + reverse(s)` is `abacaba#abacaba`; the last prefix-function value is $7$, so the whole string is already a palindrome. For `abacab`, the last value is $5$ (`abaca`), which is the longest palindromic prefix. The sentinel must not occur in `s`.
+
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Prefix function | $\pi[i]$ is the longest proper border length of $s[0:i+1]$; $\pi[0]=0$ and $\pi[i]\le i$. |
+| Recurrence | Start at $j=\pi[i-1]$; while $j>0$ and $s[i]\ne s[j]$, set $j=\pi[j-1]$; extend if equal. |
+| Linear proof | $j$ grows at most $n-1$ times and every fallback decreases it, so total fallbacks are $O(n)$. |
+| KMP | Scan once; on mismatch fall back to $\pi[j-1]$; on a match record and set $j=\pi[m-1]$. Cost $O(n+m)$. |
+| Z-function | $z[i]$ is the LCP length of $s$ and $s[i:]$; a Z-box lets each comparison extend the right end once, for $O(n)$. |
+| Rolling hash | $H(l,r)=P[r]-P[l]B^{r-l}$; slide in $O(1)$; verify hits because collisions are possible. |
+| Palindromes | $2n-1$ centres; expand odd and even; $O(n^2)$ time, $O(1)$ space; Manacher is $O(n)$. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: prefix function">
+<script type="application/json">
+{
+  "question": "For s = \"ababaca\", what is π[4], and why?",
+  "options": [
+    {"text": "3, because the prefix \"aba\" equals the suffix \"aba\" of s[0:5].", "correct": true, "why": "s[0:5] = \"ababa\"; the proper prefix \"aba\" and suffix \"aba\" have length 3, and no longer proper border exists."},
+    {"text": "4, because the prefix of length 4 equals the suffix of length 4.", "correct": false, "why": "A border must be proper, so length 4 is not allowed for a prefix of length 5. The suffix of length 4 is \"baba\", which differs from \"abab\"."},
+    {"text": "2, because only the final two characters matter.", "correct": false, "why": "The longest border is \"aba\", not \"ba\"; the table stores the longest, not the shortest."}
+  ],
+  "hint": "Compare the prefix and suffix of s[0:5] = ababa."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: hash collisions">
+<script type="application/json">
+{
+  "question": "A Rabin–Karp implementation compares only hashes and never verifies the substring. What is the consequence?",
+  "options": [
+    {"text": "It can report a false match when two different substrings collide under the hash.", "correct": true, "why": "The hash maps many strings to the same residue; without verification, a collision becomes a wrong answer."},
+    {"text": "It is always correct but slower, because the hash is a perfect fingerprint.", "correct": false, "why": "No finite hash is collision-free for arbitrary strings; a fixed modulus has only finitely many residues."},
+    {"text": "It becomes deterministic linear time for every input.", "correct": false, "why": "Skipping verification makes it fast but probabilistically incorrect; an adversary can still force collisions."}
+  ],
+  "hint": "Distinguish a candidate match from a proven match."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="String-algorithm flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What does π[i] store?", "back": "The length of the longest proper prefix of s[0:i+1] that is also a suffix of s[0:i+1]."},
+    {"front": "What is the first fallback when s[i] mismatches at border length j?", "back": "Set j = π[j−1], the longest border of the current border; repeat while j > 0."},
+    {"front": "What is the time cost of building the prefix function?", "back": "O(n): each successful comparison increases j by one, and every fallback decreases it, so the total fallback work is bounded by the increases."},
+    {"front": "What must be done after a KMP match to find overlapping occurrences?", "back": "Set j = π[m−1] instead of resetting to zero. This keeps the longest border that can start the next match."},
+    {"front": "What does z[i] measure, and what is z[0] in this lesson?", "back": "z[i] is the length of the longest common prefix of s and s[i:] for i ≥ 1; z[0] = 0 by convention."},
+    {"front": "State the rolling-hash substring formula.", "back": "H(l,r) = (P[r] − P[l]·B^(r−l)) mod M, where P is the prefix-hash array."},
+    {"front": "How many centres does a length-n string have for palindrome expansion?", "back": "2n−1: n odd centres at characters and n−1 even centres between adjacent characters."},
+    {"front": "State the shortest-period formula and its caveat.", "back": "p = n − π[n−1] is the shortest period; it divides n only when the string is a whole repetition of one block."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Donald E. Knuth, James H. Morris and Vaughan R. Pratt, "Fast Pattern Matching in Strings", *SIAM Journal on Computing* 6(2), 1977 — the prefix-function matcher.
+- Richard M. Karp and Michael O. Rabin, "Efficient Randomized Pattern-Matching Algorithms", *IBM Journal of Research and Development* 31(2), 1987 — rolling-hash matching.
+- Glenn Manacher, "A New Linear-Time On-Line Algorithm for Finding the Smallest Initial Palindrome of a String", *Journal of the ACM* 22(3), 1975 — the linear palindrome algorithm.
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — string matching and hashing.
+- cp-algorithms, "Prefix function — KMP" and "Z-function" — implementation notes and alternative formulations.
+
+::: {.lesson-nav}
+[Previous: D25 — Segment Trees and Fenwick Trees](segment-and-fenwick-trees.qmd) · [Next: D27 — Mathematical and Number-Theoretic Algorithms](mathematical-algorithms.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lessons/advanced-string-algorithms.js"></script>

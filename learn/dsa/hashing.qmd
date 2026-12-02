@@ -1,0 +1,567 @@
+---
+title: "D03 — Hashing, Hash Maps and Hash Sets"
+subtitle: "Turn a key into a slot, resolve the collisions, and know exactly when the expected O(1) promise can fail."
+description: "Hash functions, collisions, separate chaining and open addressing, load factor, expected and worst-case costs of Python dict and set, and the hashable-key contract."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>State the properties of a usable hash function and compute a slot with <code>h(k) mod m</code>.</li>
+      <li>Trace separate chaining and linear probing on a small table, including collisions and wraparound.</li>
+      <li>Derive why the expected cost depends on the load factor, and why the worst case is linear per operation.</li>
+      <li>Use <code>dict</code> and <code>set</code> correctly, including the <code>__hash__</code>/<code>__eq__</code> contract and hash randomisation.</li>
+      <li>Explain the deletion problem in open addressing and the tombstone fix.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>D01: expected versus worst-case complexity and amortised analysis.</li>
+      <li>D02: arrays, indexing, load factor and dynamic-array growth.</li>
+      <li>Python dictionaries, sets, tuples and the idea of a hashable object.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Suppose you must count word frequencies in a list of $n$ words. A list scan for each word is quadratic:
+
+```python
+words = ["red", "blue", "red", "green", "red"]
+counts = {}
+for word in words:
+    counts[word] = counts.get(word, 0) + 1
+
+assert counts["red"] == 3
+assert counts["blue"] == 1
+assert counts["green"] == 1
+```
+
+The dictionary turns the word into an integer slot, stores the count there, and finds it again by recomputing the same slot. No scan over the other words is needed. That is the central trade: $O(n)$ extra memory for an expected $O(1)$ operation.
+
+A set answers the same question without a value: "have I seen this key?"
+
+```python
+seen = set()
+for word in ["a", "b", "c", "b"]:
+    if word in seen:
+        assert word == "b"
+        break
+    seen.add(word)
+```
+
+Two different words can land in the same slot. That is a **collision**, and it is normal, not a bug. The engineering question is how the table stores the colliding keys and how much work a lookup does when collisions cluster.
+
+::: {.callout-note}
+## Intuition
+
+A hash table is a set of numbered mail slots plus a rule that computes a slot number from the key. The rule is fast but not injective: many keys can map to one slot. Chaining hangs a list of entries on each slot; open addressing keeps probing the next slots until it finds the key or an empty one. The load factor $\alpha = n/m$ measures how crowded the slots are, and crowding is what turns the expected constant cost into a linear scan.
+:::
+
+## Formal model
+
+A **hash table** with $m$ slots stores $n$ entries and uses a hash function
+
+$$
+h : \mathcal{K} \to \{0, 1, \dots, m-1\}.
+$$
+
+The **load factor** is
+
+$$
+\alpha = \frac{n}{m}.
+$$
+
+A **collision** occurs when $h(k_1) = h(k_2)$ for distinct keys $k_1 \ne k_2$. A hash function is **perfect** for a fixed key set if it maps every key to a distinct slot. Perfect hashing is possible when the key set is known in advance; a general-purpose table cannot promise it.
+
+**Simple uniform hashing** assumes each key is equally likely to hash to each of the $m$ slots, independently of the others. Real hash functions approximate this assumption rather than satisfy it. Every expected-cost claim below is conditional on such an assumption.
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $\mathcal{K}$ | Key universe | Hashable objects |
+| $m$ | Number of slots or buckets | Positive integer |
+| $n$ | Number of stored entries | $0 \le n \le m$ for open addressing |
+| $h(k)$ | Hash value of key $k$ | $\{0,\dots,m-1\}$ |
+| $\alpha$ | Load factor $n/m$ | $0 \le \alpha \le 1$ in open addressing |
+| $b$ | Bucket index, $h(k)$ | Integer slot |
+
+**Separate chaining** stores a container (usually a list) per bucket. All keys with the same hash share that container. A lookup computes the bucket, then scans it. The table can hold more than $m$ entries, so $\alpha$ may exceed $1$.
+
+**Open addressing** stores every entry directly in the slot array. A lookup computes the start slot and follows a **probe sequence** such as
+
+$$
+i_j = (h(k) + j) \bmod m, \qquad j = 0, 1, \dots, m-1
+$$
+
+for **linear probing**. The sequence must eventually visit every slot; if the table is full, an absent key cannot be distinguished from a present one without examining all $m$ slots. That is why open addressing keeps $\alpha < 1$.
+
+A Python object is **hashable** if it has a `__hash__` method and an `__eq__` method that agree: $a = b$ implies $\operatorname{hash}(a) = \operatorname{hash}(b)$. Immutable types such as `int`, `str`, `tuple` (of hashables) and `frozenset` are hashable; `list`, `dict` and `set` are not.
+
+## Visual model
+
+The flowchart is the lookup rule shared by chaining and open addressing. Only the "next slot" step differs: chaining follows the bucket's list, open addressing follows the probe sequence.
+
+```{mermaid}
+flowchart TD
+  A["compute i = h(key)"] --> B{"slot i empty?"}
+  B -- "yes" --> C["key is absent; insert here if inserting"]
+  B -- "no" --> D{"slot i equals key?"}
+  D -- "yes" --> E["key found; a duplicate insert changes nothing"]
+  D -- "no" --> F["advance: next list node, or i = (i + 1) mod m"]
+  F --> B
+```
+
+Two invariants follow from the diagram:
+
+1. **A lookup stops at the first empty slot in open addressing.** If the key were stored later, the probe sequence would have placed it before that empty slot; the empty slot is proof of absence.
+2. **A collision is not equality.** Multiple distinct keys can share a hash. The table must compare the stored key with the search key before returning a value.
+
+## Derivation
+
+### Why collisions are unavoidable
+
+If $n > m$, the pigeonhole principle forces two keys into one slot. Even when $n \le m$, collisions are likely: with $m$ slots and $n$ keys, the probability that all $n$ keys are distinct falls below $1/2$ once $n \approx 1.18\sqrt{m}$. Collisions are not an edge case; the design must handle them.
+
+### Chaining: expected work is $1 + \alpha$ or $1 + \alpha/2$
+
+With $n$ keys in $m$ buckets, the expected number of keys in a bucket is $\alpha = n/m$.
+
+- **Unsuccessful search.** Scan the whole bucket: expected $\alpha$ comparisons, plus a constant for the bucket lookup, so $\Theta(1+\alpha)$.
+- **Successful search.** Under simple uniform hashing, the average position of a key within its bucket is roughly $(1+\text{length})/2$. The expected length of the bucket containing a randomly chosen key is $1 + (n-1)/m$, so the expected comparisons are
+
+$$
+1 + \frac{n-1}{2m} \approx 1 + \frac{\alpha}{2}.
+$$
+
+Both are constant when $\alpha$ is bounded by a constant. Chaining degrades gracefully: even if every key collides, a lookup scans one list of length $n$, which is the worst case $\Theta(n)$.
+
+### Open addressing: why the load factor must stay away from 1
+
+Under uniform hashing, the probability that the first probe hits an occupied slot is $\alpha$. The probability that the first $j$ probes are all occupied is approximately $\alpha^j$, treating the probes as independent. The expected number of probes for an **unsuccessful** search is therefore the geometric series
+
+$$
+1 + \alpha + \alpha^2 + \cdots = \frac{1}{1-\alpha}.
+$$
+
+For a **successful** search the average is lower, approximately
+
+$$
+\frac{1}{\alpha}\ln\frac{1}{1-\alpha},
+$$
+
+because a key inserted when the table was emptier needs fewer probes. At $\alpha = 0.75$ the unsuccessful bound is $1/(1-0.75)=4$ probes and the successful estimate is $(4/3)\ln 4 \approx 1.848$. At $\alpha = 0.9$ those become $10$ and $(10/9)\ln 10 \approx 2.558$. As $\alpha \to 1$, the unsuccessful bound diverges.
+
+| $\alpha$ | Chaining unsuccessful | Chaining successful | Open addressing unsuccessful | Open addressing successful |
+|---------:|----------------------:|--------------------:|-----------------------------:|---------------------------:|
+| 0.50 | 1.50 | 1.25 | 2.00 | 1.386 |
+| 0.75 | 1.75 | 1.375 | 4.00 | 1.848 |
+| 0.90 | 1.90 | 1.45 | 10.00 | 2.558 |
+
+The chaining columns use $1+\alpha$ and $1+\alpha/2$; the open-addressing columns use $1/(1-\alpha)$ and the logarithmic estimate. The last column is an approximation, not an exact count for a particular table.
+
+### Resizing keeps $\alpha$ bounded
+
+When the load factor crosses a threshold, allocate a larger table (typically $2m$), rehash every stored key, and insert it into the new table. Rehashing $n$ keys costs $\Theta(n)$ for that resize; with doubling, the total resize work over $n$ insertions is geometric, so the amortised cost per insertion stays $O(1)$ — the same argument as D02's dynamic array.
+
+CPython's `dict` is an open-addressing table with perturbed probing; it resizes when roughly two-thirds full. These are implementation details, not language guarantees. The guarantee is expected $O(1)$ under a good hash.
+
+## Worked example
+
+Use $m=7$ and $h(k) = k \bmod 7$. Insert the keys `10, 22, 31, 4, 15, 28` in that order with linear probing. The dash marks an empty slot.
+
+| Key | $h(k)$ | Probes | Slots visited | Table after insertion |
+|----:|-------:|-------:|:--------------|:----------------------|
+| 10 | 3 | 1 | 3 | `–, –, –, 10, –, –, –` |
+| 22 | 1 | 1 | 1 | `–, 22, –, 10, –, –, –` |
+| 31 | 3 | 2 | 3, 4 | `–, 22, –, 10, 31, –, –` |
+| 4 | 4 | 2 | 4, 5 | `–, 22, –, 10, 31, 4, –` |
+| 15 | 1 | 2 | 1, 2 | `–, 22, 15, 10, 31, 4, –` |
+| 28 | 0 | 1 | 0 | `28, 22, 15, 10, 31, 4, –` |
+
+The insertion probes total $1+1+2+2+2+1=9$, an average of $1.5$. The final load factor is $\alpha = 6/7 \approx 0.857$.
+
+Now look up keys in the final table:
+
+| Query | Start | Slots visited | Result |
+|:------|------:|:--------------|:-------|
+| `31` | 3 | 3 → 4 | found at slot 4, 2 probes |
+| `28` | 0 | 0 | found at slot 0, 1 probe |
+| `17` | 3 | 3 → 4 → 5 → 6 | absent at the empty slot 6, 4 probes |
+| `7` | 0 | 0 → 1 → 2 → 3 → 4 → 5 → 6 | absent only after 7 probes |
+
+The last row is the warning: an absent lookup can be more expensive than a successful one, because it must reach an empty slot. Clustering makes this worse, not better.
+
+### The same keys with separate chaining
+
+With $m=7$, bucket 3 holds `[10, 31]` and bucket 1 holds `[22, 15]`; buckets 0, 4, 5 and 6 hold one or zero keys. A lookup of `31` scans bucket 3 and compares `10` then `31`: 2 comparisons. A lookup of `17` also scans bucket 3 and compares both keys: 2 comparisons. Linear probing needed 4 probes for the same absent key because the cluster spilled across slots 3 through 6. Chaining localises collisions to their bucket; open addressing lets them spill into neighbouring slots.
+
+### Deleting from an open-addressed table
+
+If you delete `10` from slot 3 by writing an empty marker, the lookup of `31` stops at slot 3 and wrongly reports absence. A **tombstone** (`DELETED`) says "this slot was occupied; keep probing". Writing `EMPTY` makes the lookup of `31` fail after 1 probe; writing `DELETED` lets it reach slot 4 after 2 probes. Tombstones accumulate and must be cleaned up when the table is rebuilt or resized, or the probe sequences keep growing after the live entry count falls.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** The default table has $m=7$ and holds `10, 22, 31, 4, 15, 28`. Without pressing a control, list the slots visited by a lookup of `17` and say where the scan stops. Then run the default trace. Afterward switch the operation to `insert`, trace `17`, and predict what happens when you try to insert one more key.
+:::
+
+```{=html}
+<div class="lab" id="hashing-lab">
+  <div class="lab-controls" role="group" aria-label="Hash table controls">
+    <label for="hashing-size">table size m</label>
+    <select id="hashing-size">
+      <option value="7" selected>7</option>
+      <option value="11">11</option>
+    </select>
+    <label for="hashing-key">integer key</label>
+    <input id="hashing-key" type="number" step="1" value="17" inputmode="numeric">
+    <label for="hashing-operation">operation</label>
+    <select id="hashing-operation">
+      <option value="lookup" selected>lookup</option>
+      <option value="insert">insert</option>
+    </select>
+    <button type="button" id="hashing-trace">Trace</button>
+    <button type="button" id="hashing-example">Load m=7 example</button>
+    <button type="button" id="hashing-clear">Clear table</button>
+  </div>
+
+  <div id="hashing-view" aria-label="Hash table slots with probe pointer and probe badge"></div>
+  <div id="hashing-steps"></div>
+  <div id="hashing-log" aria-label="Probe log"></div>
+  <div class="lab-grid" id="hashing-readouts" aria-label="Hash values and load factor"></div>
+  <div id="hashing-legend"></div>
+  <p class="lab-status" id="hashing-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. For <code>m = 7</code> and keys <code>10, 22, 31, 4, 15, 28</code>, the linear-probing table is:</p>
+    <table>
+      <caption>Final slots after the six insertions</caption>
+      <thead><tr><th>slot</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
+      <tbody><tr><td>key</td><td>28</td><td>22</td><td>15</td><td>10</td><td>31</td><td>4</td><td>empty</td></tr></tbody>
+    </table>
+    <p>Lookup of <code>31</code> starts at <code>31 mod 7 = 3</code>, sees <code>10</code>, then finds <code>31</code> at slot 4: 2 probes. Lookup of <code>17</code> starts at slot 3 and visits 3, 4, 5, 6; slot 6 is empty, so <code>17</code> is absent after 4 probes. The load factor is <code>6/7 ≈ 0.857</code>.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** Trace commits an insertion immediately; the stepper then replays the probe against the frame snapshots, so stepping back shows the table before the key was placed. The readout shows `h(k)`, the probe count so far and the load factor of the current snapshot. In linear probing, a collision moves to `(i + 1) mod m`, so keys can wrap past the end. An empty slot ends a lookup; a full table has no empty slot and every absent lookup costs `m` probes. Inserting `17` into the default table fills slot 6 and raises $\alpha$ to 1; the next insert fails. Change $m$ to 11 and reinsert the same keys to see shorter clusters, then compare the number of probes. Deleting an entry is deliberately not offered because writing a plain empty marker would break the lookup invariant; the prose above shows the tombstone fix.
+:::
+
+## Implementation
+
+### Separate chaining
+
+```python
+class ChainedMap:
+    """A tiny separate-chaining hash map with explicit buckets."""
+
+    def __init__(self, buckets: int = 7) -> None:
+        self.buckets = [[] for _ in range(buckets)]
+        self.size = 0
+
+    def _bucket(self, key):
+        return self.buckets[hash(key) % len(self.buckets)]
+
+    def put(self, key, value) -> None:
+        bucket = self._bucket(key)
+        for index, (existing, _) in enumerate(bucket):
+            if existing == key:
+                bucket[index] = (key, value)
+                return
+        bucket.append((key, value))
+        self.size += 1
+
+    def get(self, key):
+        for existing, value in self._bucket(key):
+            if existing == key:
+                return value
+        raise KeyError(key)
+
+
+mapping = ChainedMap()
+mapping.put("a", 1)
+mapping.put("b", 2)
+mapping.put("a", 3)
+assert mapping.size == 2
+assert mapping.get("a") == 3 and mapping.get("b") == 2
+try:
+    mapping.get("z")
+except KeyError:
+    pass
+else:
+    raise AssertionError("missing key must raise KeyError")
+```
+
+`put` scans only the target bucket, overwrites an equal key, or appends a new pair. `get` recomputes the same bucket. Expected work is the bucket length, $\alpha$ under uniform hashing; the table size is fixed, so this version does not resize.
+
+### Linear probing, absence and tombstones
+
+```python
+EMPTY = object()
+DELETED = object()
+
+
+def linear_find(table, key):
+    """Return (index, probes) for key, or (None, probes) at the first EMPTY slot."""
+    size = len(table)
+    start = key % size
+    for step in range(size):
+        index = (start + step) % size
+        value = table[index]
+        if value is EMPTY:
+            return None, step + 1
+        if value is DELETED:
+            continue
+        if value == key:
+            return index, step + 1
+    return None, size
+
+
+def build_table(keys, size):
+    """Insert keys by linear probing into a fresh table; return table and probe counts."""
+    table = [EMPTY] * size
+    traces = {}
+    for key in keys:
+        index, _ = linear_find(table, key)
+        if index is not None:
+            traces[key] = 0
+            continue
+        for step in range(size):
+            slot = (key % size + step) % size
+            if table[slot] is EMPTY:
+                table[slot] = key
+                traces[key] = step + 1
+                break
+        else:
+            raise OverflowError("hash table is full")
+    return table, traces
+
+
+table, probes = build_table([10, 22, 31, 4, 15, 28], 7)
+assert table == [28, 22, 15, 10, 31, 4, EMPTY]
+assert probes == {10: 1, 22: 1, 31: 2, 4: 2, 15: 2, 28: 1}
+assert linear_find(table, 31) == (4, 2)
+assert linear_find(table, 17) == (None, 4)
+
+broken = table[:]
+broken[3] = EMPTY
+assert linear_find(broken, 31) == (None, 1)       # the cluster is cut in two
+
+tombstoned = table[:]
+tombstoned[3] = DELETED
+assert linear_find(tombstoned, 31) == (4, 2)      # the scan continues
+```
+
+`linear_find` treats `EMPTY` as proof of absence, skips `DELETED`, and compares real keys with `==`. `build_table` checks presence first, then inserts into the first `EMPTY` slot; a full table raises `OverflowError` rather than returning a wrong slot.
+
+### The hashable-key contract
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Point:
+    x: int
+    y: int
+
+
+p, q = Point(1, 2), Point(1, 2)
+assert p == q and hash(p) == hash(q)
+assert {p: "point"}[q] == "point"
+
+
+class MutablePoint:
+    def __eq__(self, other):
+        return isinstance(other, MutablePoint)
+
+
+try:
+    hash(MutablePoint())
+except TypeError:
+    pass
+else:
+    raise AssertionError("__eq__ without __hash__ makes the class unhashable")
+
+
+assert hash(1) == hash(1.0) == hash(True)     # equal values must share a hash
+assert {1: "one"}[True] == "one"
+
+try:
+    {[1, 2]: "list key"}
+except TypeError:
+    pass
+else:
+    raise AssertionError("lists are unhashable")
+```
+
+A frozen dataclass generates matching `__eq__` and `__hash__`. Defining `__eq__` without `__hash__` sets `__hash__ = None`, so the class cannot be a key; a non-frozen dataclass does exactly that. Numeric values that compare equal share a hash, which is why `1`, `1.0` and `True` address the same dictionary entry. A custom key that mutates after insertion breaks the contract: the table stores the old hash while the object reports a new one.
+
+## Complexity
+
+| Operation | Expected | Worst | Notes |
+|:----------|:---------|:------|:------|
+| `d[key]`, `key in d`, `d[key] = value` | $O(1)$ amortised | $O(n)$ | Expected under uniform hashing; worst under adversarial collisions |
+| `del d[key]` | $O(1)$ | $O(n)$ | Open addressing needs tombstones or rebuilding |
+| Iterate a dict or set | $O(n)$ | $O(n)$ | Visits every entry once |
+| Build from $n$ keys | $O(n)$ | $O(n^2)$ | Worst if every insertion probes a long cluster |
+| `key in list` | $O(n)$ | $O(n)$ | Linear scan |
+| Balanced search tree lookup | $O(\log n)$ | $O(\log n)$ | Worst-case guarantee instead of expected |
+
+The model is $n$ entries, $m$ slots, simple uniform hashing, and $O(1)$ hashing for the fixed-size keys used here. Hashing a string costs $O(\text{length})$ the first time and is cached by CPython.
+
+## Patterns and pitfalls
+
+::: {.callout-warning}
+## The mistakes this lesson prevents
+
+- **Using a mutable object as a key.** `list`, `dict` and `set` are rejected outright. A custom mutable key is accepted but dangerous: mutating it after insertion changes its hash and makes the stored entry unreachable.
+- **Defining `__eq__` without `__hash__`.** Python makes the class unhashable. Define both, or inherit both; never let equality and hashing disagree.
+- **Persisting `hash(key)`.** String and bytes hashes are randomised per process by default. A hash is valid for routing inside one run, not as an identifier across runs.
+- **Replacing a deleted open-addressing slot with "empty".** This cuts the probe chain and hides later keys. Use a tombstone, or rebuild the table.
+- **Trusting expected $O(1)$ as a security guarantee.** An adversary who can choose keys may force collisions. Python randomises string hashing to raise the cost of such attacks, but the worst case remains linear per operation.
+:::
+
+Useful patterns:
+
+- **Seen set.** Add before or after the membership test depending on whether the current element may match itself.
+- **Grouping.** `defaultdict(list)` avoids a key-existence branch: `groups[key].append(value)`.
+- **Index map.** Store `value -> index` while scanning; this is the $O(n)$ two-sum solution and the basis of many sliding-window and prefix-sum tricks.
+- **Tuple keys.** A tuple of hashables composes a key from several fields; keep every component immutable.
+
+## Interview questions and practice
+
+<details>
+<summary>Design a hash map with put, get and remove in expected O(1). What do you store and when do you resize?</summary>
+
+Store an array of buckets (chaining) or a slot array (open addressing), plus a size counter. Each entry stores the full key and the value; never rely on the hash alone, because collisions are expected. For chaining, put scans the bucket, overwrites an equal key or appends a new pair. Remove finds the pair and deletes it from the bucket. Resize when $n/m$ crosses a threshold (for example $0.75$ in open addressing): allocate $2m$ slots, rehash every live key, and rebuild. Rehashing is $O(n)$ for that operation and amortised $O(1)$ per insertion with doubling. A complete answer also mentions tombstone handling for open addressing.
+</details>
+
+<details>
+<summary>Find the first non-repeating character in a string.</summary>
+
+Count occurrences in a dict, then scan the string again and return the first character whose count is 1. Both passes are $O(n)$ expected time; the dict uses $O(k)$ space for $k$ distinct characters. For a fixed alphabet, an array of 26 or 128 counters is also $O(1)$ space and avoids hashing. The two-pass structure matters: a one-pass approach that returns a character immediately cannot know whether it repeats later.
+</details>
+
+<details>
+<summary>Group words that are anagrams of each other.</summary>
+
+Use a canonical key per word: either the sorted characters (`"".join(sorted(word))`, $O(L\log L)$ per word) or a tuple of 26 counts ($O(L)$ per word, $O(1)$ extra per key for a fixed alphabet). Map the key to a list of words. Total expected time is $O(nL\log L)$ for sorting or $O(nL)$ for counting, with $O(nL)$ space for the output. The hash key must be immutable; a list of counts is not, so convert it to a tuple.
+</details>
+
+<details>
+<summary>Return the indices of the two numbers that sum to a target.</summary>
+
+Scan left to right with a dict from value to index. For each `value`, compute `need = target - value`; if `need` is in the dict, return the stored index and the current index. Otherwise store `value -> index` and continue. Expected time is $O(n)$ and space is $O(n)$. Store the index only after the lookup so an element cannot pair with itself. If the array is sorted and indices are not required, the two-pointer method in D04 uses $O(1)$ extra space.
+</details>
+
+### Practice problems
+
+1. **Easy — count frequencies.** Count characters in a string with a dict and with `Counter`; compare the results.
+2. **Easy — duplicate detection.** Decide whether a list has a duplicate in expected $O(n)$ time and $O(n)$ space.
+3. **Medium — intersection of two lists.** Return the distinct common values using sets; state the expected time in terms of the two lengths.
+4. **Medium — subarray sum equals k.** Use a dict of prefix-sum counts; handle a zero-length prefix with `{0: 1}`.
+5. **Medium — design a hash set.** Implement `add`, `remove` and `contains` with chaining, including resizing.
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Hash function | $h:\mathcal{K}\to\{0,\dots,m-1\}$; deterministic within a run, fast, and approximately uniform. Equal keys must have equal hashes. |
+| Collision | $h(k_1)=h(k_2)$ for distinct keys; unavoidable by the pigeonhole principle and handled by chaining or probing. |
+| Collision handling | Chaining: buckets, unsuccessful $\Theta(1+\alpha)$. Open addressing: probe to the key or an empty slot, unsuccessful $1/(1-\alpha)$, successful $\approx (1/\alpha)\ln(1/(1-\alpha))$. |
+| Load factor | $\alpha=n/m$; keeping it bounded keeps operations expected $O(1)$; resizing rehashes all keys in $O(n)$. |
+| Worst case | Every key collides: $O(n)$ per operation. Expected $O(1)$ is not a worst-case guarantee. |
+| Deletion | An empty marker breaks probe chains; use a tombstone or rebuild the table. |
+| Connection | D02 supplies the contiguous slot array; D04 uses index maps and sets inside two-pointer scans. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: load factor and chains">
+<script type="application/json">
+{
+  "question": "A hash table with separate chaining has m = 10 buckets and n = 30 keys. What is the expected number of keys per bucket?",
+  "options": [
+    {"text": "3, because the load factor is n / m = 30 / 10.", "correct": true, "why": "Under uniform hashing, the 30 keys are spread over 10 buckets, so the expected bucket length is 3. A lookup then scans about 3 keys on average."},
+    {"text": "10, because there are 10 buckets.", "correct": false, "why": "The number of buckets is m, not the number of keys per bucket. The expected chain length is n / m."},
+    {"text": "0.3, because the load factor is m / n.", "correct": false, "why": "The load factor is occupied entries divided by slots, n / m = 3, not its reciprocal. Chaining can exceed a load factor of 1."}
+  ],
+  "hint": "Use α = n / m and read it as the expected bucket length under uniform hashing."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: why keys are immutable">
+<script type="application/json">
+{
+  "question": "Why must a dictionary key be immutable (or at least keep a stable hash)?",
+  "options": [
+    {"text": "The table stores the key under its hash; changing the key can move it to a different bucket and make it unreachable.", "correct": true, "why": "A lookup recomputes the hash. If the key's hash changed after insertion, the lookup starts in the wrong bucket and may miss the entry even though it is still stored."},
+    {"text": "Immutable keys are always faster to compare than mutable ones.", "correct": false, "why": "Speed is not the issue. Lists are unhashable because their contents can change, not because comparison is slow."},
+    {"text": "Python copies every key, so a mutable key would be copied inconsistently.", "correct": false, "why": "A dict stores a reference to the key object; it does not copy the key. The problem is that the key's hash can change while the stored hash stays fixed."}
+  ],
+  "hint": "Think about what happens to the stored hash when the key's value changes."
+}
+</script></div>
+```
+
+<details>
+<summary>Why is the successful-search bound lower than the unsuccessful one in open addressing?</summary>
+
+An unsuccessful search must probe until it finds an empty slot, crossing the full cluster. A successful search stops at the key, which was inserted when the table was emptier and therefore tends to sit earlier in its probe sequence. Under uniform hashing, the average is $(1/\alpha)\ln(1/(1-\alpha))$, which grows much more slowly than $1/(1-\alpha)$ near a full table.
+</details>
+
+<details>
+<summary>Why can a hash table have expected O(1) lookup but worst-case O(n)?</summary>
+
+The expected bound assumes the hash spreads keys uniformly across slots. If an adversary chooses keys that all map to one slot, chaining produces one list of length $n$, and every lookup scans it. Open addressing similarly degenerates into probing all $m$ slots. Python randomises string hashes per process to make constructing such a key set harder, but no deterministic hash function can rule out collisions for every input.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Hashing flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the two contract rules for a Python hash function.", "back": "It is deterministic within a run, and a == b implies hash(a) == hash(b). Unequal objects may share a hash; equal objects must not."},
+    {"front": "What is a collision?", "back": "Two distinct keys k₁ ≠ k₂ with h(k₁) = h(k₂). The table must compare the full keys to distinguish them."},
+    {"front": "Define the load factor.", "back": "α = n / m, the number of stored entries divided by the number of slots. In open addressing 0 ≤ α < 1; chaining can exceed 1."},
+    {"front": "What is the expected cost of an unsuccessful lookup with chaining?", "back": "Θ(1 + α): scan the target bucket, whose expected length is α. The worst case is Θ(n) if every key collides."},
+    {"front": "State the expected probe bound for an unsuccessful open-addressing lookup.", "back": "At most 1/(1 − α) under uniform hashing. At α = 0.75 that is 4 probes; as α approaches 1 it diverges."},
+    {"front": "Why does a full open-addressed table fail to answer an absent lookup?", "back": "There is no empty slot to stop the probe sequence, so the lookup must examine all m slots before concluding absence. Insertion also has nowhere to go."},
+    {"front": "How does deletion work in open addressing?", "back": "Replace the entry with a tombstone (DELETED), not EMPTY. Lookups skip tombstones so later keys stay reachable; rebuild or resize to remove the accumulated tombstones."},
+    {"front": "Why should you not persist hash(key)?", "back": "String and bytes hashes are randomised per process, so a hash is valid only inside the current run, not as an identifier across runs."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — chapter 11, hash tables, including chaining and open addressing bounds.
+- Python documentation, *Built-in Types* — `dict`, `set`, `hash()` and the hashable-object requirements.
+- CPython source, `Objects/dictobject.c` — the open-addressing implementation, perturbed probing and resize policy.
+
+::: {.lesson-nav}
+[Previous: D02 — Arrays and Strings](arrays-and-strings.qmd) · [Next: D04 — Two Pointers](two-pointers.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lessons/hashing.js"></script>

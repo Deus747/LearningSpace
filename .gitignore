@@ -25,3 +25,11 @@ Thumbs.db
 desktop.ini
 
 **/*.quarto_ipynb
+
+# Accidental in-tree Quarto output (the project writes to _site/)
+/index.html
+/site_libs/
+/learn/**/*.html
+/diary/**/*.html
+/revision/**/*.html
+/diary/**/index-listing.json

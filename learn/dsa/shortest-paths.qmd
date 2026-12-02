@@ -1,0 +1,532 @@
+---
+title: "D19 — Shortest Paths"
+subtitle: "Relax edges until every distance is final, and recognise which weight assumptions each algorithm needs."
+description: "Dijkstra with a binary heap, Bellman-Ford with negative edges and negative-cycle detection, Floyd-Warshall for all pairs, and parent-pointer path reconstruction."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>State the relaxation rule and prove why Dijkstra needs non-negative weights.</li>
+      <li>Trace Dijkstra, Bellman-Ford and Floyd-Warshall on small graphs with exact distance tables.</li>
+      <li>Detect a reachable negative cycle and explain why no finite shortest path exists.</li>
+      <li>Reconstruct a shortest path from parent pointers or a Floyd-Warshall <code>next</code> matrix.</li>
+      <li>Choose between the three algorithms from edge signs, graph density and whether all pairs are needed.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="graph-traversal.qmd">D17 — Graph Traversal</a>: adjacency lists, BFS, visited sets.</li>
+      <li><a href="topological-sort.qmd">D18 — Topological Sort</a>: directed graphs and cycles.</li>
+      <li>Python dictionaries, tuples, <code>heapq</code>, and the meaning of <code>float("inf")</code>.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+BFS finds the path with the fewest edges because every edge costs the same. A road network does not work that way: a two-edge motorway route can cost more than a four-edge local route. Attach a number to each directed edge and the question becomes: what is the minimum total weight from a source to every vertex?
+
+The whole family rests on one local operation, **relaxation**. If the best known route to `u` costs `dist[u]`, then the edge `u → v` of weight `w` proposes a route to `v` costing `dist[u] + w`. Keep it only when it beats the current label:
+
+$$
+\operatorname{dist}[v] \leftarrow \min\bigl(\operatorname{dist}[v],\ \operatorname{dist}[u] + w(u,v)\bigr).
+$$
+
+Every algorithm below is a different schedule for applying that rule.
+
+::: {.callout-note}
+## Intuition
+
+`dist[v]` is a **tentative** label: the cheapest route found so far, not necessarily the cheapest route that exists. Relaxation only lowers a label, so labels never increase. Dijkstra settles the smallest tentative label and never looks back; that is safe only when extending a path cannot make it cheaper, which is exactly the non-negative-weight assumption.
+:::
+
+## Formal model and definitions
+
+A **weighted directed graph** is $G=(V,E)$ with a weight $w(u,v)\in\mathbb{R}$ on each edge. A path $v_0\to v_1\to\cdots\to v_k$ has weight
+
+$$
+W(v_0,\dots,v_k)=\sum_{i=0}^{k-1} w(v_i,v_{i+1}).
+$$
+
+The **shortest-path distance** from $s$ to $v$ is
+
+$$
+\operatorname{dist}(s,v)=\min\{\,W(P): P \text{ is a path from } s \text{ to } v\,\},
+$$
+
+with $\operatorname{dist}(s,v)=\infty$ when no path exists. The minimum over an empty set is $+\infty$, not 0.
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $V$, $E$ | vertex and edge sets | $\lvert V\rvert=n$, $\lvert E\rvert=m$ |
+| $w(u,v)$ | edge weight | real; negative allowed unless stated |
+| $\operatorname{dist}[v]$ | best known path weight from $s$ | real or $+\infty$ |
+| $\operatorname{parent}[v]$ | predecessor of $v$ on the best known path | vertex or `None` |
+| $\operatorname{next}[i][j]$ | successor of $i$ on a shortest path to $j$ | index or `None` |
+
+Two structural facts do the work:
+
+1. **Optimal substructure.** Every subpath of a shortest path is itself a shortest path between its endpoints. If a cheaper subpath existed, replacing it would shorten the whole path.
+2. **No negative cycle on a shortest path.** A shortest path never repeats a vertex: removing a non-negative cycle cannot increase its weight, and a negative cycle would let the weight drop without bound. So a shortest path has at most $n-1$ edges when one exists.
+
+These are the assumptions behind the algorithms, not optional details. Bellman-Ford works with negative edges because it considers paths with up to $n-1$ edges. Dijkstra's earlier shortcuts are valid only when every extension is at least as expensive.
+
+## Worked trace and visual model
+
+The running graph has six vertices. Solid green edges form the shortest-path tree from `A`; dashed edges are alternatives that relaxation will reject or that never enter the tree.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: the six-vertex running graph and its shortest-path tree from A</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Weighted directed graph; scrolls horizontally on narrow screens">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" role="img" aria-labelledby="fig-sp-title fig-sp-desc" style="width:100%;height:auto">
+  <title id="fig-sp-title">Weighted directed graph with six vertices</title>
+  <desc id="fig-sp-desc">Directed edges: A to B weight 4, A to C weight 2, C to B weight 1, B to D weight 5, C to D weight 8, D to E weight 2, C to E weight 10, E to F weight 3, D to F weight 6. The shortest-path tree from A is A-C-B-D-E-F with total weight 13.</desc>
+  <defs>
+    <marker id="sp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, sans-serif" fill="currentColor">
+    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="5 4" opacity="0.55">
+      <path d="M74 136 L170 73" marker-end="url(#sp-arrow)"/>
+      <path d="M210 227 L320 166" marker-end="url(#sp-arrow)"/>
+      <path d="M211 240 L449 240" marker-end="url(#sp-arrow)"/>
+      <path d="M361 150 L559 150" marker-end="url(#sp-arrow)"/>
+    </g>
+    <g class="role-success" fill="none" stroke="currentColor" stroke-width="2.4">
+      <path d="M71 165 L170 228" marker-end="url(#sp-arrow)"/>
+      <path d="M190 219 L190 84" marker-end="url(#sp-arrow)"/>
+      <path d="M208 73 L319 136" marker-end="url(#sp-arrow)"/>
+      <path d="M357 162 L450 227" marker-end="url(#sp-arrow)"/>
+      <path d="M486 228 L563 167" marker-end="url(#sp-arrow)"/>
+    </g>
+    <g font-size="12" font-weight="700" text-anchor="middle">
+      <text x="103" y="94">4</text>
+      <text x="102" y="214">2</text>
+      <text x="204" y="150">1</text>
+      <text x="270" y="92">5</text>
+      <text x="266" y="211">8</text>
+      <text x="410" y="205">2</text>
+      <text x="330" y="262">10</text>
+      <text x="543" y="207">3</text>
+      <text x="462" y="131">6</text>
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="60" cy="150" r="21"/>
+      <circle cx="190" cy="60" r="21"/>
+      <circle cx="190" cy="240" r="21"/>
+      <circle cx="340" cy="150" r="21"/>
+      <circle cx="470" cy="240" r="21"/>
+      <circle cx="580" cy="150" r="21"/>
+    </g>
+    <g font-size="14" font-weight="700" text-anchor="middle">
+      <text x="60" y="155">A</text>
+      <text x="190" y="65">B</text>
+      <text x="190" y="245">C</text>
+      <text x="340" y="155">D</text>
+      <text x="470" y="245">E</text>
+      <text x="580" y="155">F</text>
+    </g>
+    <text x="60" y="125" font-size="11" text-anchor="middle">source</text>
+    <text x="60" y="190" font-size="11" text-anchor="middle">dist = 0</text>
+    <text x="340" y="188" font-size="11" text-anchor="middle">d = 8</text>
+    <text x="580" y="188" font-size="11" text-anchor="middle">d = 13</text>
+  </g>
+</svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">The solid tree <code>A → C → B → D → E → F</code> has weight \(2+1+5+2+3=13\). The direct edges \(A\to B=4\) and \(C\to D=8\) are genuine alternatives, but the tree route is cheaper.</p>
+</figure>
+```
+
+Dijkstra from `A`, with a min-heap of tentative distances. "Settle" means the label is final.
+
+| Step | Settle | Why safe | `B` | `C` | `D` | `E` | `F` |
+|:-----|:-------|:---------|----:|----:|----:|----:|----:|
+| 0 | — | initial labels | ∞ | ∞ | ∞ | ∞ | ∞ |
+| 1 | A (0) | source | 4 | 2 | ∞ | ∞ | ∞ |
+| 2 | C (2) | smallest tentative; all edges non-negative | 3 | 2 ✓ | 10 | 12 | ∞ |
+| 3 | B (3) | 4 is beaten by A–C–B | 3 ✓ | 2 ✓ | 8 | 12 | ∞ |
+| 4 | D (8) | 10 is beaten by B–D | 3 ✓ | 2 ✓ | 8 ✓ | 10 | 14 |
+| 5 | E (10) | 12 is beaten by D–E | 3 ✓ | 2 ✓ | 8 ✓ | 10 ✓ | 13 |
+| 6 | F (13) | 14 is beaten by E–F | 3 ✓ | 2 ✓ | 8 ✓ | 10 ✓ | 13 ✓ |
+
+The check marks mark settled labels. When `C` is settled at 2, the path `A–C–B` proposes 3 to `B`, improving the direct 4. When `B` is settled at 3, `B–D` proposes 8, improving 10. At the end `parent = {B: C, C: A, D: B, E: D, F: E}`, so following parents from `F` gives `F, E, D, B, C, A`; reverse it to get `A, C, B, D, E, F`.
+
+Why is settling `C` at 2 safe? Take any route from `A` to another unsettled vertex, and let `z` be the first unsettled vertex on it. Every edge out of a settled vertex has already been relaxed, so the tentative label `dist[z]` is at most that route's prefix cost to `z`. Since `C` has the smallest tentative label, `dist[C] ≤ dist[z]`. Every remaining edge is non-negative, so the whole route costs at least `dist[C] = 2`. No unsettled vertex can be reached more cheaply, so `C` is final. That argument fails the moment an edge can have negative weight: extending a path could then make it cheaper, so an early "final" label may still fall.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** On **Positive weights**, run Dijkstra from `A` and predict (1) which vertex settles first after `A`, (2) whether `B` ends at 4 or 3, and (3) the final distance to `F`. Then switch to **One negative edge** and predict where Dijkstra's answer differs from Bellman-Ford's. Finally choose **Reachable negative cycle** and predict what Bellman-Ford reports.
+:::
+
+```{=html}
+<div class="lab" id="shortest-paths-lab">
+  <div class="lab-controls" role="group" aria-label="Shortest-path graph, algorithm and source">
+    <label for="shortest-paths-graph">Graph</label>
+    <select id="shortest-paths-graph">
+      <option value="positive" selected>Positive weights: A–F</option>
+      <option value="negative">One negative edge: A–D</option>
+      <option value="negativeCycle">Reachable negative cycle: A–D</option>
+    </select>
+    <label for="shortest-paths-algorithm">Algorithm</label>
+    <select id="shortest-paths-algorithm">
+      <option value="dijkstra" selected>Dijkstra: min-heap</option>
+      <option value="bellman-ford">Bellman-Ford: V−1 rounds</option>
+      <option value="floyd-warshall">Floyd-Warshall: all pairs</option>
+    </select>
+    <label for="shortest-paths-source">Source</label>
+    <select id="shortest-paths-source">
+      <option value="A" selected>A</option>
+    </select>
+  </div>
+
+  <div class="lab-grid">
+    <div id="shortest-paths-view" aria-label="Weighted graph with current distance badges"></div>
+    <div id="shortest-paths-dist" aria-label="Distance array in vertex order"></div>
+  </div>
+  <div id="shortest-paths-matrix" aria-label="All-pairs distance matrix for Floyd-Warshall"></div>
+
+  <div class="lab-grid" id="shortest-paths-readouts" aria-label="Shortest-path counters"></div>
+  <div id="shortest-paths-steps"></div>
+  <div id="shortest-paths-legend"></div>
+
+  <p class="lab-status" id="shortest-paths-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. On the positive graph, Dijkstra from <code>A</code> returns distances <code>A=0, B=3, C=2, D=8, E=10, F=13</code> and the path <code>A → C → B → D → E → F</code>.</p>
+    <p>On the graph with edge <code>B → C = −10</code>, Dijkstra settles <code>C</code> at 2 before it sees the negative edge, so it returns <code>C=2, D=4</code>. Bellman-Ford returns the correct <code>C=−5, D=−3</code>.</p>
+    <p>On the negative-cycle graph, the cycle <code>B → C → B</code> has weight <code>2 + (−4) = −2</code>. Bellman-Ford still relaxes an edge after three rounds and reports that no finite shortest path exists; Floyd-Warshall finds a negative diagonal entry.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** On the positive graph, the distance array only decreases, and once a vertex is marked ✓ its label never changes. Dijkstra settles `C` before `B`, even though `B` is reachable directly, because 2 is cheaper than 4. On the negative graph the same rule is exactly the bug: `C` is marked final at 2 before `B` offers the cheaper route through weight −10. Bellman-Ford's round counter shows why it is slower but safer: it keeps reopening labels for up to $n-1$ rounds. On the negative-cycle graph, distances keep falling and the extra check names the offending edge.
+:::
+
+## Implementation
+
+Dijkstra with a binary heap. Stale heap entries are discarded by comparing the stored distance with the current label; a settled vertex is never reopened.
+
+```python
+import heapq
+
+
+def dijkstra(graph, source):
+    """graph[u] is a list of (v, weight) pairs; all weights must be >= 0."""
+    dist = {v: float("inf") for v in graph}
+    parent = {v: None for v in graph}
+    dist[source] = 0
+    heap = [(0, source)]
+    settled = set()
+
+    while heap:
+        d, u = heapq.heappop(heap)
+        if d != dist[u] or u in settled:
+            continue                    # stale entry or already final
+        settled.add(u)
+        for v, w in graph[u]:
+            if v in settled:
+                continue                # Dijkstra never reopens a final vertex
+            candidate = d + w
+            if candidate < dist[v]:
+                dist[v] = candidate
+                parent[v] = u
+                heapq.heappush(heap, (candidate, v))
+    return dist, parent
+
+
+def path_from(parent, source, target):
+    """Rebuild source -> target from parent pointers, or [] if unreachable."""
+    if source == target:
+        return [source]
+    path, current = [], target
+    while current is not None:
+        path.append(current)
+        if current == source:
+            return path[::-1]
+        current = parent[current]
+    return []
+
+
+positive = {
+    "A": [("B", 4), ("C", 2)],
+    "B": [("D", 5)],
+    "C": [("B", 1), ("D", 8), ("E", 10)],
+    "D": [("E", 2), ("F", 6)],
+    "E": [("F", 3)],
+    "F": [],
+}
+
+dist, parent = dijkstra(positive, "A")
+assert dist == {"A": 0, "B": 3, "C": 2, "D": 8, "E": 10, "F": 13}
+assert path_from(parent, "A", "F") == ["A", "C", "B", "D", "E", "F"]
+```
+
+Bellman-Ford relaxes every edge $n-1$ times, then performs one extra pass. An edge that still relaxes proves a reachable negative cycle.
+
+```python
+def bellman_ford(vertices, edges, source):
+    """edges is a list of (u, v, w). Returns (dist, parent, negative_edge)."""
+    dist = {v: float("inf") for v in vertices}
+    parent = {v: None for v in vertices}
+    dist[source] = 0
+
+    for _ in range(len(vertices) - 1):
+        changed = False
+        for u, v, w in edges:
+            if dist[u] != float("inf") and dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+                parent[v] = u
+                changed = True
+        if not changed:
+            break                       # no label moved: already final
+
+    for u, v, w in edges:
+        if dist[u] != float("inf") and dist[u] + w < dist[v]:
+            return dist, parent, (u, v)
+    return dist, parent, None
+
+
+negative_edges = [("A", "C", 2), ("A", "B", 5), ("B", "C", -10), ("C", "D", 2)]
+dist, parent, bad = bellman_ford(["A", "B", "C", "D"], negative_edges, "A")
+assert dist == {"A": 0, "B": 5, "C": -5, "D": -3}
+assert bad is None
+assert parent["C"] == "B" and parent["B"] == "A"
+
+cycle_edges = [("A", "B", 1), ("B", "C", 2), ("C", "B", -4), ("C", "D", 1)]
+_, _, bad = bellman_ford(["A", "B", "C", "D"], cycle_edges, "A")
+assert bad is not None
+```
+
+Floyd-Warshall keeps a matrix and a `next` matrix. The update must use `next[i][k]` to record the first hop of the improved route.
+
+```python
+def floyd_warshall(vertices, edges):
+    n = len(vertices)
+    at = {v: i for i, v in enumerate(vertices)}
+    inf = float("inf")
+    dist = [[inf] * n for _ in range(n)]
+    nxt = [[None] * n for _ in range(n)]
+    for i in range(n):
+        dist[i][i] = 0
+    for u, v, w in edges:
+        i, j = at[u], at[v]
+        if w < dist[i][j]:
+            dist[i][j], nxt[i][j] = w, j
+    for k in range(n):
+        for i in range(n):
+            for j in range(n):
+                through = dist[i][k] + dist[k][j]
+                if through < dist[i][j]:
+                    dist[i][j] = through
+                    nxt[i][j] = nxt[i][k]
+    negative_cycle = any(dist[i][i] < 0 for i in range(n))
+    return dist, nxt, negative_cycle
+
+
+def floyd_path(vertices, nxt, i, j):
+    if i == j:
+        return [vertices[i]]
+    path, current = [vertices[i]], i
+    while current != j:
+        current = nxt[current][j]
+        if current is None:
+            return []
+        path.append(vertices[current])
+    return path
+
+
+pair_edges = [("A", "B", 4), ("A", "C", 2), ("C", "B", 1), ("B", "D", 5)]
+dist, nxt, neg = floyd_warshall(["A", "B", "C", "D"], pair_edges)
+assert neg is False
+assert dist[0] == [0, 3, 2, 8]
+assert floyd_path(["A", "B", "C", "D"], nxt, 0, 3) == ["A", "C", "B", "D"]
+```
+
+The `next` entry is set to `next[i][k]`, not `k`. After later pivots the best route from `i` may leave through an earlier pivot, and copying `k` would record a first hop that is not on the final path.
+
+## Complexity
+
+Let $n=\lvert V\rvert$ and $m=\lvert E\rvert$.
+
+| Algorithm | Time | Auxiliary space | Negative edges? | Scope |
+|:----------|:-----|:----------------|:----------------|:------|
+| Dijkstra, binary heap | $O((n+m)\log n)$ | $O(n)$ labels + heap | No | one source |
+| Dijkstra, array scan | $O(n^2)$ | $O(n)$ | No | one source, dense graph |
+| Bellman-Ford | $O(nm)$ | $O(n)$ | Yes; detects negative cycles | one source |
+| Floyd-Warshall | $O(n^3)$ | $O(n^2)$ | Yes; detects negative cycles | all pairs |
+
+The heap bound counts each edge at most once per successful relaxation and each heap operation in $O(\log n)$; a vertex can enter the heap more than once, but only $O(m)$ entries are ever pushed. The array version replaces the heap with a linear scan for the minimum, which wins when $m$ is close to $n^2$ because it avoids heap overhead.
+
+Floyd-Warshall's loop order is part of the algorithm, not a style choice. The outer loop must be the allowed intermediate vertex $k$. Swapping $k$ inward lets a cell be computed before all routes through earlier pivots are known.
+
+## Patterns and pitfalls
+
+- **`dist` is not `visited`.** A vertex can have a finite tentative label and still improve. Only Dijkstra's settled set freezes a label.
+- **Relaxing into a settled vertex breaks Dijkstra's invariant.** With negative edges it can even mask the failure and produce a plausible answer; the correct rule is to skip settled targets.
+- **Negative edge is not the same as negative cycle.** Bellman-Ford handles a negative edge fine. A reachable cycle of negative total weight makes the shortest path undefined: repeating the cycle lowers the cost forever.
+- **Unreachable means `∞`, not 0.** Initialise every label to infinity except the source. A vertex in another component never relaxes.
+- **Reconstruct with parents, then reverse.** Follow `parent[target]` back to the source. A missing parent before reaching the source means unreachable.
+- **Zero weights are allowed in Dijkstra.** The proof needs $w\ge 0$, not $w>0$; ties are harmless because neither extension is cheaper.
+- **Do not negate weights to find a longest path.** A positive cycle would make the longest path unbounded. Longest paths need a DAG or a different formulation.
+- **Floyd's negative-cycle test is the diagonal.** If `dist[i][i] < 0`, vertex `i` lies on or can reach a negative cycle, so the matrix is not a shortest-path table.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+A correct-looking Dijkstra that updates a vertex already marked visited will sometimes return the right answer on a negative graph and sometimes not. Correctness cannot depend on luck: check the sign of every weight before choosing the algorithm, and keep the settled-set guard explicit.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why does Dijkstra fail with a negative edge? Give the smallest counterexample.</summary>
+
+Take `A → C = 2`, `A → B = 5`, `B → C = −10`. Dijkstra settles `C` at 2 first. When it later settles `B` at 5, the route `A–B–C` costs −5, but `C` is already final. The returned `C = 2` is wrong; the true distance is −5. Any argument that extends a settled path with a non-negative suffix collapses when the suffix can subtract.
+</details>
+
+<details>
+<summary>Why does Bellman-Ford need only V − 1 rounds, and how does the V-th round detect a cycle?</summary>
+
+After round $k$, every label is at most the weight of the best path using at most $k$ edges, by induction over the relaxation of every edge. A shortest path without a negative cycle has at most $n-1$ edges, so $n-1$ rounds suffice. If an edge still relaxes afterwards, some walk has $n$ edges and is cheaper than every simple path; it must contain a negative cycle. The extra pass is the detector, not part of the distance computation.
+</details>
+
+<details>
+<summary>How do you reconstruct an all-pairs path from Floyd-Warshall?</summary>
+
+Store `next[i][j] = j` for a direct edge. On an improvement through `k`, set `next[i][j] = next[i][k]`. To print a path, start at `i`, repeatedly jump to `next[current][j]`, and stop at `j`. The choice `next[i][k]` matters because the first hop of the improved route is the first hop of the `i → k` segment, not necessarily `k`.
+</details>
+
+<details>
+<summary>When is the O(n²) array version of Dijkstra better than the heap version?</summary>
+
+When the graph is dense, $m=\Theta(n^2)$. The array scan does $n$ scans of $n$ vertices, $O(n^2)$, while the heap still pays $O(m\log n)=O(n^2\log n)$ and has larger constants. For sparse graphs the heap wins.
+</details>
+
+<details>
+<summary>What changes for a DAG, and what about 0–1 weights?</summary>
+
+A DAG can be processed in topological order: relax each vertex's outgoing edges once, for $O(n+m)$ time and no heap, and negative edges are fine because there are no cycles. With weights restricted to 0 and 1, a deque replaces the heap: push 0-weight relaxations to the front and 1-weight relaxations to the back, giving 0–1 BFS in $O(n+m)$.
+</details>
+
+### Practice problems
+
+1. **Easy — relax by hand.** On the running positive graph, list every label after settling `C`, then after settling `B`.
+2. **Easy — reconstruct.** Given `parent = {B: "A", C: "B", D: "C"}`, write the path from `A` to `D`.
+3. **Medium — negative cycle.** Add the edge `D → A = −20` to the positive graph. Which vertices can reach a negative cycle, and what does Bellman-Ford return?
+4. **Medium — Floyd trace.** For the three-vertex graph `A → B = 3`, `B → C = −2`, `A → C = 5`, show the matrix after each pivot.
+5. **Hard — early exit.** Modify Dijkstra to stop when a single target is settled. Prove that the target's label is final at that moment, and state the new worst-case bound.
+
+<details>
+<summary>Solution: the negative cycle in the running graph</summary>
+
+The new edge `D → A` creates the cycle `A → C → B → D → A` with weight $2+1+5-20=-12$. Every vertex can reach it, and the cycle can reach every vertex, so Bellman-Ford never stabilises: after $n-1$ rounds an edge still relaxes and the algorithm reports a negative cycle. No finite shortest path exists.
+</details>
+
+<details>
+<summary>Solution: Floyd-Warshall pivots on three vertices</summary>
+
+Start: `[[0,3,5],[∞,0,−2],[∞,∞,0]]`. Pivot A changes nothing (no route into A). Pivot B improves `A → C` to $3+(-2)=1$: `[[0,3,1],[∞,0,−2],[∞,∞,0]]`. Pivot C changes nothing. The final `A → C` is 1, not the direct 5.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Relaxation | `if dist[u] + w < dist[v]: dist[v] = dist[u] + w; parent[v] = u`. |
+| Dijkstra | The smallest unsettled label is final when every weight is non-negative; $O((n+m)\log n)$ with a heap, $O(n^2)$ with an array scan. |
+| Bellman-Ford | $n-1$ full passes over all edges; $O(nm)$ time, $O(n)$ space; an extra pass detects a reachable negative cycle. |
+| Floyd-Warshall | $O(n^3)$ time, $O(n^2)$ space; pivot $k$ must be the outer loop; negative diagonal means negative cycle. |
+| Path reconstruction | Follow `parent` backwards from the target and reverse; Floyd follows `next[i][j]`. |
+| Assumptions | Dijkstra: $w\ge 0$. Bellman-Ford: any weights, no reachable negative cycle for finite answers. Floyd: same, and all pairs. |
+| Connection | D20 reuses weighted graphs for minimum spanning trees, a different objective from shortest paths. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: Dijkstra's assumption">
+<script type="application/json">
+{
+  "question": "What exactly breaks when Dijkstra runs on a graph with a negative edge?",
+  "options": [
+    {"text": "A vertex can be settled before a cheaper route through a later vertex is discovered, and the settled label is never reopened.", "correct": true, "why": "The proof needs every extension to be non-negative. With a negative edge, a route through a later-settled vertex can undercut an already-final label."},
+    {"text": "The heap cannot store negative distances, so the program crashes.", "correct": false, "why": "A heap stores negative numbers perfectly well. The failure is algorithmic, not a data-structure limitation."},
+    {"text": "Nothing breaks; Dijkstra works for every graph as long as the heap is correct.", "correct": false, "why": "The running negative example returns C = 2 while the true distance is −5."}
+  ],
+  "hint": "Look at the order in which C and B settle, and at the edge B → C."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: negative-cycle detection">
+<script type="application/json">
+{
+  "question": "Bellman-Ford has completed V − 1 rounds. An edge u → v still satisfies dist[u] + w < dist[v]. What follows?",
+  "options": [
+    {"text": "A reachable negative cycle exists; no finite shortest path is defined for the affected vertices.", "correct": true, "why": "A shortest simple path uses at most V − 1 edges. Still relaxable after V − 1 rounds means a cheaper walk repeats a vertex, so the repeated cycle has negative weight."},
+    {"text": "The graph has a negative edge, but not necessarily a negative cycle.", "correct": false, "why": "A single negative edge is absorbed within the V − 1 rounds. Only a cycle can keep producing improvements indefinitely."},
+    {"text": "The distance array is one round short and needs V rounds for correctness.", "correct": false, "why": "V − 1 rounds already cover every simple path. The extra relaxation is the certificate of a negative cycle, not missing work."}
+  ],
+  "hint": "Compare an n-vertex simple path with a walk that still improves after n − 1 edges."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Shortest-path flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Write the relaxation step for edge u → v of weight w.", "back": "If dist[u] + w < dist[v], set dist[v] = dist[u] + w and parent[v] = u."},
+    {"front": "What is Dijkstra's precondition, and why?", "back": "Every edge weight must be non-negative. Then extending a settled path cannot make it cheaper, so the smallest tentative label is final."},
+    {"front": "What are the time and space costs of Dijkstra with a binary heap?", "back": "O((V + E) log V) time and O(V) auxiliary space, excluding the graph itself."},
+    {"front": "How many rounds does Bellman-Ford need, and what does the next round do?", "back": "V − 1 rounds establish all simple shortest paths. One extra pass detects a reachable negative cycle if any edge still relaxes."},
+    {"front": "Why must k be the outer loop in Floyd-Warshall?", "back": "After iteration k, the matrix allows intermediate vertices only from {0, …, k}. Computing k inside would use cells that have not yet incorporated all earlier pivots."},
+    {"front": "How do you detect a negative cycle in a Floyd-Warshall result?", "back": "Check the diagonal: dist[i][i] < 0 means i is on or can reach a negative cycle, so the matrix is not a shortest-path table."},
+    {"front": "How do you reconstruct a single-source path?", "back": "Start at the target and follow parent[] back to the source, then reverse the list. An empty chain before reaching the source means unreachable."},
+    {"front": "When is Bellman-Ford preferable to Dijkstra?", "back": "When negative edges are possible, when a negative-cycle certificate is needed, or when the graph is small enough that O(VE) is acceptable."},
+    {"front": "What is the shortest-path weight from A to F in the running graph?", "back": "13, along A → C → B → D → E → F: 2 + 1 + 5 + 2 + 3 = 13."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — chapters 22–25, single-source and all-pairs shortest paths.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — chapter 4.4, shortest paths, and the heap-based Dijkstra implementation.
+- Edsger W. Dijkstra, "A note on two problems in connexion with graphs", *Numerische Mathematik* 1, 1959 — the original shortest-path algorithm.
+- Richard Bellman, "On a routing problem", *Quarterly of Applied Mathematics* 16(1), 1958; Lester R. Ford Jr., "Network flow theory", RAND report, 1956.
+- Robert W. Floyd, "Algorithm 97: Shortest path", *Communications of the ACM* 5(6), 1962.
+- Python documentation, `heapq` — the min-heap operations used above.
+
+::: {.lesson-nav}
+[Previous: D18 — Topological Sort and Cycle Detection](topological-sort.qmd) · [Next: D20 — Disjoint Set Union and Minimum Spanning Trees](disjoint-set-union-and-mst.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/shortest-paths.js"></script>

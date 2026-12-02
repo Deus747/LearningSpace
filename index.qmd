@@ -1,6 +1,6 @@
 ---
 title: "Learning Lab"
-subtitle: "An interactive, first-principles textbook for Python, data structures, algorithms and reinforcement learning — with a revision hub and a study diary."
+subtitle: "An interactive, first-principles textbook for Python, data structures, algorithms, machine learning and reinforcement learning — with a revision hub and a study diary."
 format:
   html:
     toc: false
@@ -17,7 +17,7 @@ format:
 Twenty-eight lessons, from Big-O and arrays to graphs and dynamic programming, built from invariants and honest cost analysis.
 
 ::: {.subject-start}
-Start with [Time and Space Complexity (D13)](learn/dsa/time-space-complexity.qmd).
+Start with [Time and Space Complexity (D01)](learn/dsa/time-space-complexity.qmd).
 :::
 ::::
 
@@ -44,6 +44,18 @@ The object model behind every algorithm: names, aliasing, mutability and the exa
 Start with [Names and Objects (P01)](learn/python/fundamentals.qmd).
 :::
 ::::
+:::: {.subject-card}
+<p class="subject-kicker">ML</p>
+
+### [Classical Machine Learning](learn/ml/index.qmd)
+
+Linear models, trees, ensembles and kernels, with deterministic labs and honest evaluation.
+
+::: {.subject-start}
+Start with [The Workflow (M01)](learn/ml/supervised-learning-workflow.qmd).
+:::
+::::
+
 :::::
 
 ## How this site works

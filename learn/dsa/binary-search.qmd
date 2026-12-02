@@ -1,0 +1,439 @@
+---
+title: "D07 — Searching and Binary Search"
+subtitle: "Halve a sorted range on every comparison, and know exactly which bound moves."
+description: "Linear versus binary search, inclusive and half-open bounds, lower and upper bound, duplicate handling, overflow-safe midpoints and binary search on a monotone predicate."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>State the sorted precondition and the interval invariant that makes each discard safe.</li>
+      <li>Implement binary search with inclusive and half-open bounds, and justify each update.</li>
+      <li>Use lower and upper bound to find the first, last and count of duplicate values.</li>
+      <li>Recognise a monotone predicate and search the answer space instead of the array.</li>
+      <li>Compute the midpoint without adding two large indices, and prove the O(log n) bound.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="time-space-complexity.qmd">D01</a>: O, Θ, Ω and the halving recurrence.</li>
+      <li>Python lists, indexing and <code>while</code> loops.</li>
+      <li>Sorted order: <code>a[i] &lt;= a[i + 1]</code> for every adjacent pair.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A linear scan over one million sorted names examines up to one million entries. Binary search examines at most twenty: $\log_2 1{,}000{,}000 \approx 19.93$. That is a change of growth rate, not a faster loop. Sorting once costs $O(n\log n)$; searching the same data $m$ times then costs $O(n\log n + m\log n)$, which beats $mn$ once $m$ is more than a small constant. For a single search, a linear scan can win because it needs no preprocessing.
+
+::: {.callout-note}
+## Intuition
+
+Sorted order is information. Compare the target with the middle value: if the middle is too small, every value at or to its left is too small, so the whole side is ruled out. The interval shrinks and the answer stays inside it. When the interval is empty, no copy can exist.
+:::
+
+## Formal model
+
+Let $a[0..n-1]$ be sorted ascending and let $x$ be the target. Comparing $a[mid]$ with $x$ has three outcomes: equal (found), less (discard everything at or below $mid$), or greater (discard everything at or above $mid$).
+
+| Convention | Bounds | Initial | Loop | Equal | $a[mid] < x$ | $a[mid] > x$ | Empty when |
+|:--|:--|:--|:--|:--|:--|:--|:--|
+| Inclusive | $[lo, hi]$ | $lo=0,\ hi=n-1$ | `while lo <= hi` | return $mid$ | $lo=mid+1$ | $hi=mid-1$ | $lo>hi$ |
+| Half-open | $[lo, hi)$ | $lo=0,\ hi=n$ | `while lo < hi` | return $mid$ | $lo=mid+1$ | $hi=mid$ | $lo==hi$ |
+
+The half-open form suits bounds, because its empty result $lo=hi$ is an insertion point in $[0,n]$ rather than $-1$. The inclusive form suits equality search, because `lo <= hi` directly asks "is a candidate left?". The safe midpoint is
+
+$$
+mid = lo + \left\lfloor \frac{hi-lo}{2} \right\rfloor .
+$$
+
+Python integers are arbitrary precision, so `(lo + hi) // 2` cannot overflow there; in C, Java or Go it can wrap. The subtraction form is identical for non-negative indices and never overflows, since $0 \le hi-lo \le n-1$.
+
+### Lower and upper bound
+
+For sorted $a$, define
+
+$$
+\operatorname{lower}(x) = \min\{\, i : a[i] \ge x \,\},
+\qquad
+\operatorname{upper}(x) = \min\{\, i : a[i] > x \,\},
+$$
+
+taking the minimum of an empty set to be $n$. Both lie in $[0,n]$ and are insertion points. The lower bound is where $x$ could be inserted before every copy, the upper bound after every copy, and the number of copies is $\operatorname{upper}(x)-\operatorname{lower}(x)$. The value is present exactly when $\operatorname{lower}(x)<n$ and $a[\operatorname{lower}(x)]=x$.
+
+A **monotone predicate** $P$ is false for a prefix and true for the rest (possibly true everywhere or false everywhere). The first true index is `lower_bound` with the test $a[mid] < x$ replaced by $\lnot P(mid)$.
+
+## Visual model
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: the decision after comparing 12 with a[2] = 8</figcaption>
+  <div class="figure-scroll" tabindex="0" role="region" aria-label="Array cells with the first binary-search comparison highlighted">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 190" role="img" aria-labelledby="fig-bs-title fig-bs-desc" style="width:100%;height:auto">
+  <title id="fig-bs-title">Binary search first comparison in a five-element sorted array</title>
+  <desc id="fig-bs-desc">Cells hold 2, 5, 8, 12 and 16 at indices 0 to 4. The midpoint index 2 holds 8. Because 8 is less than 12, indices 0 through 2 are discarded and indices 3 and 4 remain.</desc>
+  <g font-family="system-ui, sans-serif" fill="currentColor">
+    <text x="90" y="22" font-size="12" opacity="0.8">compare the midpoint with target 12</text>
+    <text x="325" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor" class="role-candidate">mid = 2</text>
+    <line x1="325" y1="50" x2="325" y2="62" stroke="currentColor" stroke-width="1.5"/>
+    <rect x="90" y="64" width="278" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.55"/>
+    <rect x="282" y="64" width="86" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="2.2" class="role-candidate"/>
+    <rect x="378" y="64" width="86" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <rect x="474" y="64" width="86" height="58" rx="10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <g font-size="20" font-weight="700" text-anchor="middle">
+      <text x="133" y="100" opacity="0.6">2</text>
+      <text x="229" y="100" opacity="0.6">5</text>
+      <text x="325" y="100" fill="currentColor" class="role-candidate">8</text>
+      <text x="421" y="100">12</text>
+      <text x="517" y="100">16</text>
+    </g>
+    <g font-size="11" text-anchor="middle" opacity="0.7">
+      <text x="133" y="139">0</text><text x="229" y="139">1</text><text x="325" y="139">2</text><text x="421" y="139">3</text><text x="517" y="139">4</text>
+    </g>
+    <text x="229" y="172" text-anchor="middle" font-size="11.5" opacity="0.8">discard 0–2: 8 &lt; 12</text>
+    <text x="469" y="172" text-anchor="middle" font-size="11.5" opacity="0.8">keep 3–4: next lo = 3</text>
+  </g>
+</svg>
+  </div>
+  <p class="lab-card-caption">The midpoint is ruled out too: it holds 8, not 12. Sorted order makes every earlier cell at most 8, so the next interval is \( [3,4] \).</p>
+</figure>
+```
+
+## Derivation
+
+Each comparison leaves at most about half the candidates. Let $T(n)$ be the worst-case comparison count. Then
+
+$$
+T(1)=1, \qquad T(n) \le T(\lfloor n/2 \rfloor)+1,
+$$
+
+because after $k$ comparisons at most $\lfloor n/2^k \rfloor$ candidates remain. The search stops once that count is zero, so $T(n) \le \lfloor\log_2 n\rfloor+1=\Theta(\log n)$. For $n=10^6$, $2^{19}<10^6\le2^{20}$, so the bound is $19+1=20$; doubling the array adds exactly one comparison.
+
+**Why the updates are safe.** With inclusive bounds, if $a[mid]<x$ then every $i\le mid$ has $a[i]\le a[mid]<x$, so dropping $mid$ and the left side loses no solution. The greater case is symmetric. With half-open bounds and $a[mid]\ge x$, the first qualifying index is at most $mid$, so `hi = mid` keeps it; if $a[mid]<x$, the answer is strictly greater than $mid$, so `lo = mid+1` is safe. Each update preserves the invariant and shrinks the finite interval by at least one, so the loop terminates.
+
+## Worked example
+
+Search 12 in $[2,5,8,12,16]$ with inclusive bounds:
+
+| Step | $lo$ | $hi$ | $mid$ | $a[mid]$ | Comparison | Next bounds |
+|:----:|-----:|-----:|------:|---------:|:-----------|:------------|
+| 1 | 0 | 4 | 2 | 8 | $8<12$ | $lo=3$ |
+| 2 | 3 | 4 | 3 | 12 | $12=12$ | found at index 3 |
+
+Two comparisons. For absent target 9, probes are (0,4,2)$\to 8<9$, then (3,4,3)$\to 12>9$, leaving $lo=3$, $hi=2$. The loop exits on $lo>hi$ without a third comparison: the empty interval proves absence.
+
+For $[1,3,3,3,7,9]$ and $x=3$, lower bound starts $[0,6)$:
+
+| Step | $lo$ | $hi$ | $mid$ | $a[mid]\ge3$? | Next bounds |
+|:----:|-----:|-----:|------:|:---------------|:------------|
+| 1 | 0 | 6 | 3 | true | $hi=3$ |
+| 2 | 0 | 3 | 1 | true | $hi=1$ |
+| 3 | 0 | 1 | 0 | false | $lo=1$ |
+| 4 | 1 | 1 | — | — | result 1 |
+
+Upper bound uses the strict test $a[mid]>3$: probes at 3 (false, $lo=4$), 5 (true, $hi=5$), 4 (true, $hi=4$), so the result is 4 and there are $4-1=3$ copies. The plain equality search returned index 2, the first midpoint it met; that is why "find any" answers neither "first" nor "last".
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** With `2, 5, 8, 12, 16` and "Find any occurrence", predict the exact $mid$ sequence and comparison count for target 12, then for absent target 9. Switch to "Lower bound", array `1, 3, 3, 3, 7, 9`, target 3, and predict whether the answer is 1, 2 or 3 before stepping.
+:::
+
+```{=html}
+<div class="lab" id="binary-search-lab">
+  <div class="lab-controls" role="group" aria-label="Binary search setup">
+    <label for="binary-search-array">Array</label>
+    <select id="binary-search-array">
+      <option value="2,5,8,12,16" selected>2, 5, 8, 12, 16</option>
+      <option value="1,3,3,3,7,9">1, 3, 3, 3, 7, 9 (duplicates)</option>
+      <option value="1,2,4,8,16,32,64">1, 2, 4, 8, 16, 32, 64</option>
+      <option value="-9,-3,0,4,11">-9, -3, 0, 4, 11</option>
+    </select>
+    <label for="binary-search-mode">Mode</label>
+    <select id="binary-search-mode">
+      <option value="find" selected>Find any occurrence</option>
+      <option value="lower">Lower bound (first ≥)</option>
+      <option value="upper">Upper bound (first &gt;)</option>
+    </select>
+    <label for="binary-search-target">Target</label>
+    <input id="binary-search-target" type="number" value="12" step="1" inputmode="numeric">
+    <button type="button" id="binary-search-apply">Search</button>
+    <button type="button" id="binary-search-reset">Reset</button>
+  </div>
+
+  <div id="binary-search-view"></div>
+  <div id="binary-search-readouts" class="lab-grid" role="group" aria-label="Current bounds and comparison count"></div>
+  <div id="binary-search-steps"></div>
+  <div id="binary-search-legend"></div>
+  <p class="lab-status" id="binary-search-status" role="status" aria-live="polite">Choose a target and step through the comparisons.</p>
+
+  <noscript>
+    <p>JavaScript is disabled. For <code>[2, 5, 8, 12, 16]</code> and target 12: probe index 2 (8 &lt; 12, set lo = 3), then index 3 (12, found). For target 9 the probes are 8 then 12, leaving lo = 3 and hi = 2, so it is absent after two comparisons. In <code>[1, 3, 3, 3, 7, 9]</code>, lower bound of 3 is 1 and upper bound is 4: three copies.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The readouts show the bounds *before* the current comparison; the message names the update. For absent target 9 the final state is `lo = 3`, `hi = 2`, an empty interval reported as absence, not an error. In lower-bound mode the final `lo = hi` is an insertion point in `[0, n]`: set target 100 and the result is 6, one past the last index. Lower and upper bound on the duplicate array differ by the number of copies. Across targets, the comparison count never exceeds $\lfloor\log_2 n\rfloor+1$.
+:::
+
+## Implementation
+
+```python
+def binary_search(a, target):
+    """Return an index of target in sorted a, or -1. Inclusive bounds."""
+    lo, hi = 0, len(a) - 1
+    while lo <= hi:
+        mid = lo + (hi - lo) // 2
+        if a[mid] == target:
+            return mid
+        if a[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+
+
+def lower_bound(a, target):
+    """Return the first index i with a[i] >= target, or len(a)."""
+    lo, hi = 0, len(a)
+    while lo < hi:
+        mid = lo + (hi - lo) // 2
+        if a[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def upper_bound(a, target):
+    """Return the first index i with a[i] > target, or len(a)."""
+    lo, hi = 0, len(a)
+    while lo < hi:
+        mid = lo + (hi - lo) // 2
+        if a[mid] <= target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+assert binary_search([2, 5, 8, 12, 16], 12) == 3
+assert binary_search([2, 5, 8, 12, 16], 9) == -1
+assert binary_search([], 1) == -1
+
+dupes = [1, 3, 3, 3, 7, 9]
+assert lower_bound(dupes, 3) == 1 and upper_bound(dupes, 3) == 4
+assert upper_bound(dupes, 3) - lower_bound(dupes, 3) == 3
+assert lower_bound(dupes, 10) == 6
+```
+
+The loop bodies are four lines each. The difficulty lives outside them: sorted input, a consistent convention, and updates that exclude exactly the ruled-out side.
+
+### Binary search on a monotone answer
+
+When the answer is a number, binary-search a feasibility predicate instead of an array. The probe range is the answer space.
+
+```python
+def first_true(lo, hi, predicate):
+    """First i in [lo, hi] with predicate(i), assuming monotone truth."""
+    while lo < hi:
+        mid = lo + (hi - lo) // 2
+        if predicate(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def min_capacity(weights, days):
+    """Smallest daily capacity that ships all weights in order within days."""
+    def feasible(capacity):
+        used, load = 1, 0
+        for weight in weights:
+            if weight > capacity:
+                return False
+            if load + weight > capacity:
+                used += 1
+                load = weight
+            else:
+                load += weight
+        return used <= days
+
+    return first_true(max(weights), sum(weights), feasible)
+
+
+assert min_capacity([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 5) == 15
+assert min_capacity([3, 2, 2, 4, 1, 4], 3) == 6
+```
+
+Feasibility is monotone: if capacity $c$ suffices, every larger capacity does. The lower end `max(weights)` is necessary because items cannot be split; `sum(weights)` is always feasible, so returning `hi` is safe without a separate failure branch.
+
+## Complexity
+
+| Operation | Time | Auxiliary space | Assumption |
+|:--|:--|:--|:--|
+| Equality search | $O(\log n)$ comparisons | $O(1)$ | Random access, sorted input |
+| Lower/upper bound | $O(\log n)$ | $O(1)$ | Sorted input |
+| Duplicate count | $O(\log n)$ | $O(1)$ | Two bound calls |
+| Linear scan | $O(n)$ | $O(1)$ | No sorting needed |
+| Sort once, search $m$ times | $O(n\log n + m\log n)$ | $O(n)$ for `sorted` | Static data |
+| Answer-space search | $O(f(n)\log R)$ | $O(1)$ | Feasibility $f(n)$, range of size $R$ |
+| Hash membership | $O(1)$ expected | $O(n)$ | Hashable values, order irrelevant |
+
+Each comparison is assumed $O(1)$; comparing long strings or big integers costs time proportional to their length.
+
+## Patterns and pitfalls
+
+- **The input must be sorted.** `binary_search([3, 1, 2], 3)` probes index 1 (value 1), moves right, and returns $-1$ although 3 is at index 0.
+- **Never mix conventions.** Half-open uses `hi = mid`; inclusive uses `hi = mid - 1`. On `[1, 3, 3]` with target 3, a half-open lower bound that sets `hi = mid - 1` returns 0 instead of 1.
+- **The interval must shrink.** Inclusive bounds with `lo = mid` when $a[mid]<x$ stall on `[1, 3]`, target 3: the probe sets `lo = 0` forever.
+- **Do not add the indices.** Use `lo + (hi - lo) // 2`; `(lo + hi) // 2` overflows fixed-width integers even though Python hides it.
+- **"Found" is not "first".** Equality search may return any duplicate; use the bounds for first, last and count.
+- **`lo < hi` with inclusive bounds misses a cell.** On `[1, 3]`, target 3, the loop stops at `lo = hi = 1` without checking index 1.
+- **The predicate must be monotone.** A non-monotone feasibility test returns a plausible but wrong boundary; verify small candidates first.
+- **The answer range's upper end must be feasible.** `first_true` returns `hi` both when `hi` is the first true value and when nothing is true.
+
+::: {.callout-warning}
+## The review check
+
+Pair the loop condition with the updates. If the loop is `lo <= hi`, both updates must exclude `mid`. If it is `lo < hi`, the upper update must keep `mid` (`hi = mid`). A solution that is right for most inputs but loops or misses one boundary element almost always breaks one half of that pairing.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Find the first and last index of a target, including when it is absent.</summary>
+
+Use `lower_bound` and `upper_bound`. The first index is the lower bound if it is below `n` and the value matches; otherwise the target is absent and both answers are $-1$. The last index is `upper_bound - 1`. Both calls are $O(\log n)$ and $O(1)$ space. Scanning outward from an arbitrary found index is $O(n)$ with many duplicates.
+</details>
+
+<details>
+<summary>Search a rotated sorted array such as [4, 5, 6, 7, 0, 1, 2] in O(log n).</summary>
+
+At each step decide which half is sorted. If `a[lo] <= a[mid]`, the left half is sorted; test whether the target lies in its range before moving the bounds, otherwise search right. If duplicates make `a[lo] == a[mid] == a[hi]`, shrink both ends by one, which gives an $O(n)$ worst case.
+</details>
+
+<details>
+<summary>Why does comparison sorting need Ω(n log n) comparisons?</summary>
+
+There are $n!$ input orders, and a correct sort must reach a distinct leaf for each. A binary decision tree of height $h$ has at most $2^h$ leaves, so $2^h\ge n!$ and $h\ge\log_2(n!)=\Theta(n\log n)$ by Stirling's approximation. Binary search is the same decision-tree idea for one array: $k$ comparisons distinguish at most $2^k$ positions.
+</details>
+
+<details>
+<summary>Find the minimum capacity to ship packages within d days.</summary>
+
+Search capacity in `[max(weights), sum(weights)]`. The feasibility check greedily fills each day until the next package would overflow, then compares the day count with `d`. Taking more packages earlier never increases the days needed, so the greedy check is optimal for a fixed capacity. Time is $O(n\log(\sum w))$, space $O(1)$.
+</details>
+
+### Practice problems
+
+1. **Easy — bound table.** For `[1, 2, 2, 2, 5]`, compute both bounds of 2 and the count.
+2. **Easy — insertion point.** Where would 4 be inserted in `[1, 3, 5, 7]`, and which function returns it?
+3. **Medium — first bad version.** Versions `1..n` are good then bad. Write the predicate, the half-open search and the invariant.
+4. **Medium — sorted matrix.** Rows and columns are sorted. Describe the staircase search from the top-right and its $O(m+n)$ cost.
+5. **Hard — median of two sorted arrays.** Design the $O(\log\min(m,n))$ partition search and state the boundary comparisons.
+
+<details>
+<summary>Solution: bound table and insertion point</summary>
+
+For `[1, 2, 2, 2, 5]`: `lower(2) = 1`, `upper(2) = 4`, count $=3$. For `[1, 3, 5, 7]`, 4 belongs at index 2: both `lower_bound(4)` and `upper_bound(4)` return 2 because 4 is absent.
+</details>
+
+<details>
+<summary>Solution: first bad version</summary>
+
+Let `is_bad(i)` be true from the first bad version onward. Search `lo = 1`, `hi = n + 1` with `while lo < hi`; set `hi = mid` when bad and `lo = mid + 1` when good. The answer is `lo`. Every version below `lo` is good and every version at or above `hi` is bad, so the first bad version stays in `[lo, hi)`.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Precondition | $a[0]\le a[1]\le\dots\le a[n-1]$; without it the discard argument is invalid. |
+| Conventions | Inclusive `[lo, hi]`: `lo<=hi`, `lo=mid+1`, `hi=mid-1`. Half-open `[lo, hi)`: `lo<hi`, `lo=mid+1`, `hi=mid`. |
+| Midpoint | $mid=lo+\lfloor(hi-lo)/2\rfloor$; avoids overflow in fixed-width languages. |
+| Bounds | `lower` = first $a[i]\ge x$; `upper` = first $a[i]>x$; count $=$ upper $-$ lower. |
+| Monotone answer | False…false true…true: binary-search the first true index with an upper end known feasible. |
+| Cost | $O(\log n)$ comparisons, $O(1)$ auxiliary; add $O(n\log n)$ if sorting is required. |
+| Connection | D06 answers range queries with prefix sums; D08 explains the sort that enables this search. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: which bound moves">
+<script type="application/json">
+{
+  "question": "With inclusive bounds and a[mid] < target, which update is correct?",
+  "options": [
+    {"text": "lo = mid + 1", "correct": true, "why": "a[mid] and everything to its left are too small, so the midpoint is excluded with the left side."},
+    {"text": "lo = mid", "correct": false, "why": "Keeping mid can stall when lo == hi and retains a value already proved too small."},
+    {"text": "hi = mid - 1", "correct": false, "why": "The too-small values are on the left, so the lower bound moves, not the upper bound."}
+  ],
+  "hint": "Sorted order says every index at or below mid is at most a[mid]."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: duplicate count">
+<script type="application/json">
+{
+  "question": "For sorted [1, 3, 3, 3, 7, 9], what are lower_bound(3), upper_bound(3) and the number of copies?",
+  "options": [
+    {"text": "1, 4, and 3 copies", "correct": true, "why": "The first 3 is at index 1 and the first value greater than 3 is 7 at index 4; the difference is the count."},
+    {"text": "2, 3, and 2 copies", "correct": false, "why": "Those are not the half-open run boundaries."},
+    {"text": "1, 3, and 3 copies", "correct": false, "why": "Index 3 still holds 3, so upper_bound must be 4."}
+  ],
+  "hint": "upper_bound is the first index whose value is strictly greater than the target."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Binary search flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the invariant of inclusive binary search.", "back": "If the target occurs, at least one occurrence is at an index in [lo, hi]. Initially [0, n-1]; the loop ends when lo > hi."},
+    {"front": "State the half-open loop condition and both updates.", "back": "while lo < hi; if a[mid] < target then lo = mid + 1, otherwise hi = mid. The final lo == hi is the insertion point."},
+    {"front": "Define lower_bound(x) and upper_bound(x).", "back": "lower_bound is the first i with a[i] ≥ x; upper_bound is the first i with a[i] > x. Both are in [0, n], with n meaning none."},
+    {"front": "How do you count copies of x in a sorted array?", "back": "upper_bound(x) − lower_bound(x). Equality search returns an arbitrary copy and cannot count."},
+    {"front": "Why is the worst-case comparison count ⌊log₂ n⌋ + 1?", "back": "Each comparison halves the candidates. After k comparisons at most ⌊n/2^k⌋ remain; k = ⌊log₂ n⌋ + 1 leaves none."},
+    {"front": "Write the overflow-safe midpoint formula.", "back": "mid = lo + (hi − lo) // 2, for non-negative indices with lo ≤ hi."},
+    {"front": "What makes binary search on the answer valid?", "back": "A monotone feasibility predicate: once a candidate works, every larger candidate works. Search the first true index in a range whose upper end is feasible."},
+    {"front": "Which loop bug causes an infinite loop with inclusive bounds?", "back": "Writing lo = mid or hi = mid while testing lo <= hi: when lo == hi the interval does not shrink. Exclude mid on both updates."},
+    {"front": "When is a linear scan preferable to binary search?", "back": "For one search on unsorted data, or tiny n: sorting first costs O(n log n) and only pays off across many queries."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — loop invariants and binary search exercises.
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — binary search and the analysis of searching.
+- Jon Bentley, *Programming Pearls*, 2nd edition — "Writing Correct Programs", the invariant-first case study.
+- Python documentation, `bisect` — `bisect_left` and `bisect_right`, which are `lower_bound` and `upper_bound`.
+
+::: {.lesson-nav}
+[Previous: D06 — Prefix Sums and Difference Arrays](prefix-sums-and-difference-arrays.qmd) · [Next: D08 — Sorting Algorithms](sorting.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lessons/binary-search.js"></script>

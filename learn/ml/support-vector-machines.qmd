@@ -1,0 +1,407 @@
+---
+title: "M09 — Support Vector Machines"
+subtitle: "Choose the separating hyperplane with the widest margin, then trade margin width against training violations with C and kernels."
+description: "Hard and soft margins, support vectors, slack variables, the hinge loss, Lagrange duality, kernel functions and the assumptions behind an SVM decision boundary."
+categories: [ML]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Compute the geometric margin of a hyperplane and identify its support vectors.</li>
+      <li>Write the hard-margin and soft-margin objectives, and explain what <code>C</code> controls.</li>
+      <li>Relate the soft-margin primal to the hinge loss and to the dual coefficients <code>α</code>.</li>
+      <li>Use a kernel to separate data that is not linearly separable in the input space.</li>
+      <li>Read a margin diagram and predict how widening the margin changes the hinge penalty.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Linear classifiers and the decision boundary from <a href="logistic-regression.qmd">M04</a>.</li>
+      <li>Regularisation and the bias-variance trade-off from <a href="regularization-bias-variance.qmd">M05</a>.</li>
+      <li>Dot products, norms and the equation of a line: <code>w·x + b = 0</code>.</li>
+      <li>Basic constrained optimisation; the Lagrangian is introduced here, not assumed.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Many hyperplanes can separate two classes. A perceptron stops at the first one it finds, and logistic regression chooses one by maximising a likelihood. Both can pass close to a training point, so a small perturbation flips a prediction near the boundary. An SVM asks a different question: among all separating hyperplanes, which one leaves the largest empty band around itself?
+
+That band is the **margin**. Only the points touching its edges constrain its width; they are the **support vectors**. Moving or deleting an interior point does not change the fitted boundary at all, which is why the SVM is described as a sparse, maximum-margin classifier.
+
+Real data is rarely perfectly separable. The **soft margin** lets individual points sit inside the band or on the wrong side, charging a linear penalty for each violation. The penalty weight $C$ decides how strongly the model prefers a wide margin over a low training error. A **kernel** replaces every dot product with a similarity function, which lets a linear separator in a higher-dimensional feature space act as a curved boundary in the original space.
+
+::: {.callout-note}
+## Intuition
+
+Maximise the empty band around the boundary. Points outside the band cost nothing; points inside it cost a hinge penalty that grows with how far they intrude. $C$ converts that penalty into the same units as the margin width, and the kernel changes what "linear" means without changing the optimisation.
+:::
+
+## Formal model
+
+Let the training set be $(x_i,y_i)$ for $i=1,\dots,n$, with $x_i\in\mathbb R^d$ and $y_i\in\{-1,+1\}$. A linear classifier is
+
+$$
+f(x)=w\cdot x+b,\qquad \hat y(x)=\operatorname{sign}\bigl(f(x)\bigr).
+$$
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $w$ | normal vector of the boundary | $\mathbb R^d$ |
+| $b$ | offset (bias) | $\mathbb R$ |
+| $f(x)$ | signed score before the sign | $\mathbb R$ |
+| $\lVert w\rVert$ | Euclidean norm $\sqrt{w\cdot w}$ | positive |
+| $C$ | soft-margin penalty weight | $C>0$ |
+| $\xi_i$ | slack for point $i$ | $\xi_i\ge 0$ |
+| $\alpha_i$ | dual weight of point $i$ | $0\le\alpha_i\le C$ |
+| $K(x,x')$ | kernel similarity | $\mathbb R$ |
+
+**Hard margin.** Require $y_i(w\cdot x_i+b)\ge 1$ for every point. The distance from $x_i$ to the boundary is $|f(x_i)|/\lVert w\rVert$, so the closest points sit at distance $1/\lVert w\rVert$ and the band has total width $\text{margin}=2/\lVert w\rVert$. Maximising it is minimising $\lVert w\rVert$, or equivalently
+
+$$
+\min_{w,b}\ \tfrac12\lVert w\rVert^2
+\quad\text{subject to}\quad
+y_i(w\cdot x_i+b)\ge 1\ \ \forall i.
+$$
+
+The factor $\tfrac12$ only cleans up the derivative. Scaling $(w,b)$ by a positive constant does not move the hyperplane but changes the functional margin; the constraint fixes that scale. **Soft margin.** Introduce $\xi_i\ge0$ and relax the constraint to $y_i(w\cdot x_i+b)\ge1-\xi_i$. A point with $0<\xi_i<1$ is inside the band but still on the correct side; $\xi_i\ge1$ means it is misclassified. The primal problem is
+
+$$
+\min_{w,b,\xi}\ \tfrac12\lVert w\rVert^2+C\sum_{i=1}^n\xi_i
+\quad\text{subject to}\quad
+y_i(w\cdot x_i+b)\ge 1-\xi_i,\ \ \xi_i\ge 0.
+$$
+
+Eliminating $\xi_i$ turns this into the unconstrained **hinge-loss** objective
+
+$$
+\min_{w,b}\ \tfrac12\lVert w\rVert^2
++C\sum_{i=1}^n\max\bigl(0,\,1-y_i(w\cdot x_i+b)\bigr).
+$$
+
+The hinge is zero outside the band, rises linearly inside it, and never stops rising for a misclassified point. It is convex but not differentiable at $y_i f(x_i)=1$, so SVMs use a quadratic programme or a dual method.
+
+**Dual and support vectors.** With multipliers $\alpha_i\ge0$, the dual of the hard-margin problem is
+
+$$
+\max_{\alpha}\ \sum_i\alpha_i-\tfrac12\sum_i\sum_j
+\alpha_i\alpha_j y_i y_j\,x_i\cdot x_j
+\quad\text{subject to}\quad
+\sum_i\alpha_i y_i=0,\ \ \alpha_i\ge0.
+$$
+
+For the soft margin the only change is the box constraint $0\le\alpha_i\le C$. The primal solution is recovered as $w=\sum_i\alpha_i y_i x_i$. The KKT conditions imply:
+
+- $\alpha_i=0$ for points strictly outside the margin;
+- $0<\alpha_i<C$ for points exactly on the margin boundary;
+- $\alpha_i=C$ for points inside the band, on its edge with an active upper bound, or misclassified.
+
+Only points with $\alpha_i>0$ enter $w$; those are the support vectors.
+
+**Kernels.** Replace every dot product $x_i\cdot x_j$ by $K(x_i,x_j)=\phi(x_i)\cdot\phi(x_j)$. The optimisation and the decision function
+
+$$
+f(x)=\sum_i\alpha_i y_i K(x_i,x)+b
+$$
+
+use only kernel values, never $\phi$ explicitly. Two standard choices:
+
+$$
+K_{\text{poly}}(x,x')=(1+x\cdot x')^d,
+\qquad
+K_{\text{RBF}}(x,x')=\exp\!\left(-\gamma\lVert x-x'\rVert^2\right).
+$$
+
+A valid kernel has a positive semidefinite Gram matrix for every finite input set (Mercer). The RBF kernel corresponds to an infinite-dimensional feature space; $\gamma$ sets how quickly similarity decays.
+
+## Visual model
+
+The decision boundary is the line $f(x)=0$. The band between $f(x)=-1$ and $f(x)=+1$ is the margin, with width $2/\lVert w\rVert$. In the hard-margin case the points on the two dashed edges are support vectors; with a soft margin, points inside the band or on the wrong side can be support vectors too.
+
+```{mermaid}
+flowchart LR
+  A["input x"] --> B["score f(x) = w·x + b"]
+  B --> C{"f(x) = 0"}
+  C --> D["boundary: predict +1 above, -1 below"]
+  B --> E["band |f(x)| ≤ 1"]
+  E --> F["margin = 2 / ||w||"]
+  F --> G["only edge and violating points have α > 0"]
+```
+
+In one dimension the boundary is a threshold $x=b$ and the band is $[b-h,b+h]$ with $h=1/|w|$; the lab uses this projection, so every margin and hinge is checkable by hand.
+
+## Derivation
+
+**1. Distance to a hyperplane.** Split $x=x_\perp+t\,w/\lVert w\rVert$ with $x_\perp$ on the boundary. Then $f(x)=w\cdot x_\perp+b+t\lVert w\rVert=t\lVert w\rVert$, so $|f(x)|/\lVert w\rVert=|t|$ is the perpendicular distance.
+
+**2. Why the margin is $2/\lVert w\rVert$.** The constraint $y_i f(x_i)\ge1$ forces every correctly classified point to have distance at least $1/\lVert w\rVert$ from the boundary. The closest points on each side sit at exactly that distance, giving a band of total width $2/\lVert w\rVert$.
+
+**3. Why the dual only needs dot products.** The Lagrangian of the hard-margin problem is
+
+$$
+L(w,b,\alpha)=\tfrac12\lVert w\rVert^2-\sum_i\alpha_i\bigl[y_i(w\cdot x_i+b)-1\bigr].
+$$
+
+Setting $\partial L/\partial w=0$ gives $w=\sum_i\alpha_i y_i x_i$; setting $\partial L/\partial b=0$ gives $\sum_i\alpha_i y_i=0$. Substituting both back leaves the dual above, in which the data appear only through $x_i\cdot x_j$. That is the opening for the kernel trick.
+
+**4. From constraints to hinge loss.** For fixed $w,b$, the best slack is $\xi_i=\max(0,1-y_i f(x_i))$: any larger value costs more without helping the constraint. Substituting this choice into the primal gives the unconstrained hinge objective. The two problems have the same minimiser.
+
+**5. What $C$ does.** Divide the soft-margin objective by $C$ to get $\tfrac{1}{2C}\lVert w\rVert^2+\sum_i\xi_i$. A small $C$ makes the margin term cheap relative to violations, so the boundary widens and more points are tolerated. A large $C$ makes violations expensive, so the margin narrows and the fit approaches the hard-margin solution when the data is separable. $C$ is the inverse of the regularisation strength in this parameterisation.
+
+## Worked example: margin and support vectors
+
+Take two points in $\mathbb R^2$: $x_1=(2,2)$ with $y_1=+1$, and $x_2=(0,0)$ with $y_2=-1$. The perpendicular bisector is $x_1+x_2=2$, written as $w\cdot x+b=0$ with $w=(1,1)$ and $b=-2$.
+
+| Quantity | Value |
+|:---------|:------|
+| $f(x_1)$ | $1\cdot2+1\cdot2-2=2$ |
+| $f(x_2)$ | $1\cdot0+1\cdot0-2=-2$ |
+| Distance of $x_1$ from the boundary | $2/\sqrt2=\sqrt2$ |
+| Distance of $x_2$ from the boundary | $2/\sqrt2=\sqrt2$ |
+
+Those distances are correct, but the functional margins are $\pm2$, not $\pm1$. Rescale by $\lambda=\tfrac12$: $w=(\tfrac12,\tfrac12)$, $b=-1$. Now $f(x_1)=1$ and $f(x_2)=-1$, and the margin is
+
+$$
+\frac{2}{\lVert w\rVert}
+=\frac{2}{\sqrt{(1/2)^2+(1/2)^2}}
+=\frac{2}{1/\sqrt2}
+=2\sqrt2\approx2.828.
+$$
+
+Both points are support vectors: each has $\alpha_i>0$ and sits on an edge of the band. Add $x_3=(3,3)$ with $y_3=+1$: $f(x_3)=\tfrac12(3+3)-1=2$, so it lies outside the band, has $\alpha_3=0$, and does not affect the fit. That is the sparsity claim in one line.
+
+**Soft-margin arithmetic.** In one dimension set $w=1/h$, so the boundary is $x=b$ and the band half-width is $h$. For the lab data the score is $(x-b)/h$ and the hinge is $\max(0,1-y_i(x_i-b)/h)$. At $b=1$ and $h=1$:
+
+| Point | $x$ | $y$ | Signed margin | Hinge |
+|:------|----:|----:|--------------:|------:|
+| P1 | 2.0 | +1 | 1.0 | 0.0 |
+| P2 | 1.2 | +1 | 0.2 | 0.8 |
+| N1 | 0.0 | −1 | 1.0 | 0.0 |
+| N2 | 0.8 | −1 | 0.2 | 0.8 |
+
+The hinge sum is $1.6$, so the objective at $C=1$ is $\tfrac12+1.6=2.1$. Widening the band to $h=1.5$ lowers the margin term to $1/(2\cdot1.5^2)=0.222$ but raises both inside points' hinge values; the next section lets you see which effect wins.
+
+## Interactive lab: margin and hinge trade-off
+
+::: {.lab-prediction}
+**Predict first.** At $C=1$, will the fitted band be wider or narrower than at $C=100$? Before touching the slider, write down which term of $\tfrac12\lVert w\rVert^2+C\sum\xi_i$ dominates at each end. Then check the fitted boundary and the support vectors.
+:::
+
+```{=html}
+<div class="lab" id="m09-lab">
+  <div class="lab-slider">
+    <div class="lab-slider-head">
+      <label class="lab-slider-label" for="m09-c">Soft-margin penalty \(C\)</label>
+      <output class="lab-slider-value" for="m09-c" id="m09-c-value">1</output>
+    </div>
+    <input class="lab-slider-input" id="m09-c" type="range" min="0" max="7" step="1" value="1">
+    <div class="lab-slider-ticks" aria-hidden="true">
+      <span class="lab-slider-tick">0.5</span>
+      <span class="lab-slider-tick">2</span>
+      <span class="lab-slider-tick">10</span>
+      <span class="lab-slider-tick">100</span>
+    </div>
+  </div>
+
+  <div id="m09-view" aria-label="Two classes on a number line, the decision boundary and the margin band"></div>
+  <div id="m09-readouts" class="lab-grid" aria-label="Fitted margin, hinge sum and objective"></div>
+  <div id="m09-table" aria-label="Per-point signed margins and hinge losses"></div>
+  <div id="m09-legend"></div>
+
+  <div class="lab-controls">
+    <button type="button" id="m09-reset">Reset to C = 1</button>
+  </div>
+  <p class="lab-status" id="m09-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> The four points project to \(x=2.0, 1.2\) (class +1) and \(x=0.0, 0.8\) (class −1). At \(C=1\) the grid search fits boundary \(x=1\) with half-width \(h=1\): the two points at \(x=0.0\) and \(x=2.0\) lie exactly on the margin, and the points at \(x=0.8\) and \(x=1.2\) have signed margin \(0.2\), hinge \(0.8\) each. The objective is \(0.5+1.6=2.1\). At \(C=100\) the optimum is \(x=1\), \(h=0.2\), zero hinge and objective \(12.5\); the two interior points now sit on the margin and the band is five times narrower.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** At small $C$ the band is wide and the hinge sum is large; at large $C$ the band narrows until the two points at $0.8$ and $1.2$ sit on its edges. The points at $0$ and $2$ are support vectors at every setting, but the set of violating points changes. The objective is not the training error: a wide margin can have a lower objective while it tolerates more points, because the margin term is part of the loss. At each $C$ stop, check that the reported hinge sum equals the last table column's total.
+:::
+
+## Implementation
+
+The lab fits a one-dimensional soft-margin SVM on a grid of half-widths. For fixed $h$ the hinge sum is piecewise linear in $b$, so its minimum is at a breakpoint $b=x_i\pm h$; the search below scores those breakpoints.
+
+```python
+def signed_margin(x, y, b, h):
+    return y * (x - b) / h
+
+
+def hinge_loss(xs, ys, b, h):
+    return sum(max(0.0, 1.0 - signed_margin(x, y, b, h))
+               for x, y in zip(xs, ys))
+
+
+def objective(xs, ys, b, h, C):
+    return 0.5 / h**2 + C * hinge_loss(xs, ys, b, h)
+
+
+XS = [2.0, 1.2, 0.0, 0.8]
+YS = [+1, +1, -1, -1]
+
+assert hinge_loss(XS, YS, b=1.0, h=1.0) == 1.6
+assert abs(objective(XS, YS, b=1.0, h=1.0, C=1) - 2.1) < 1e-12
+assert abs(hinge_loss(XS, YS, b=1.0, h=0.2)) < 1e-12
+assert abs(objective(XS, YS, b=1.0, h=0.2, C=100) - 12.5) < 1e-12
+
+
+def fit_soft_margin(xs, ys, C, h_max=3.0, step=0.05):
+    best = None
+    h = step
+    while h <= h_max + 1e-12:
+        for x in xs:
+            for b in (x - h, x + h):
+                loss = hinge_loss(xs, ys, b, h)
+                value = 0.5 / h**2 + C * loss
+                if best is None or value < best["objective"] - 1e-12:
+                    best = {"objective": value, "hinge": loss, "b": b, "h": h}
+        h += step
+    return best
+
+
+fit = fit_soft_margin(XS, YS, C=100)
+assert abs(fit["h"] - 0.2) < 1e-12
+assert abs(fit["b"] - 1.0) < 1e-12 and abs(fit["hinge"]) < 1e-12
+assert abs(fit["objective"] - 12.5) < 1e-12
+```
+
+The first best candidate in scan order wins, so ties are deterministic; the lab uses the same grid and tie rule. In $d>1$ the direction of $w$ is also optimised, and a general solver uses a QP or SMO.
+
+## Evaluation and assumptions
+
+**Scaling.** The margin is measured in feature units, so a feature with a large range dominates the dot product. Standardise features using statistics from the training split only. Fitting the scaler on all rows before splitting leaks validation information and makes the reported margin dishonest.
+
+**$C$ and validation.** $C$ is a hyperparameter. Choose it by cross-validation on the training portion, then evaluate once on test. Training hinge loss decreases as $C$ grows, so it cannot select $C$ by itself. The same rule applies to $\gamma$ and the polynomial degree.
+
+**Class imbalance and multiclass.** A plain SVM weights every row equally, so 99 negatives and 1 positive can be classified all-negative with a small hinge sum; use class weights or a threshold chosen from precision-recall requirements. One-vs-rest trains $k$ classifiers, one-vs-one trains $k(k-1)/2$ and votes; the choice changes cost and ties, not the margin idea.
+
+**Probabilities and cost.** An SVM outputs a signed score, not a calibrated probability; Platt scaling fits a logistic map on held-out scores. A kernel SVM stores its support vectors and costs $O(n_{\text{SV}}d)$ per prediction, while the $n\times n$ Gram matrix costs $O(n^2)$ memory. Linear SVMs scale better. The method assumes a meaningful similarity, adequate scaling, and a linear boundary in the chosen feature space; it is not robust to label noise when $C$ is large. RBF with a large $\gamma$ makes every point its own island, while a tiny $\gamma$ is nearly linear; tune $\gamma$ with $C$ on validation.
+
+## Patterns and pitfalls
+
+| Pattern | Symptom | Correct response |
+|:--------|:--------|:-----------------|
+| Unscaled features | One feature dominates the margin; test accuracy collapses | Standardise on training statistics, then refit |
+| $C$ too large | Training hinge near zero, jagged boundary, validation error rises | Lower $C$; tune with cross-validation |
+| RBF $\gamma$ too large | Every training point becomes a support vector; islands around single rows | Lower $\gamma$; check the support-vector fraction |
+| Leakage | Very high validation accuracy after scaling or kernel tuning on all data | Fit every transform inside the training fold |
+
+## Interview questions and practice
+
+<details>
+<summary>What happens to the margin and the support vectors as \(C\to\infty\) on separable data?</summary>
+
+The hinge term dominates, so violations are driven to zero and the solution approaches the hard-margin classifier. The margin approaches $2/\lVert w_{\text{hard}}\rVert$, and the support vectors are the points on the two margin edges. If the data is not separable, the objective keeps a finite penalty no matter how large $C$ is; the margin may shrink but the training errors do not vanish.
+</details>
+
+<details>
+<summary>A separable dataset gets 100% training accuracy with an RBF kernel but poor test accuracy. What is the likely cause?</summary>
+
+The kernel is too flexible: a large $\gamma$ or $C$ lets the boundary wrap around individual points, giving low bias and high variance. Reduce both, inspect the support-vector fraction, and select them on validation data. Training accuracy cannot detect this failure because it is already perfect.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Margin | For $y_i(w\cdot x_i+b)\ge1$, the band width is $2/\lVert w\rVert$. |
+| Hard margin | Minimise $\tfrac12\lVert w\rVert^2$ subject to every functional margin being at least 1. |
+| Soft margin | Minimise $\tfrac12\lVert w\rVert^2+C\sum\xi_i$ with $y_i f(x_i)\ge1-\xi_i$ and $\xi_i\ge0$. |
+| Hinge loss | $\max(0,1-y_i f(x_i))$; zero outside the band, linear inside it. |
+| Support vectors | Rows with $\alpha_i>0$: on the margin, inside it, or misclassified; they alone determine $w$. |
+| Kernel trick | Replace $x_i\cdot x_j$ with $K(x_i,x_j)$; the dual and prediction never need the feature map explicitly. |
+| $C$ | Small $C$ favours a wide margin; large $C$ punishes violations and narrows the band. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: margin width">
+<script type="application/json">
+{
+  "question": "A hard-margin SVM has w = (3, 4). What is the geometric margin 2/||w||?",
+  "options": [
+    {"text": "0.4", "correct": true, "why": "||w|| = sqrt(9 + 16) = 5, so the margin is 2/5 = 0.4."},
+    {"text": "2.0", "correct": false, "why": "That is 2/1; it ignores the norm of w."},
+    {"text": "10.0", "correct": false, "why": "That is 2 times the norm, not 2 divided by the norm."}
+  ],
+  "hint": "Compute the Euclidean norm first, then divide 2 by it."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: the role of C">
+<script type="application/json">
+{
+  "question": "What happens to the soft-margin SVM as C becomes very small?",
+  "options": [
+    {"text": "Violations become cheap, so the optimizer favours a wider margin and tolerates more training errors.", "correct": true, "why": "The C·Σξ term loses weight relative to ½||w||², so widening the band is worth more violations."},
+    {"text": "Violations become expensive, so the margin narrows and training errors are eliminated.", "correct": false, "why": "That is the large-C regime; small C makes the penalty cheap."},
+    {"text": "The kernel is disabled and the model becomes a perceptron.", "correct": false, "why": "C changes the penalty weight, not the feature map or the classifier family."}
+  ],
+  "hint": "Compare the sizes of the two terms in ½||w||² + CΣξ."
+}
+</script></div>
+```
+
+<details>
+<summary>Why is a point strictly outside the margin guaranteed to have α = 0?</summary>
+
+The KKT complementary slackness condition for the constraint $y_i f(x_i)\ge1-\xi_i$ is $\alpha_i[y_i f(x_i)-1+\xi_i]=0$. A point strictly outside the band has $y_i f(x_i)>1$, so the bracket is positive and $\alpha_i$ must be zero. Such a point cannot affect $w$.
+</details>
+
+<details>
+<summary>Why does the kernel trick not require computing φ(x)?</summary>
+
+The dual and the prediction rule depend on the data only through dot products $x_i\cdot x_j$ and $x_i\cdot x$. If a kernel function returns the dot product of the images, $K(x,x')=\phi(x)\cdot\phi(x')$, every occurrence can be replaced directly. The optimisation works with an $n\times n$ Gram matrix instead of explicit high-dimensional vectors.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="SVM flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the hard-margin SVM optimisation problem.", "back": "Minimise ½||w||² subject to yᵢ(w·xᵢ + b) ≥ 1 for every training point."},
+    {"front": "What is the geometric margin of a separating hyperplane?", "back": "2/||w||, the distance between the two lines w·x + b = −1 and w·x + b = +1."},
+    {"front": "What is a support vector?", "back": "A training point with dual weight αᵢ > 0: it lies on the margin, inside it, or on the wrong side, and only these points determine w."},
+    {"front": "Write the hinge loss for a point (xᵢ, yᵢ).", "back": "max(0, 1 − yᵢ(w·xᵢ + b)); zero outside the margin and linear inside it."},
+    {"front": "How do C and the margin trade off?", "back": "Small C makes violations cheap and favours a wide margin; large C makes violations expensive and narrows the margin."},
+    {"front": "State the soft-margin dual constraints.", "back": "Σᵢ αᵢyᵢ = 0 and 0 ≤ αᵢ ≤ C for every i."},
+    {"front": "Give the RBF kernel and the role of γ.", "back": "K(x,x′) = exp(−γ||x − x′||²); larger γ makes similarity decay faster and the boundary more local."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Corinna Cortes and Vladimir Vapnik, *Support-Vector Networks*, Machine Learning 20, 1995 — the soft-margin formulation and the C parameter.
+- Bernhard Schölkopf and Alexander Smola, *Learning with Kernels* — kernels, Mercer's condition and the dual derivation.
+- Christopher Bishop, *Pattern Recognition and Machine Learning*, chapter 7 — maximum margin, slack variables and the kernel trick.
+
+::: {.lesson-nav}
+[Previous: M08 — Ensembles: Bagging, Forests and Boosting](ensembles.qmd) · [Next: M10 — Clustering: k-Means and Hierarchical](clustering.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/support-vector-machines.js"></script>

@@ -720,6 +720,13 @@ table.revision-table tbody tr:nth-child(even) {
   overflow-x: auto;
 }
 
+#quarto-document-content .math.inline {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: baseline;
+}
+
 #quarto-document-content .callout {
   margin: 1.25rem 0;
   border-radius: var(--lab-radius-sm);
@@ -755,6 +762,10 @@ table.revision-table tbody tr:nth-child(even) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
   margin: 1.25rem 0 1.75rem;
+}
+
+.subject-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .subject-card {
@@ -1004,6 +1015,10 @@ table.revision-table tbody tr:nth-child(even) {
 }
 
 @media (max-width: 640px) {
+  .subject-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .lab {
     padding: 1rem;
     border-radius: 10px;

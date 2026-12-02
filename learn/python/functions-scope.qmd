@@ -1,0 +1,649 @@
+---
+title: "P05 — Functions, Scope, Arguments and Lambda"
+subtitle: "Trace a call as a new frame: arguments bind to names, names resolve through LEGB, and closures keep the cells they capture."
+description: "Python functions for revision: call by object reference, positional and keyword binding, defaults evaluated once, *args and **kwargs, LEGB lookup, UnboundLocalError, closures, late binding and lambda."
+categories: [Python]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Explain why Python is call by object reference, and predict when a call mutates the caller's object.</li>
+      <li>Bind arguments correctly with defaults, <code>*args</code>, keyword-only parameters and <code>**kwargs</code>.</li>
+      <li>Resolve a name through the LEGB order and explain <code>UnboundLocalError</code>.</li>
+      <li>Build a closure, state what it captures, and fix late binding in a loop.</li>
+      <li>Use <code>lambda</code> where it clarifies a call and a <code>def</code> where it does not.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="fundamentals.qmd">P01 — Names, Objects and Mutability</a>: references, rebinding, mutation.</li>
+      <li><a href="operators-conditionals-loops.qmd">P02 — Operators, Conditionals and Loops</a>: loops and iteration.</li>
+      <li><a href="collections.qmd">P04 — Lists, Tuples, Sets and Dictionaries</a>: mutable defaults and container costs.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Two functions that look similar behave differently:
+
+```python
+def double(number):
+    number = number * 2
+    return number
+
+def grow(values):
+    values.append(0)
+
+n = 10
+double(n)
+assert n == 10                 # the parameter was rebound, not the caller's name
+
+data = [1, 2]
+grow(data)
+assert data == [1, 2, 0]       # the list object was mutated
+```
+
+The call does not copy the argument. It binds a new name, the parameter, to the **same object** the caller passed. Rebinding the parameter only moves the local name; mutating the object changes what the caller sees. This is **call by object reference**, also called call by sharing. It is neither call by value nor call by reference in the C++ sense.
+
+::: {.callout-note}
+## Intuition
+
+A call creates a new namespace, the **frame**. Argument expressions are evaluated in the caller, then their objects are bound to parameter names in the callee's frame. Inside the frame, a name lookup walks outward: local names, enclosing function cells, module globals, builtins. A closure is the mechanism that keeps an enclosing cell alive after its function returns.
+:::
+
+## Formal model
+
+### The call
+
+For a call `f(arg1, arg2, keyword=value)`:
+
+1. evaluate each argument expression in the caller's frame;
+2. create a new frame for `f`;
+3. bind the parameter names to the resulting objects according to the signature;
+4. execute the body, resolving names through LEGB;
+5. return the value of the `return` expression, or `None`.
+
+A parameter binding is an assignment into the new frame. It never copies the object. There are two consequences:
+
+- assigning to the parameter (`items = []`) changes only the local name;
+- mutating the object (`items.append(0)`) is visible through every name that refers to it.
+
+### Parameter kinds
+
+Read a signature from left to right. The markers `/` and `*` divide it into regions.
+
+| Region | Syntax | Binding rule |
+|:-------|:-------|:-------------|
+| Positional-only | `def f(a, /, b)` | `a` can only be filled by position; `b` by position or keyword |
+| Positional-or-keyword | `def f(a, b=2)` | Filled by position, or by keyword; defaults are optional |
+| Variadic positional | `def f(*args)` | Extra positionals become a tuple named `args` |
+| Keyword-only | `def f(*, mode)` or after `*args` | Can only be filled by keyword |
+| Variadic keyword | `def f(**kw)` | Extra keywords become a dict named `kw`; keys are strings |
+
+A default is evaluated **once**, when the `def` statement runs, and stored on the function object (`__defaults__`, `__kwdefaults__`). It is not re-evaluated per call. A mutable default therefore becomes shared state across calls.
+
+### Scope: LEGB
+
+A name is resolved in this order, stopping at the first hit:
+
+| Letter | Scope | What lives there |
+|:-------|:------|:-----------------|
+| **L** | Local | Names bound in the current function, including parameters |
+| **E** | Enclosing | Cells of enclosing functions captured by a nested function |
+| **G** | Global | Names bound at module level |
+| **B** | Builtin | `len`, `range`, `sorted`, exceptions, and the rest of `builtins` |
+
+Two compile-time rules explain most surprises:
+
+- **Assignment makes a name local for the whole function.** If a function contains `x = ...` anywhere, then every read of `x` in that function is a local read, even before the assignment. Reading first raises `UnboundLocalError`.
+- **`global` and `nonlocal` change where an assignment binds.** `global x` sends the assignment to the module; `nonlocal x` sends it to the nearest enclosing function binding. `nonlocal` requires such a binding to exist; otherwise the module fails to compile.
+
+Class bodies are a deliberate exception: they are not an enclosing function scope, so methods and comprehensions inside a class body do not close over class attributes.
+
+### Closures and lambda
+
+A **closure** is a function object that keeps references to variables from an enclosing function. CPython stores each captured variable in a **cell**; the function's `__closure__` exposes those cells. The cell is shared, not copied, so every closure created in the same scope sees the same variable.
+
+A `lambda` is an expression that creates a function. Its body must be a single expression; it cannot contain statements, annotations or a docstring. `lambda x: x + 1` and a one-line `def` compile to the same kind of function object for practical purposes.
+
+## Visual model
+
+```{mermaid}
+flowchart LR
+  L["Local frame<br/>parameters and assignments"] --> E["Enclosing cells<br/>only for nested functions"]
+  E --> G["Module globals"]
+  G --> B["Builtins<br/>len, range, sorted, ..."]
+```
+
+The search stops at the first hit. A local binding hides every outer binding of the same name; a closure cell hides the module binding; a module name hides a builtin. The diagram is the lookup order, not the call order: a frame's locals are always searched before any enclosing cell.
+
+## Derivation
+
+### Why the call does not copy
+
+The argument expression produces an object. The caller's name and the callee's parameter are two references to that object. A copy would require an explicit operation (`list(x)`, `x[:]`, `copy.copy`), and plain binding never performs one. This is exactly the aliasing model from P01, applied at the call boundary.
+
+### Why assignment makes a name local
+
+At compile time, the function body is scanned for every name that is assigned. Each such name gets a local slot, and every reference in that function compiles to a local load. The slot starts empty. That is why this function fails even though a global `x` exists:
+
+```python
+x = "global"
+
+def show_broken():
+    print(x)          # compiled as a local load, but the slot is empty
+    x = "local"       # this assignment marks x local for the whole function
+
+try:
+    show_broken()
+except UnboundLocalError:
+    pass
+else:
+    raise AssertionError("reading before the local assignment must fail")
+```
+
+To read the module binding, either do not assign `x` in the function, or declare `global x` before the assignment.
+
+### Why closures capture the variable, not the value
+
+The cell stores a reference to the variable's storage, not a snapshot of its value. If the enclosing function assigns a new value after the nested function is created, the closure sees the new value. That is usually what a counter needs, and it is also why a lambda created inside a loop sees the loop variable's final value.
+
+```python
+funcs = [lambda: i for i in range(3)]
+assert [f() for f in funcs] == [2, 2, 2]
+
+fixed = [lambda i=i: i for i in range(3)]
+assert [f() for f in fixed] == [0, 1, 2]
+```
+
+The default `i=i` evaluates `i` at function-creation time and stores the value in the parameter's default. `functools.partial` is the explicit alternative when the captured values are arguments rather than loop variables.
+
+## Worked example: binding one call
+
+Take the signature `def describe(a, b=2, *args, sep="-", **kw)` and the call `describe(1, 3, 4, 5, sep=":", extra=True)`.
+
+| Parameter | Kind | Value | Why |
+|:----------|:-----|:------|:----|
+| `a` | positional-or-keyword | `1` | First positional argument |
+| `b` | positional-or-keyword with default | `3` | Second positional argument; the default `2` is ignored |
+| `args` | variadic positional | `(4, 5)` | The remaining positionals, collected into a tuple |
+| `sep` | keyword-only | `":"` | Comes after `*args`, so it must be passed by name |
+| `kw` | variadic keyword | `{"extra": True}` | Every remaining keyword goes into a dict |
+
+The returned tuple is `(1, 3, (4, 5), ':', {'extra': True})`. Two later checks pin the binding rules:
+
+```python
+def describe(a, b=2, *args, sep="-", **kw):
+    return a, b, args, sep, kw
+
+assert describe(1) == (1, 2, (), "-", {})
+assert describe(a=1, b=3) == (1, 3, (), "-", {})
+```
+
+Now trace scope through the closure program:
+
+| Step | Frame on top | Lookup | Result |
+|:-----|:-------------|:-------|:-------|
+| `x = "global"` | module | — | module `x` binds `"global"` |
+| `outer()` call | `outer()` | — | new frame, empty locals |
+| `x = "enclosing"` | `outer()` | — | local `x` binds `"enclosing"` |
+| `def inner(): return x` | `outer()` | — | cell for `x` attached to `inner` |
+| `return inner` | `outer()` | `inner` | local hit, returns the function object |
+| `f()` call | `f()` | — | frame with no locals, cell `x` attached |
+| `return x` | `f()` | local miss → enclosing cell hit | `"enclosing"` |
+| `x` at module | module | global hit | `"global"` |
+
+The module `x` was never consulted by `f()`, even though it exists. Lookup stops at the first hit.
+
+## Interactive lab: the frame and scope stepper
+
+::: {.lab-prediction}
+**Predict first.** In the shadow program, what does `show()` return, and what is the module value of `x` afterwards? In the closure program, which `x` does `inner` see? In the default program, what are the two return values? Write all three answers before pressing **Next step**.
+:::
+
+```{=html}
+<div class="lab" id="functions-scope-lab">
+  <div class="lab-controls" role="group" aria-label="Scope scenario">
+    <label for="functions-scope-scenario">Program</label>
+    <select id="functions-scope-scenario">
+      <option value="shadow" selected>Local shadows global</option>
+      <option value="closure">Closure captures an enclosing variable</option>
+      <option value="arguments">Bind the whole signature</option>
+      <option value="default">A default list is created once</option>
+    </select>
+  </div>
+
+  <div class="lab-grid" id="functions-scope-view" role="group" aria-label="Call stack, closure cells, function defaults and lookup path"></div>
+
+  <div class="lab-grid" id="functions-scope-readouts" role="group" aria-label="Lookup scope, lookup value and statement result"></div>
+
+  <div id="functions-scope-steps"></div>
+
+  <div id="functions-scope-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. The default shadow program behaves as follows:</p>
+    <table>
+      <caption>Frames and values in the shadow program</caption>
+      <thead><tr><th>point in the program</th><th>frame on top</th><th>bindings</th><th>result</th></tr></thead>
+      <tbody>
+        <tr><td><code>x = "global"</code></td><td>module</td><td><code>x = "global"</code></td><td>—</td></tr>
+        <tr><td><code>show()</code> entry</td><td><code>show()</code></td><td><code>x</code> is an unbound local</td><td>—</td></tr>
+        <tr><td><code>x = "local"</code></td><td><code>show()</code></td><td><code>x = "local"</code></td><td>—</td></tr>
+        <tr><td><code>return x</code></td><td><code>show()</code></td><td>local hit</td><td><code>"local"</code></td></tr>
+        <tr><td>back at module, <code>x</code></td><td>module</td><td>global hit</td><td><code>"global"</code></td></tr>
+      </tbody>
+    </table>
+    <p>The local assignment does not touch the module binding. In the closure program the same table ends with <code>f()</code> returning <code>"enclosing"</code> and the module <code>x</code> still holding <code>"global"</code>. In the default program the two calls return <code>[1]</code> and <code>[1, 2]</code> because both share one default list.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The stack panel is the ground truth: only the top card is executing, and every earlier card is waiting below it. The lookup-path card lists every scope tried until the first hit; a closure stops at the enclosing cell without reaching the module. In the default program, the "Function defaults" card and the call's `bucket` row carry the same object, so mutating it in one call changes the next call's starting value. At the entry of `show()`, `x` is marked as an unbound local: the compiler already decided it is local.
+:::
+
+## Implementation
+
+### Rebinding versus mutating at the call boundary
+
+```python
+def double(number):
+    number = number * 2
+    return number
+
+def grow(values):
+    values.append(0)
+
+n = 10
+assert double(n) == 20
+assert n == 10
+
+data = [1, 2]
+grow(data)
+assert data == [1, 2, 0]
+
+def rebind_list(values):
+    values = [0]
+    return values
+
+same = data
+assert rebind_list(same) == [0]
+assert same == [1, 2, 0]          # the caller's binding was untouched
+```
+
+### The full signature
+
+```python
+def describe(a, b=2, *args, sep="-", **kw):
+    return a, b, args, sep, kw
+
+assert describe(1) == (1, 2, (), "-", {})
+assert describe(1, 3, 4, 5, sep=":", extra=True) == (
+    1, 3, (4, 5), ":", {"extra": True}
+)
+assert describe(a=1, b=3) == (1, 3, (), "-", {})
+
+try:
+    describe(1, a=2)
+except TypeError:
+    pass
+else:
+    raise AssertionError("a repeated argument must raise TypeError")
+
+def pos_only(a, /, b):
+    return a, b
+
+assert pos_only(1, 2) == (1, 2)
+assert pos_only(1, b=2) == (1, 2)
+try:
+    pos_only(a=1, b=2)
+except TypeError:
+    pass
+else:
+    raise AssertionError("a positional-only name must reject keyword use")
+
+def keyword_only(*, mode):
+    return mode
+
+assert keyword_only(mode="fast") == "fast"
+try:
+    keyword_only("fast")
+except TypeError:
+    pass
+else:
+    raise AssertionError("a keyword-only parameter must reject positional use")
+
+def collect(*args, **kwargs):
+    return args, kwargs
+
+assert collect(1, 2, x=3) == ((1, 2), {"x": 3})
+
+def power(base, exponent):
+    return base ** exponent
+
+call_args = (2, 5)
+call_kwargs = {"exponent": 3}
+assert power(*call_args) == 32
+assert power(2, **call_kwargs) == 8
+assert power(*[2], **{"exponent": 4}) == 16
+```
+
+### Scope, closures and lambda
+
+```python
+x = "global"
+
+def show():
+    x = "local"
+    return x
+
+assert show() == "local"
+assert x == "global"
+
+def make_counter():
+    count = 0
+    def bump():
+        nonlocal count
+        count += 1
+        return count
+    return bump
+
+counter = make_counter()
+assert counter() == 1
+assert counter() == 2
+assert [counter() for _ in range(3)] == [3, 4, 5]
+
+funcs = [lambda: i for i in range(3)]
+assert [f() for f in funcs] == [2, 2, 2]
+
+fixed = [lambda i=i: i for i in range(3)]
+assert [f() for f in fixed] == [0, 1, 2]
+
+from functools import partial
+
+def scale(value, factor):
+    return value * factor
+
+double = partial(scale, factor=2)
+assert double(5) == 10
+
+add = lambda a, b=0: a + b
+assert add(2) == 2
+assert add(2, 3) == 5
+assert sorted(["bb", "a", "ccc"], key=lambda s: len(s)) == ["a", "bb", "ccc"]
+
+outer_x = "outer"
+values = [outer_x for outer_x in range(3)]
+assert outer_x == "outer"
+assert values == [0, 1, 2]
+```
+
+The last block shows that a comprehension has its own function-like scope in Python 3: its loop target does not leak into the enclosing scope. A class body is different again; a comprehension inside a class body cannot see class attributes.
+
+## Complexity
+
+Here $k$ is the number of variadic arguments and $n$ is the size of an argument's container. A call itself is $O(1)$ beyond evaluating its arguments and running the body.
+
+| Operation | Time | Auxiliary space | Note |
+|:----------|:-----|:----------------|:-----|
+| Function call | $O(1)$ overhead + body | One frame | Frame allocation, argument binding and return |
+| `*args` collection | $O(k)$ | $O(k)$ tuple | Extra positionals are copied into a tuple |
+| `**kwargs` collection | $O(k)$ expected | $O(k)$ dict | Extra keywords are copied into a dict |
+| Local name lookup | $O(1)$ | None | CPython compiles it to an indexed local slot |
+| Global or builtin lookup | $O(1)$ expected | None | Dict lookup on the module or builtins namespace |
+| Closure dereference | $O(1)$ | One cell per captured name | The cell survives while the closure does |
+| Default evaluation | Once at `def` time | Stored on the function | Not repeated per call |
+| `lambda` creation | $O(1)$ | Function object | Same call cost as a one-line `def` |
+
+The frame and its locals are freed when the call returns, unless a closure cell keeps a variable alive. That retention is the price of a closure and the source of the mutable-default surprise when the "cell" is a default object instead.
+
+## Patterns and pitfalls
+
+- **`def f(x, acc=[])` evaluates `acc` once.** The same list is reused across calls. Use `acc=None` and create the list inside, or pass the container explicitly.
+- **An assignment anywhere in a function makes the name local.** `print(x); x = 1` raises `UnboundLocalError`. Declare `global x` or `nonlocal x` before the assignment if that is the intent.
+- **`global` is only needed for rebinding.** Reading a module name works without a declaration; assigning to it without `global` creates a local instead.
+- **`nonlocal` needs an existing enclosing binding.** It searches enclosing *function* scopes, not the module and not a class body.
+- **Closures capture variables, not values.** A lambda in a loop sees the final loop value. Fix it with `lambda i=i: i` or `functools.partial`.
+- **A late-binding closure is not a copy bug.** The cell is shared by design; the default-argument fix evaluates the value at creation time.
+- **A lambda cannot contain statements.** Use a `def` for anything longer than one expression; naming the function also gives a useful traceback and docstring.
+- **`*args` and `**kwargs` are ordinary names.** Forward them with `f(*args, **kwargs)`; do not expect the caller's tuple or dict object to be preserved.
+- **Keyword-only parameters are enforced.** A parameter after `*` or `*args` cannot be filled positionally, even if its name is omitted from the call.
+- **A class body is not an enclosing scope for a method or comprehension.** Methods do not close over class attributes; use `self` or the class name.
+- **Shadowing a builtin is legal but costly.** Assigning `len = ...` at module level hides the builtin for that module; delete the name or choose another.
+- **Function annotations are not checks.** `def f(x: int)` records metadata; it does not reject a string at runtime.
+
+::: {.callout-warning}
+## The bug this lesson prevents
+
+A helper that appends to a default list and returns it looks pure but accumulates state across calls. The second caller receives the first caller's data. The same shape appears when a function mutates a list argument that the caller reuses as a cache. Decide at the boundary: document the mutation, copy defensively, or create a fresh container per call.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Is Python call by value or call by reference?</summary>
+
+Neither, in the C++ sense. It is call by object reference: the argument expression produces an object, and the parameter is a new name bound to that same object. Rebinding the parameter does not change the caller's name; mutating the object does. Immutable arguments make the distinction invisible because no operation can mutate them.
+</details>
+
+<details>
+<summary>Predict the output of the loop of lambdas.</summary>
+
+<pre><code>funcs = [lambda: i for i in range(3)]
+print([f() for f in funcs])
+</code></pre>
+
+It prints `[2, 2, 2]`. Each lambda closes over the same cell for `i`, and the comprehension finishes with `i = 2` before any lambda is called. Use `lambda i=i: i` to bind the current value as a default, or `functools.partial`.
+</details>
+
+<details>
+<summary>Why does this function raise UnboundLocalError?</summary>
+
+<pre><code>x = "global"
+
+def f():
+    print(x)
+    x = "local"
+</code></pre>
+
+The assignment marks `x` local for the whole function at compile time, so `print(x)` reads the local slot before it has been assigned. The global `x` is never consulted. Add `global x` if the assignment should target the module, or remove the local assignment if the read should see the global.
+</details>
+
+<details>
+<summary>What does <code>def f(a, b=2, *args, sep="-", **kw)</code> bind for <code>f(1, 3, 4, 5, sep=":", extra=True)</code>?</summary>
+
+`a = 1`, `b = 3`, `args = (4, 5)`, `sep = ":"`, `kw = {"extra": True}`. The default 2 is unused. `sep` is keyword-only because it follows `*args`; `extra` is not a parameter name, so it lands in `kw`. The return in the lesson's example is the tuple of all five.
+</details>
+
+<details>
+<summary>What is the difference between <code>global</code> and <code>nonlocal</code>?</summary>
+
+`global x` makes an assignment bind the module-level `x`. `nonlocal x` makes it bind the nearest enclosing function's `x`, which must already exist. Neither declaration is needed to read an outer name; both are about where an assignment writes. `nonlocal` cannot reach the module or a class body.
+</details>
+
+<details>
+<summary>When is a closure better than a class?</summary>
+
+When the only state is one or two variables and the only behaviour is one function. A closure keeps the state private and avoids boilerplate. A class is clearer when there are several operations, inheritance, or the state needs to be inspected and tested directly. `functools.partial` is the lighter option when no state mutation is needed at all.
+</details>
+
+<details>
+<summary>Why is a mutable default argument shared, and what is the fix?</summary>
+
+The default expression is evaluated once when the `def` statement executes, and the resulting object is stored on the function. Every call that omits the parameter binds that same object. The fix is `def f(x, acc=None): if acc is None: acc = []`, or require the caller to pass the container.
+</details>
+
+### Practice problems
+
+1. **Easy — predict the binding.** For `def f(a, b=2, *args, c, **kw)`, write the exact bindings for `f(1, 3, 4, c=5, d=6)` and for `f(1, c=5)`. Which call is invalid if `c` had no default?
+2. **Easy — rebind or mutate.** Write two functions, one that rebinds its list parameter and one that appends to it. Show the caller's list after each call.
+3. **Medium — counter without a class.** Implement `make_counter(start=0)` returning a function that increments and returns the count. Use `nonlocal`, and test two independent counters.
+4. **Medium — fix late binding.** Build a list of three functions that return `0`, `1` and `2` respectively, first with `lambda i=i: i`, then with `functools.partial`.
+5. **Medium — argument forwarding.** Write `logged(fn, *args, **kwargs)` that prints the call and returns `fn(*args, **kwargs)`. Explain why forwarding preserves the callee's keyword-only rules.
+6. **Hard — scope puzzle.** Predict the output of a module with a global `x`, a function that assigns `x`, and a nested function that reads `x` before and after a `nonlocal` assignment. Then run it and explain each lookup.
+7. **Hard — closure state.** Implement `make_accumulator()` returning `add(value)` and `total()` closures over one cell. Explain why both functions see the same total.
+
+<details>
+<summary>Solution sketch: counter</summary>
+
+<pre><code>def make_counter(start=0):
+    count = start
+    def bump():
+        nonlocal count
+        count += 1
+        return count
+    return bump
+
+a = make_counter()
+b = make_counter(10)
+assert [a(), a(), b()] == [1, 2, 11]
+</code></pre>
+
+Each call to `make_counter` creates a fresh frame and a fresh cell for `count`. The two returned functions therefore do not share state.
+</details>
+
+<details>
+<summary>Solution sketch: argument forwarding</summary>
+
+<pre><code>def logged(fn, *args, **kwargs):
+    print("calling", fn.__name__, args, kwargs)
+    return fn(*args, **kwargs)
+
+def scale(value, *, factor):
+    return value * factor
+
+assert logged(scale, 5, factor=2) == 10
+</code></pre>
+
+`args` collects the positional arguments and `kwargs` the keyword arguments; `fn(*args, **kwargs)` re-expands them. The callee still enforces its own signature, so `logged(scale, 5, 2)` fails inside `scale` because `factor` is keyword-only.
+</details>
+
+<details>
+<summary>Solution sketch: accumulator</summary>
+
+<pre><code>def make_accumulator():
+    total = 0
+    def add(value):
+        nonlocal total
+        total += value
+        return total
+    def read():
+        return total
+    return add, read
+
+add, read = make_accumulator()
+assert add(3) == 3
+assert add(4) == 7
+assert read() == 7
+</code></pre>
+
+Both closures were created in the same call frame, so they capture the same cell for `total`. A second `make_accumulator()` call would create a separate cell.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Call and rebinding | Arguments are bound to parameter names in a new frame; `param = ...` moves only the local name, while `param.append(...)` changes the caller's object. |
+| Parameter order | Positional-only `/`, positional-or-keyword, `*args`, keyword-only, `**kwargs`; defaults are evaluated once at `def`. |
+| LEGB | Local → enclosing cells → global → builtin, stopping at the first hit. |
+| UnboundLocalError | Any assignment in a function makes the name local for the whole function; reading before the assignment fails. |
+| Closure and late binding | A closure keeps an enclosing cell alive and captures the variable, not a snapshot; fix a loop with `lambda i=i: i` or `functools.partial`. |
+| Cost | Call overhead $O(1)$ plus the body; `*args`/`**kwargs` cost $O(k)$; local lookup is $O(1)$. |
+| Connection | P06 builds comprehensions on these scopes: the target of a comprehension does not leak. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: local assignment">
+<script type="application/json">
+{
+  "question": "x = \"global\"; def f(): print(x); x = \"local\". What happens when f() is called?",
+  "options": [
+    {"text": "UnboundLocalError, because the assignment makes x local for the whole function and the local slot is empty at the print.", "correct": true, "why": "The compiler marks x local because the function assigns it. The print compiles to a local load before that slot has a value, so it raises instead of reading the global."},
+    {"text": "It prints global, then assigns the local x.", "correct": false, "why": "A function that assigns a name does not read the global of the same name. The assignment changes the compile-time classification of every reference to x."},
+    {"text": "It prints local, because the assignment is hoisted before the print.", "correct": false, "why": "Assignments are not hoisted. The name is local, but the slot is unbound until the assignment statement actually runs."}
+  ],
+  "hint": "Ask whether the function body assigns x anywhere."
+}
+</script></div>
+```
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: closures in a loop">
+<script type="application/json">
+{
+  "question": "funcs = [lambda: i for i in range(3)]; [f() for f in funcs] evaluates to what?",
+  "options": [
+    {"text": "[2, 2, 2], because every lambda shares the same cell for i.", "correct": true, "why": "The cell holds the variable, not a snapshot. By the time the lambdas are called, the comprehension has finished and i is 2."},
+    {"text": "[0, 1, 2], because each lambda captures the value at creation.", "correct": false, "why": "That would require binding the value as a default (lambda i=i: i) or using functools.partial; a plain closure captures the variable."},
+    {"text": "[0, 0, 0], because the comprehension starts at zero.", "correct": false, "why": "The shared cell ends at the final value 2, not the initial one."}
+  ],
+  "hint": "Closures capture variables, not values."
+}
+</script></div>
+```
+
+<details>
+<summary>Why does <code>describe(1, a=2)</code> raise TypeError?</summary>
+
+The first positional argument already fills `a`, and the keyword `a=2` tries to fill it again. Python rejects the duplicate binding before the body runs. Passing one value positionally and a different value by keyword is ambiguous, not an override.
+</details>
+
+<details>
+<summary>Why is a function frame not the same thing as a closure cell?</summary>
+
+A frame is the whole local namespace created for one call and discarded on return. A cell is a single variable's storage that an inner function references and that can outlive the frame. A closure keeps only the cells it actually uses, not the entire frame.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Functions and scope flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What does call by object reference mean?", "back": "The argument object is bound to the parameter name. Rebinding the parameter does not affect the caller; mutating the object does."},
+    {"front": "In what order are parameters bound?", "back": "Positional-only, then positional-or-keyword, then *args, then keyword-only, then **kwargs. Each region consumes the matching arguments."},
+    {"front": "When is a default argument evaluated?", "back": "Once, when the def statement runs. The resulting object is stored on the function and reused by every call that omits the parameter."},
+    {"front": "State the LEGB lookup order.", "back": "Local, enclosing closure cells, global (module), builtin. The first hit wins and the search stops."},
+    {"front": "Why does reading a name before a local assignment raise UnboundLocalError?", "back": "An assignment anywhere in the function makes the name local for the whole function. The local slot is empty until the assignment executes, so the read fails instead of using an outer binding."},
+    {"front": "What is a closure?", "back": "A function that keeps references to variables from an enclosing function, stored in cells that can outlive the enclosing call."},
+    {"front": "Why do lambdas in a loop all return the final value?", "back": "They capture the same variable cell, not its value. Bind the value with lambda i=i: i or functools.partial."},
+    {"front": "What is the difference between global and nonlocal?", "back": "global binds an assignment at module level; nonlocal binds it in the nearest enclosing function that already has the name. Neither is needed just to read."},
+    {"front": "What can a lambda body contain?", "back": "Exactly one expression. No statements, annotations or docstring; use def for anything longer."},
+    {"front": "Why is a comprehension target not a leak in Python 3?", "back": "A comprehension runs in its own function-like scope, so its loop variable does not bind in the surrounding function or module."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Python 3 documentation, *Execution model* — naming, binding, frames, `global` and `nonlocal`.
+- Python 3 documentation, *Expressions* — calls, argument unpacking and `lambda`.
+- Python 3 documentation, `functools.partial` — binding arguments explicitly instead of relying on closure defaults.
+- Luciano Ramalho, *Fluent Python*, 2nd edition — chapters 7 and 9 on functions as objects, closures and decorators.
+- CPython source, `Python/compile.c` — how assignment marks a name local and how cells are allocated; an implementation detail behind the semantics.
+
+::: {.lesson-nav}
+[Previous: P04 — Lists, Tuples, Sets and Dictionaries](collections.qmd) · Next: [P06 — Comprehensions, map, filter and reduce](comprehensions.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/functions-scope.js"></script>

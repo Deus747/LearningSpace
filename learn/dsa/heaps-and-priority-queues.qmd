@@ -1,0 +1,482 @@
+---
+title: "D15 — Heaps and Priority Queues"
+subtitle: "Keep the largest (or smallest) item at index 0 with a complete tree, so insertion and removal cost only the height."
+description: "The array layout of a complete binary tree, sift-up and sift-down, linear-time heapify, heapsort, Python's heapq, top-k selection, and the exact costs behind priority queues."
+categories: [DSA]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Map a complete binary tree to a zero-based array with the parent and child index formulas.</li>
+      <li>State the max-heap invariant and restore it with sift-up and sift-down.</li>
+      <li>Build a heap bottom-up in <code>O(n)</code> comparisons and prove the bound.</li>
+      <li>Implement heapsort and explain why it is <code>O(n log n)</code> and not stable.</li>
+      <li>Use Python's <code>heapq</code> with negatives, tuples and top-k selection.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="time-space-complexity.qmd">D01 — Time and space complexity</a>: logarithmic levels, amortised and worst-case bounds.</li>
+      <li><a href="arrays-and-strings.qmd">D02 — Arrays and strings</a>: zero-based indexing and swapping in place.</li>
+      <li><a href="sorting.qmd">D08 — Sorting</a>: comparison sorting and the <code>O(n log n)</code> lower bound.</li>
+      <li>Python lists, slices and the <code>heapq</code> module.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A priority queue answers one question repeatedly: which pending task has the highest priority? A sorted list keeps the answer at one end, but inserting a new task costs $O(n)$ because the list must stay ordered. A heap keeps only enough order to make the answer easy: the maximum sits at index 0, and every parent is at least as large as its children. That weaker invariant is enough to insert or remove the maximum in $O(\log n)$.
+
+The structure is a **complete binary tree** stored in an array with no pointers. Completeness removes gaps, so the parent and child positions are arithmetic. The running heap is
+
+$$
+[10, 5, 8, 4, 1, 3],
+$$
+
+which represents the tree below. Index 0 holds 10; its children are indices 1 and 2, holding 5 and 8. Index 1's children are 3 and 4, holding 4 and 1. Index 2 has only the left child at index 5, holding 3.
+
+```{mermaid}
+flowchart TD
+  n0["0: 10"] --> n1["1: 5"]
+  n0 --> n2["2: 8"]
+  n1 --> n3["3: 4"]
+  n1 --> n4["4: 1"]
+  n2 --> n5["5: 3"]
+```
+
+::: {.callout-note}
+## Intuition
+
+A heap is a tournament that has not been fully played. The winner is at the root, but the rest of the ranking is only partially ordered: each parent beats its own children, not every node in the subtree. That is why the maximum is free to read, a removal repairs one root-to-leaf path, and the array is not sorted.
+:::
+
+## Formal model
+
+A **complete binary tree** fills every level except possibly the last, and the last level is filled from left to right. With $n$ nodes, its height is exactly $\lfloor \log_2 n\rfloor$ edges, and the leaves occupy indices $\lfloor n/2\rfloor$ through $n-1$.
+
+Store the tree in a zero-based array $A$ of length $n$. For index $i$:
+
+$$
+\operatorname{parent}(i)=\left\lfloor\frac{i-1}{2}\right\rfloor,\qquad
+\operatorname{left}(i)=2i+1,\qquad
+\operatorname{right}(i)=2i+2.
+$$
+
+The root is index 0 and has no parent. A child index exists only when it is less than $n$; forgetting that bound is the usual out-of-range bug during sift-down.
+
+A **max-heap** satisfies
+
+$$
+A[\operatorname{parent}(i)] \ge A[i] \quad \text{for every } 1 \le i < n.
+$$
+
+The inequality is non-strict, so duplicate priorities are allowed. It follows by induction along the path to the root that $A[0]$ is a maximum. The converse is false: a heap is not sorted, and only the root position carries a global guarantee.
+
+A **min-heap** reverses the inequality and puts the minimum at the root. Python's `heapq` is a min-heap. A max-heap of numbers can be simulated by storing the negation of each key.
+
+| Operation | Invariant restored by | Time | Extra space |
+|:----------|:----------------------|:-----|:------------|
+| peek | nothing changes | $O(1)$ | $O(1)$ |
+| push | append, then sift up | $O(\log n)$ worst, $O(1)$ best | $O(1)$ |
+| pop | move last to root, then sift down | $O(\log n)$ | $O(1)$ |
+| build | bottom-up sift down from the last parent | $O(n)$ | $O(1)$ |
+| heapsort | build, then repeated pop of the maximum | $O(n\log n)$ | $O(1)$ auxiliary |
+| arbitrary search | scan the array | $O(n)$ | $O(1)$ |
+
+## Worked trace and visual model
+
+The array-to-tree mapping for `[10, 5, 8, 4, 1, 3]` is:
+
+| Index | Value | Parent | Left child | Right child |
+|------:|------:|-------:|-----------:|------------:|
+| 0 | 10 | — | 1 (5) | 2 (8) |
+| 1 | 5 | 0 (10) | 3 (4) | 4 (1) |
+| 2 | 8 | 0 (10) | 5 (3) | — |
+| 3 | 4 | 1 (5) | — | — |
+| 4 | 1 | 1 (5) | — | — |
+| 5 | 3 | 2 (8) | — | — |
+
+### Sift up: insert 11
+
+Append 11 at index 6, then compare it with its parent until the heap order holds.
+
+| Step | Array | Comparison | Action |
+|:----:|:------|:-----------|:-------|
+| 0 | `[10, 5, 8, 4, 1, 3, 11]` | 11 at 6 vs 8 at 2 | $11 > 8$, swap |
+| 1 | `[10, 5, 11, 4, 1, 3, 8]` | 11 at 2 vs 10 at 0 | $11 > 10$, swap |
+| 2 | `[11, 5, 10, 4, 1, 3, 8]` | index 0 has no parent | stop |
+
+Two comparisons and two swaps. Sift-up follows one path, so it costs at most the height, $\lfloor\log_2 n\rfloor$ comparisons.
+
+### Sift down: extract the maximum
+
+Remove 10, move the last value 3 into the root, then compare it with both children and swap with the larger one.
+
+| Step | Array | Comparison | Action |
+|:----:|:------|:-----------|:-------|
+| 0 | `[3, 5, 8, 4, 1]` | children 5 and 8; larger is 8 | swap 3 with 8 |
+| 1 | `[8, 5, 3, 4, 1]` | index 2 has no children | stop |
+
+Two comparisons (one per child) and one swap. At each level sift-down may inspect both children, so the worst case is about $2\log_2 n$ comparisons, still $O(\log n)$.
+
+### Heapify: bottom-up build
+
+Start from `[4, 10, 3, 5, 1, 8]`. Only indices $0$ through $\lfloor n/2\rfloor-1=2$ can have children, so sift down from index 2 to 0.
+
+| Start index | Before | Comparisons | After |
+|:-----------:|:-------|:------------|:------|
+| 2 | `[4, 10, 3, 5, 1, 8]` | 3 vs 8: one | `[4, 10, 8, 5, 1, 3]` |
+| 1 | `[4, 10, 8, 5, 1, 3]` | 10 vs 5 and 1: two, no swap | `[4, 10, 8, 5, 1, 3]` |
+| 0 | `[4, 10, 8, 5, 1, 3]` | 4 vs 10 and 8: two, swap with 10 | `[10, 4, 8, 5, 1, 3]` |
+| 1 again | `[10, 4, 8, 5, 1, 3]` | 4 vs 5 and 1: two, swap with 5 | `[10, 5, 8, 4, 1, 3]` |
+
+The total is $1+2+4=7$ comparisons and 3 swaps. The bottom-up order matters: when index 0 is processed, its children are already heaps, so one sift-down repair is enough.
+
+### Why heapify is linear
+
+A node at height $h$ sifts down at most $h$ levels. At most $n/2^{h+1}$ nodes have height $h$, so the total work is bounded by
+
+$$
+\sum_{h\ge 0} \frac{n}{2^{h+1}}\,O(h)
+= O\!\left(n\sum_{h\ge 0}\frac{h}{2^{h+1}}\right)
+= O(n),
+$$
+
+because $\sum_{h\ge0} h/2^{h+1} = 1$ (equivalently, $\sum_{h\ge0} h/2^h = 2$). Building by repeated insertion would instead cost $\sum_{i=1}^{n}O(\log i)=O(n\log n)$; the bottom-up order reuses the work already done in the subtrees.
+
+### Heapsort
+
+After building a max-heap, swap the root with the last active slot, shrink the heap by one, and sift down the new root. The largest value is now locked at the end. Repeating gives ascending order. On `[10, 5, 8, 4, 1, 3]` heapsort uses 13 comparisons and 9 swaps: heapify spends 5 comparisons confirming the existing order, and the extraction phase spends 8 comparisons and 9 swaps, including the five root-to-end exchanges. It produces `[1, 3, 4, 5, 8, 10]`. Starting from the arbitrary array `[4, 10, 3, 5, 1, 8]`, the build costs 7 comparisons and 3 swaps, so the whole sort uses 15 comparisons and 12 swaps.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** For the default build from `[4, 10, 3, 5, 1, 8]`, predict the array after sifting index 2, then after sifting index 0, and the final root. Predict how many comparisons the whole build uses. Then choose **Insert 11** and predict which two parents 11 passes; choose **Extract max** and predict the new root.
+:::
+
+```{=html}
+<div class="lab" id="heaps-and-priority-queues-lab">
+  <div class="lab-controls" role="group" aria-label="Heap scenario">
+    <label for="heaps-and-priority-queues-scenario">Scenario</label>
+    <select id="heaps-and-priority-queues-scenario">
+      <option value="build" selected>Build heap from [4, 10, 3, 5, 1, 8]</option>
+      <option value="push">Insert 11 into [10, 5, 8, 4, 1, 3]</option>
+      <option value="pop">Extract max from [10, 5, 8, 4, 1, 3]</option>
+      <option value="sort">Heapsort [10, 5, 8, 4, 1, 3]</option>
+    </select>
+    <button type="button" id="heaps-and-priority-queues-reset">Reset</button>
+  </div>
+
+  <div class="lab-grid" aria-label="Heap array and its implicit complete tree">
+    <div id="heaps-and-priority-queues-array"></div>
+    <div id="heaps-and-priority-queues-tree"></div>
+  </div>
+
+  <div class="lab-grid" id="heaps-and-priority-queues-readouts" aria-label="Heap size, root, comparisons and swaps"></div>
+
+  <div id="heaps-and-priority-queues-steps"></div>
+
+  <div id="heaps-and-priority-queues-legend"></div>
+
+  <p class="lab-status" id="heaps-and-priority-queues-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p>JavaScript is disabled. Building from <code>[4, 10, 3, 5, 1, 8]</code> takes 7 comparisons and 3 swaps and ends at <code>[10, 5, 8, 4, 1, 3]</code>. Index 2 (3) swaps with index 5 (8); index 1 (10) stays; index 0 (4) swaps with 10, then index 1 (4) swaps with 5.</p>
+    <p>Inserting 11 appends it at index 6, swaps with 8 at index 2, then swaps with 10 at index 0, using 2 comparisons and ending at <code>[11, 5, 10, 4, 1, 3, 8]</code>. Extracting the maximum removes 10, moves 3 to the root, and sifts down against 5 and 8, ending at <code>[8, 5, 3, 4, 1]</code>. Heapsort ends at <code>[1, 3, 4, 5, 8, 10]</code>.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The array and tree always show the same state: the value at index 2 is the right child of index 0, and index 2's left child is index 5. During sift-down, amber marks the child being compared and blue marks the current candidate; the swap pair is dotted in the tree and outlined in the array. The comparison counter is cumulative, and the green suffix after an extraction holds values already in final sorted position. Change only the scenario and compare the starting heap: build starts arbitrary, while insert, extract and sort start from a valid heap. In the heapsort frames, the heap region shrinks from the right even though the array length stays fixed.
+:::
+
+## Implementation
+
+```python
+def sift_up(a: list[int], i: int) -> None:
+    while i > 0:
+        parent = (i - 1) // 2
+        if a[parent] >= a[i]:
+            return
+        a[parent], a[i] = a[i], a[parent]
+        i = parent
+
+
+def sift_down(a: list[int], i: int, size: int) -> None:
+    while True:
+        left = 2 * i + 1
+        right = left + 1
+        largest = i
+        if left < size and a[left] > a[largest]:
+            largest = left
+        if right < size and a[right] > a[largest]:
+            largest = right
+        if largest == i:
+            return
+        a[i], a[largest] = a[largest], a[i]
+        i = largest
+
+
+def heappush(a: list[int], value: int) -> None:
+    a.append(value)
+    sift_up(a, len(a) - 1)
+
+
+def heappop(a: list[int]) -> int:
+    if not a:
+        raise IndexError("pop from an empty heap")
+    maximum = a[0]
+    last = a.pop()
+    if a:
+        a[0] = last
+        sift_down(a, 0, len(a))
+    return maximum
+
+
+def heapify(a: list[int]) -> None:
+    for i in range(len(a) // 2 - 1, -1, -1):
+        sift_down(a, i, len(a))
+
+
+def heapsort(a: list[int]) -> list[int]:
+    result = list(a)
+    heapify(result)
+    for end in range(len(result) - 1, 0, -1):
+        result[0], result[end] = result[end], result[0]
+        sift_down(result, 0, end)
+    return result
+
+
+heap = [4, 10, 3, 5, 1, 8]
+heapify(heap)
+assert heap == [10, 5, 8, 4, 1, 3]
+heappush(heap, 11)
+assert heap == [11, 5, 10, 4, 1, 3, 8]
+assert heappop(heap) == 11
+assert heap == [10, 5, 8, 4, 1, 3]
+assert heapsort(heap) == [1, 3, 4, 5, 8, 10]
+```
+
+`sift_down` receives `size` explicitly because heapsort and `heappop` both sift inside a prefix of the array: the values beyond `size` are already final and must not be touched. `heappop` pops the last element before writing it at the root; if the heap becomes empty, that write is skipped. The shown `heapsort` starts with `list(a)` so the caller's list is unchanged; that copy uses $O(n)$ extra space. Calling `heapify(a)` and the extraction loop directly on `a` performs the same sort with $O(1)$ auxiliary space.
+
+Python's `heapq` provides the min-heap versions in C:
+
+```python
+import heapq
+
+numbers = []
+for value in [5, 1, 9, 3]:
+    heapq.heappush(numbers, value)
+assert numbers[0] == 1
+assert [heapq.heappop(numbers) for _ in range(4)] == [1, 3, 5, 9]
+
+# Max-heap by negation; the original value is recovered on removal.
+max_heap = []
+for value in [5, 1, 9, 3]:
+    heapq.heappush(max_heap, -value)
+assert -max_heap[0] == 9
+assert [-heapq.heappop(max_heap) for _ in range(4)] == [9, 5, 3, 1]
+```
+
+For top-k, keep a min-heap of exactly $k$ candidates. Every new value is compared with the smallest of the current best; if it is larger, it replaces that root. The heap holds the $k$ largest values seen so far, and the root is the weakest one.
+
+```python
+import heapq
+
+
+def top_k(values: list[int], k: int) -> list[int]:
+    if k <= 0:
+        return []
+    best = values[:k]
+    heapq.heapify(best)                 # min-heap of size k
+    for value in values[k:]:
+        if value > best[0]:
+            heapq.heapreplace(best, value)
+    return sorted(best, reverse=True)
+
+
+assert top_k([5, 1, 9, 3, 7, 2], 3) == [9, 7, 5]
+assert top_k([5, 1, 9], 0) == []
+assert top_k([5, 1, 9], 5) == [9, 5, 1]
+```
+
+The loop costs $O(n\log k)$ time and $O(k)$ extra space; sorting everything costs $O(n\log n)$ and $O(n)$ space. When $k \ll n$, the heap wins.
+
+## Complexity
+
+| Operation | Time | Space | Notes |
+|:----------|:-----|:------|:------|
+| `peek` | $O(1)$ | $O(1)$ | root is the extreme value |
+| `push` | $O(\log n)$ | $O(1)$ | at most one sift-up path |
+| `pop` | $O(\log n)$ | $O(1)$ | one sift-down path |
+| `heapify` | $O(n)$ | $O(1)$ | bottom-up, not $n$ insertions |
+| heapsort | $O(n\log n)$ | $O(1)$ auxiliary | in place on the working array; the shown wrapper copies its input, unstable |
+| top-k | $O(n\log k)$ | $O(k)$ | min-heap of size $k$ |
+| arbitrary search | $O(n)$ | $O(1)$ | heap order does not locate a key |
+
+Heapsort is not stable: swapping the root with the end moves records across long distances, so equal keys can change relative order. It is still useful when $O(1)$ extra space matters and stability does not. Python's `sorted` uses stable Timsort, which is usually faster in practice and uses $O(n)$ auxiliary space.
+
+## Patterns and pitfalls
+
+- **Use the right index base.** With zero-based arrays the children are `2i+1` and `2i+2`; with one-based arrays they are `2i` and `2i+1`. Mixing the formulas silently builds an invalid heap.
+- **Respect the active size.** After a pop or during heapsort, sift-down must not read slots outside the active prefix, or it will move an already-final value back into the heap.
+- **Heapify is linear, building by pushes is not.** `heapq.heapify(a)` mutates `a` in $O(n)$; `for x in a: heapq.heappush(h, x)` costs $O(n\log n)$.
+- **`heapq` is a min-heap.** For maximum-priority tasks store `-priority`, or wrap entries in a class with reversed comparison. Do not negate strings or arbitrary objects.
+- **Tuples compare left to right.** `(priority, task)` breaks when two priorities tie and `task` objects are not orderable. Add a monotonically increasing sequence number as the second field.
+- **A heap is not sorted.** Iterating over the array gives heap order, not sorted order; repeatedly popping does give sorted order.
+- **Top-k uses the opposite heap.** Keep a size-$k$ min-heap to find the $k$ largest; a max-heap of all values spends $O(n)$ space for no benefit.
+- **Dijkstra needs decrease-key or lazy deletion.** Python's `heapq` has no decrease-key; push the improved distance and skip stale entries when popped.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+Calling `heapify` on a list and then assuming `list[1]` is the second-largest value. The second-largest value is one of the root's two children, but it is not necessarily at index 1; index 2 may hold it. Only the root has a global guarantee.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why does bottom-up heapify run in O(n) rather than O(n log n)?</summary>
+
+Nodes near the bottom are numerous but sift down only a little; nodes near the top are few but sift farther. At height $h$ there are at most $n/2^{h+1}$ nodes, each doing $O(h)$ work, so the total is $n\sum h/2^{h+1}=O(n)$. The sum converges: $\sum_{h\ge0}h/2^h=2$.
+</details>
+
+<details>
+<summary>Find the k-th largest value in an array.</summary>
+
+Keep a min-heap of size $k$: push the first $k$ values, then for each remaining value replace the root when the value is larger. The root is the k-th largest. Time is $O(n\log k)$ and space is $O(k)$. Sorting costs $O(n\log n)$; a max-heap of all values costs $O(n)$ space and $O(n+k\log n)$ time.
+</details>
+
+<details>
+<summary>Maintain the median of a stream with two heaps.</summary>
+
+Keep a max-heap of the smaller half and a min-heap of the larger half. After each insertion, rebalance so their sizes differ by at most one. The median is the top of the larger heap, or the average of the two roots when the sizes are equal. Each insertion costs $O(\log n)$ and the median is $O(1)$.
+</details>
+
+<details>
+<summary>Merge k sorted lists with a heap.</summary>
+
+Put the first element of each list into a min-heap keyed by value, together with the list index. Repeatedly pop the minimum, append it to the output, and push the next element from the same list. Each of the $N$ elements enters and leaves the heap once, so the cost is $O(N\log k)$ with $O(k)$ heap space.
+</details>
+
+<details>
+<summary>Why is a heap a natural priority queue for Dijkstra's algorithm?</summary>
+
+Dijkstra repeatedly extracts the unsettled vertex with the smallest tentative distance. A min-heap gives that extraction in $O(\log V)$ and each relaxation pushes or decreases a distance. With lazy deletion the total is $O((V+E)\log V)$; a Fibonacci heap improves the theoretical bound but is rarely needed in practice.
+</details>
+
+### Practice problems
+
+1. **Easy — index arithmetic.** For `[9, 7, 8, 3, 6, 5]`, list the parent and children of index 3, and decide whether the array is a max-heap.
+2. **Easy — trace a push.** Insert 12 into `[10, 5, 8, 4, 1, 3]` and list every comparison and swap.
+3. **Medium — trace a pop.** Extract the maximum from `[9, 7, 8, 3, 6, 5]` and show the array after each swap.
+4. **Medium — k closest points.** Given points and an origin, return the $k$ closest in $O(n\log k)$ time using a max-heap keyed by distance.
+5. **Medium — heapify count.** Build a max-heap from `[1, 2, 3, 4, 5, 6, 7]` and count comparisons and swaps. Compare with repeated insertion.
+6. **Hard — running median.** Implement the two-heap structure and test it on an odd-length and an even-length stream.
+
+<details>
+<summary>Solution: push 12 into [10, 5, 8, 4, 1, 3]</summary>
+
+Append at index 6: `[10, 5, 8, 4, 1, 3, 12]`. Compare 12 with parent 8 at index 2: swap, giving `[10, 5, 12, 4, 1, 3, 8]`. Compare 12 with parent 10 at index 0: swap, giving `[12, 5, 10, 4, 1, 3, 8]`. Index 0 has no parent. Two comparisons and two swaps.
+</details>
+
+<details>
+<summary>Solution: heapify [1, 2, 3, 4, 5, 6, 7]</summary>
+
+The last parent is index 2 (value 3). Index 2's children 6 and 7 are both larger; swap with 7, giving `[1, 2, 7, 4, 5, 6, 3]`. Index 1 (2) swaps with 5, giving `[1, 5, 7, 4, 2, 6, 3]`. Index 0 (1) swaps with 7, then index 2 (1) swaps with 6, giving `[7, 5, 6, 4, 2, 1, 3]`. The build uses 2 + 2 + 4 = 8 comparisons and 4 swaps.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Layout | Complete tree in an array: parent $\lfloor(i-1)/2\rfloor$, children $2i+1$ and $2i+2$. |
+| Invariant | Every parent is $\ge$ its children; the root is a maximum, not the full sorted order. |
+| Sift costs | Push sifts up one path; pop sifts down one path; both $O(\log n)$. |
+| Heapify | Bottom-up from the last parent; $\sum n h/2^{h+1}=O(n)$ comparisons. |
+| Heapsort | Build in $O(n)$, then $n-1$ extractions in $O(\log n)$; $O(n\log n)$ time, $O(1)$ space, unstable. |
+| Python | `heapq` is a min-heap; negate keys for a max-heap; `heapreplace` implements top-k. |
+| Top-k | Size-$k$ min-heap gives the $k$ largest in $O(n\log k)$ time and $O(k)$ space. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: heap layout">
+<script type="application/json">
+{
+  "question": "In a zero-based array holding a complete binary tree, what are the children of index i?",
+  "options": [
+    {"text": "2i + 1 and 2i + 2", "correct": true, "why": "The zero-based layout puts the left child at twice the parent index plus one, and the right child one slot later."},
+    {"text": "2i and 2i + 1", "correct": false, "why": "That is the one-based indexing convention; applying it to a zero-based array misplaces every edge."},
+    {"text": "i / 2 and i / 2 + 1", "correct": false, "why": "Those are approximate parent formulas, not children; they cannot point below the parent."}
+  ],
+  "hint": "Write the level-order positions for a root at index 0 and its two children."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: build cost">
+<script type="application/json">
+{
+  "question": "Why does bottom-up heapify take O(n) time?",
+  "options": [
+    {"text": "Most nodes are near the bottom and sift only a few levels; the summed work converges to a constant times n.", "correct": true, "why": "At height h there are about n/2^(h+1) nodes doing O(h) work, and the series sum h/2^h converges to 2."},
+    {"text": "Because each of the n insertions costs O(1) amortised.", "correct": false, "why": "Repeated insertion into a heap costs O(log n) per element in the worst case, giving O(n log n)."},
+    {"text": "Because a complete tree has height log n, so all n nodes do log n work.", "correct": false, "why": "The height bound alone gives O(n log n); linearity comes from counting how many nodes actually sift at each height."}
+  ],
+  "hint": "Count nodes by height, not by index."
+}
+</script></div>
+```
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Heap flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Give the zero-based parent and child formulas.", "back": "Parent of i is ⌊(i−1)/2⌋; left child is 2i+1; right child is 2i+2."},
+    {"front": "State the max-heap invariant.", "back": "For every index i > 0, A[parent(i)] ≥ A[i]. Duplicates are allowed."},
+    {"front": "What does sift-up do after a push?", "back": "Compare the new value with its parent and swap while it is larger, following one root-to-leaf path."},
+    {"front": "What does sift-down do after a pop?", "back": "Move the last value to the root, compare it with both children, and swap with the larger child while one is larger than it."},
+    {"front": "Why is heapify O(n)?", "back": "At height h, about n/2^(h+1) nodes sift at most h levels; summing gives n·Σ h/2^h = O(n)."},
+    {"front": "Why is heapsort not stable?", "back": "Swapping the root with the end of the active region moves records across long distances, so equal keys can change relative order."},
+    {"front": "How do you get a max-heap from heapq?", "back": "Store the negation of every key; the smallest negation corresponds to the largest original value. Recover with unary minus."},
+    {"front": "Which heap solves top-k, and what are its costs?", "back": "A min-heap of size k: O(n log k) time and O(k) space; the root is the weakest of the current k largest."},
+    {"front": "What is the cost of searching for an arbitrary key in a heap?", "back": "O(n): heap order constrains only parent-child pairs, so a value may lie in either subtree and the array must be scanned."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest and Clifford Stein, *Introduction to Algorithms*, 4th edition — heapsort and priority queues (chapter 6).
+- Robert Sedgewick and Kevin Wayne, *Algorithms*, 4th edition — priority queues and heapsort.
+- Python documentation, `heapq` — heap queue algorithm, including `heapify`, `heappush`, `heappop`, `heapreplace`, `nlargest` and `nsmallest`.
+- Michael L. Fredman and Robert Endre Tarjan, "Fibonacci Heaps and Their Uses in Improved Network Optimization Algorithms", *Journal of the ACM* 34(3), 1987 — the amortised priority-queue bounds behind Dijkstra's theoretical running time.
+
+::: {.lesson-nav}
+[Previous: D14 — Trees and Binary Search Trees](trees-and-bst.qmd) · [Next: D16 — Tries](tries.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/array-viz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/heaps-and-priority-queues.js"></script>

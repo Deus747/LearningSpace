@@ -1,0 +1,612 @@
+---
+title: "P02 — Operators, Conditionals and Loops"
+subtitle: "Predict which branch runs and what stays true at the top of every iteration, not just what the loop prints."
+description: "Truthiness, short-circuit evaluation, chained comparisons, floor division and modulo signs, for and while, range bounds, break, continue, loop else, off-by-one errors and loop invariants."
+categories: [Python]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Decide whether a value is truthy, and state exactly what <code>and</code> and <code>or</code> return.</li>
+      <li>Read a chained comparison and a floor-division or modulo expression without guessing the sign.</li>
+      <li>Translate between <code>for</code>, <code>while</code> and <code>range</code>, including negative steps and exclusive bounds.</li>
+      <li>Trace <code>break</code>, <code>continue</code> and the loop <code>else</code> clause through nested control flow.</li>
+      <li>State a loop invariant, spot an off-by-one error, and prove that a loop terminates.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><a href="fundamentals.qmd">P01 — Names, Objects and Mutability</a>: assignment binds a name; integers and strings are immutable.</li>
+      <li>Integer arithmetic, comparisons and boolean values.</li>
+      <li>Reading a short Python function and its assertions.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+This function looks reasonable and returns the wrong answer:
+
+```python
+def sum_to(n):
+    total = 0
+    for i in range(n):
+        total += i
+    return total
+
+assert sum_to(5) == 10
+assert sum_to(5) != 15
+```
+
+`range(5)` yields `0, 1, 2, 3, 4`, so `15` is never reached. The body and the accumulator are right; the interval is wrong. The fix is a bound, not a rewrite:
+
+```python
+def sum_to(n):
+    total = 0
+    for i in range(1, n + 1):
+        total += i
+    return total
+
+assert sum_to(5) == 15
+```
+
+Most loop bugs are bookkeeping bugs: an inclusive bound treated as exclusive, an accumulator updated before the wrong branch, a `continue` placed before the counter increment, or a condition that never becomes false. The remedy is to say what is true **before** each iteration and check that the loop makes progress toward making it false.
+
+::: {.callout-note}
+## Intuition
+
+A `for` loop walks a finite sequence produced by `range` or another iterable. A `while` loop re-evaluates a condition and must change something that the condition depends on. In both cases the body should maintain an invariant: a statement that is true at the start and remains true after every completed iteration. The invariant explains why the final state is correct; termination explains why you ever reach it.
+:::
+
+Truthiness and short-circuiting matter for the same reason: they decide which branch runs **and** whether the right-hand expression runs at all.
+
+## Formal model
+
+### Truthiness
+
+Every object has a truth value. The built-in falsy values are:
+
+| Falsy value | Type | Note |
+|:------------|:-----|:-----|
+| `False` | `bool` | The boolean zero |
+| `None` | `NoneType` | The absence of a value |
+| `0`, `0.0`, `0j` | numeric | Any numeric zero |
+| `""` | `str` | Empty string |
+| `[]`, `()`, `{}`, `set()`, `range(0)` | containers and ranges | Empty means false |
+
+Everything else is truthy, including `"0"`, `[0]`, `(None,)` and `-1`. The rule is `bool(x)`, not "looks empty" or "equals zero".
+
+`and` and `or` do not return `True` or `False` in general. They return one of their operands:
+
+$$
+x \mathbin{\texttt{and}} y =
+\begin{cases}
+x & \text{if } \operatorname{bool}(x) = \text{False},\\
+y & \text{otherwise},
+\end{cases}
+\qquad
+x \mathbin{\texttt{or}} y =
+\begin{cases}
+x & \text{if } \operatorname{bool}(x) = \text{True},\\
+y & \text{otherwise}.
+\end{cases}
+$$
+
+Evaluation is **short-circuit**: the right operand is evaluated only when it can affect the result. `not x` always returns a `bool`.
+
+### Comparisons and chaining
+
+Comparisons have lower precedence than arithmetic, so `i + 1 < n` groups as `(i + 1) < n`. A chain
+
+$$
+a < b < c
+$$
+
+is equivalent to `a < b and b < c`, except that `b` is evaluated once. Chaining also works with mixed operators: `1 < 2 > 1` is `1 < 2 and 2 > 1`, which is `True`.
+
+### Floor division and modulo
+
+For integers $a$ and nonzero $b$, Python defines
+
+$$
+q = a \mathbin{//} b = \left\lfloor \frac{a}{b} \right\rfloor,
+\qquad
+r = a \mathbin{\%} b = a - qb.
+$$
+
+The quotient rounds toward $-\infty$, not toward zero. The remainder therefore has the sign of the divisor $b$, or is zero:
+
+| Expression | Quotient | Remainder | Identity |
+|:-----------|:---------|:----------|:---------|
+| `divmod(7, 2)` | `3` | `1` | `7 = 3·2 + 1` |
+| `divmod(-7, 2)` | `-4` | `1` | `-7 = -4·2 + 1` |
+| `divmod(7, -2)` | `-4` | `-1` | `7 = -4·(-2) + (-1)` |
+| `divmod(-7, -2)` | `3` | `-1` | `-7 = 3·(-2) + (-1)` |
+
+This differs from C and Java, where `-7 / 2` truncates to `-3` and `-7 % 2` is `-1`. Python's rule keeps `a == (a // b) * b + (a % b)` true for every pair of integers with `b != 0`.
+
+### Ranges and loops
+
+`range(start, stop, step)` produces the integers
+
+$$
+start,\; start + step,\; start + 2\,step,\; \dots
+$$
+
+while they lie on the correct side of `stop`: strictly less than `stop` when `step > 0`, strictly greater when `step < 0`. `stop` is always exclusive, and `step` must be a nonzero integer. `range(stop)` means `range(0, stop, 1)`, and `range(start, stop)` means `range(start, stop, 1)`.
+
+A `for` statement binds its loop variable to each item in turn. A `while` statement evaluates its condition before every iteration; if the condition is false initially, the body runs zero times.
+
+`break` leaves the nearest enclosing loop. `continue` skips the rest of the current iteration and begins the next one. The optional `else` clause belongs to the loop, not to an `if`, and runs when the loop ended **without** `break`:
+
+| Loop ending | `else` runs? |
+|:------------|:-------------|
+| `for` exhausts its iterable | yes |
+| `range` is empty, so the body never runs | yes |
+| `while` condition becomes false | yes |
+| `break` executes | no |
+
+## Worked trace
+
+Trace this program by hand. It sums the odd numbers in `range(7)`:
+
+```python
+total = 0
+for i in range(7):
+    if i % 2 == 0:
+        continue
+    total += i
+assert total == 9      # 1 + 3 + 5
+```
+
+| Iteration | `i` | `i % 2 == 0` | Action | `total` after |
+|:----------|:----|:-------------|:-------|:--------------|
+| 1 | 0 | True | `continue` | 0 |
+| 2 | 1 | False | `total += 1` | 1 |
+| 3 | 2 | True | `continue` | 1 |
+| 4 | 3 | False | `total += 3` | 4 |
+| 5 | 4 | True | `continue` | 4 |
+| 6 | 5 | False | `total += 5` | 9 |
+| 7 | 6 | True | `continue` | 9 |
+| — | exhausted | — | loop ends normally | 9 |
+
+Loop invariant: **at the end of every iteration, `total` is the sum of the odd values in `range(i + 1)`**. Check the transition: if `i` is even, `total` does not change and no odd value was added; if `i` is odd, the new total is the old total plus `i`, which is exactly the new odd value. At termination the invariant covers `range(7)`, so `total` is `1 + 3 + 5 = 9`.
+
+The bound is worth checking: `range(7)` includes `6`, but the last odd value is `5`. Writing `range(1, 7, 2)` produces `1, 3, 5` directly and removes the branch.
+
+## Interactive lab
+
+::: {.lab-prediction}
+**Predict first.** With the default **sum 1 through 5** program, write down the value of `total` after the loop and how many times the body runs. Then choose **continue: add only the odd numbers below 7** and predict `total` again. Enter each prediction in the box before pressing **Check prediction**.
+:::
+
+```{=html}
+<div class="lab" id="py-loops-lab">
+  <div class="lab-controls" role="group" aria-label="Choose a reference program">
+    <label for="py-loops-program">Program</label>
+    <select id="py-loops-program">
+      <option value="sum_range" selected>sum 1 through 5</option>
+      <option value="skip_odds">continue: add only the odd numbers below 7</option>
+      <option value="break_else">for-else: the break skips the else block</option>
+      <option value="no_break_else">for-else: no break, so the else block runs</option>
+      <option value="while_digits">while and floor division: count digits</option>
+      <option value="countdown">range with a negative step: 5, 3, 1</option>
+    </select>
+  </div>
+
+  <div class="lab-controls" role="group" aria-label="Check a prediction">
+    <label for="py-loops-guess">Predicted final value of <code id="py-loops-target">total</code></label>
+    <input id="py-loops-guess" type="number" inputmode="numeric" step="1" placeholder="whole number">
+    <button type="button" id="py-loops-check">Check prediction</button>
+  </div>
+
+  <p class="lab-status" id="py-loops-prediction-status" role="status" aria-live="polite"></p>
+
+  <div id="py-loops-source"></div>
+
+  <div id="py-loops-steps"></div>
+
+  <div id="py-loops-vars" class="lab-grid" aria-label="Variable values after the current step"></div>
+
+  <div id="py-loops-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. For the default program the key states are:</p>
+    <table>
+      <caption>Trace of summing 1 through 5</caption>
+      <thead><tr><th>Step</th><th>Event</th><th><code>i</code></th><th><code>total</code></th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code>total = 0</code></td><td>unbound</td><td>0</td></tr>
+        <tr><td>2</td><td>first iteration</td><td>1</td><td>0</td></tr>
+        <tr><td>3</td><td><code>total += 1</code></td><td>1</td><td>1</td></tr>
+        <tr><td>4</td><td><code>total += 2</code></td><td>2</td><td>3</td></tr>
+        <tr><td>5</td><td><code>total += 3</code></td><td>3</td><td>6</td></tr>
+        <tr><td>6</td><td><code>total += 4</code></td><td>4</td><td>10</td></tr>
+        <tr><td>7</td><td><code>total += 5</code></td><td>5</td><td>15</td></tr>
+        <tr><td>8</td><td>range exhausted</td><td>5</td><td>15</td></tr>
+      </tbody>
+    </table>
+    <p>The final state is <code>i = 5</code> and <code>total = 15</code>. The body runs five times.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The source line marked `▶` is the line the current frame came from; the readout for a variable gains a `✓` and turns green only when that line changed it. Loop-variable frames show `i` before the body runs, so the sequence of `i` values is the sequence produced by `range`. In the `continue` program, the even iterations produce a `continue` frame and no `total` update. In the two `for-else` programs, compare whether an `else` frame appears: only the run without `break` reaches it. Try `range(5, 0, -2)` to see that a negative step still stops before `0`, and try entering a wrong prediction to see the exact final value.
+:::
+
+## Implementation
+
+### Truthiness and short-circuit evaluation
+
+```python
+falsy = [False, None, 0, 0.0, 0j, "", [], (), {}, set(), range(0)]
+assert all(not bool(value) for value in falsy)
+
+assert bool("0")                  # a non-empty string is truthy
+assert bool([0])                  # a non-empty list is truthy
+assert (0 or "fallback") == "fallback"
+assert ([] and 7) == []           # the left operand is returned, not False
+assert ("ready" and 7) == 7
+```
+
+Short-circuit evaluation is what makes a guard safe:
+
+```python
+def first_item(values):
+    if values and values[0] > 0:
+        return values[0]
+    return None
+
+assert first_item([3, -1]) == 3
+assert first_item([0, 3]) is None
+assert first_item([]) is None
+```
+
+A guard such as `if items and items[0] > 0:` relies on `items[0]` not being evaluated when `items` is empty. Prefer that explicit form to clever `and`/`or` fallback chains, which silently replace legitimate falsy values such as `0` and `""`.
+
+### Chained comparisons
+
+```python
+calls = []
+
+def middle():
+    calls.append("middle")
+    return 5
+
+assert 0 < middle() < 10
+assert calls == ["middle"]        # the middle expression ran once
+assert 1 < 2 > 1                  # mixed directions are allowed
+```
+
+### Floor division and modulo
+
+```python
+assert divmod(7, 2) == (3, 1)
+assert divmod(-7, 2) == (-4, 1)
+assert divmod(7, -2) == (-4, -1)
+assert divmod(-7, -2) == (3, -1)
+
+assert -7 == (-7 // 2) * 2 + (-7 % 2)
+assert 7 == (7 // -2) * -2 + (7 % -2)
+```
+
+### `range` and the two loop forms
+
+```python
+assert list(range(5)) == [0, 1, 2, 3, 4]
+assert list(range(2, 8, 2)) == [2, 4, 6]
+assert list(range(5, 0, -2)) == [5, 3, 1]
+assert list(range(0)) == []
+assert len(range(10**6)) == 10**6      # range is lazy; len is O(1)
+```
+
+A `for` loop is the right tool when the number of iterations is known in advance or an iterable already exists. A `while` loop is right when the next state decides whether to continue:
+
+```python
+def digit_count(n):
+    count = 0
+    while n > 0:
+        n //= 10
+        count += 1
+    return count
+
+assert digit_count(1729) == 4
+assert digit_count(0) == 0
+```
+
+### `break`, `continue` and loop `else`
+
+```python
+def find_multiple(values, k):
+    for value in values:
+        if value % k == 0:
+            found = value
+            break
+    else:
+        found = None
+    return found
+
+assert find_multiple([3, 6, 7], 2) == 6
+assert find_multiple([3, 5, 7], 2) is None
+```
+
+`break` exits only the **nearest** loop. An inner break does not stop an outer loop:
+
+```python
+visited = []
+for i in range(3):
+    for j in range(3):
+        if j == 1:
+            break
+        visited.append((i, j))
+
+assert visited == [(0, 0), (1, 0), (2, 0)]
+```
+
+A `continue` before the counter update is a classic infinite loop. The increment must happen on every path that reaches the next condition:
+
+```python
+def count_even(values):
+    i = 0
+    count = 0
+    while i < len(values):
+        if values[i] % 2 != 0:
+            i += 1              # without this line the loop never advances
+            continue
+        count += 1
+        i += 1
+    return count
+
+assert count_even([1, 2, 4, 7]) == 2
+```
+
+### Loop invariant
+
+For a prefix sum, the invariant is visible in the code:
+
+```python
+def prefix_sums(values):
+    out = []
+    total = 0
+    for value in values:
+        total += value
+        out.append(total)
+    return out
+
+assert prefix_sums([3, -1, 4]) == [3, 2, 6]
+```
+
+Before iteration $j$ (zero-based), `total` is the sum of `values[0:j]`. After adding `values[j]`, `total` is the sum of `values[0:j+1]`, so the invariant holds for the next iteration. When the loop ends, `j = len(values)`, so `total` is the sum of the whole list. The same argument explains why an empty list returns `[]`: the loop body never runs and the invariant is vacuously true.
+
+## Complexity
+
+Let $k$ be the number of iterations a loop actually executes. A body with $c$ constant-cost statements costs $O(k)$ time overall; nested loops multiply their iteration counts. The loop itself needs $O(1)$ auxiliary space for its counter and accumulators, unless the body builds a container.
+
+| Loop form | Iterations | Time | Auxiliary space |
+|:----------|:-----------|:-----|:----------------|
+| `for i in range(n)` | $n$ | $O(n)$ | $O(1)$ |
+| `for i in range(a, b, s)` | $\max(0, \lceil (b-a)/s \rceil)$ for $s>0$ | $O(n)$ | $O(1)$ |
+| `while n > 0: n //= 10` | $\lfloor \log_{10} n \rfloor + 1$ for $n>0$ | $O(\log n)$ | $O(1)$ |
+| `while n > 0: n //= 2` | $\lfloor \log_2 n \rfloor + 1$ for $n>0$ | $O(\log n)$ | $O(1)$ |
+| Build a prefix-sum list | $n$ | $O(n)$ | $O(n)$ for the output |
+
+The count formula uses the ceiling because the last step may overshoot `stop`; it is clamped at zero so a reversed range runs no iterations. A `while` loop has no such formula: you must identify a non-negative integer measure that strictly decreases, such as `n` or the distance to a bound.
+
+## Patterns and pitfalls
+
+::: {.callout-warning}
+## `for ... else` is not "if the loop never ran"
+
+The `else` block runs whenever the loop finishes without `break`, including an empty `range`. To test "the loop never ran", count its iterations or check the input length. To test "no break happened", use the `else` clause or a sentinel flag.
+:::
+
+- **Off-by-one.** `range(n)` gives `0..n-1`. Use `range(1, n + 1)` to include `n`, and `range(n - 1, -1, -1)` to count down through index `0`. Draw the half-open interval before writing the loop.
+- **`or` as a default is not always safe.** `name = name or "anonymous"` replaces an intentional `""`; use `if name is None`.
+- **`and`/`or` return operands.** `result = condition and compute()` returns `False` rather than `None` when the condition is false. If callers distinguish those, write an `if`.
+- **`=` and `==` are different.** `if x = 1:` is a `SyntaxError`, which is a feature; do not try to silence it with extra parentheses.
+- **Modulo by a positive number is a safe index wrapper.** For a non-empty sequence, `a[i % len(a)]` is in `0..len(a)-1` even when `i` is negative, because the remainder follows the positive divisor.
+- **`continue` before an update can loop forever.** Ensure every path through a `while` body moves the condition's variables toward termination.
+- **The loop variable survives the loop.** After `for i in range(3): pass`, `i == 2`. Do not assume the name is scoped to the loop.
+- **Mutating a list while iterating it skips elements.** Removing an item shifts the next one into the current index, which the loop has already passed. Iterate over a copy, build a new list, or move the index explicitly.
+- **Float floor division can surprise.** `//` on floats still rounds down, and binary representation can put an apparently exact quotient just below an integer: in Python, `0.3 // 0.1` is `2.0`, not `3.0`. Use integers for index arithmetic.
+- **Infinite `while` loops need a visible exit.** During debugging, add a bounded counter or run with a timeout; do not rely on the process being interrupted.
+
+## Interview questions and practice
+
+<details>
+<summary>What does <code>print([] or "empty" and 0)</code> output, and why?</summary>
+
+Operator precedence: `and` binds tighter than `or`, so the expression is `[] or ("empty" and 0)`. `"empty"` is truthy, so `"empty" and 0` returns `0`. `[]` is falsy, so `[] or 0` returns `0`. The output is `0`, not `"empty"` and not `False`. Parenthesise fallback expressions when the intended grouping is not obvious.
+</details>
+
+<details>
+<summary>Why does <code>-7 // 2</code> equal <code>-4</code> rather than <code>-3</code>?</summary>
+
+Python floors the exact quotient: $-7/2 = -3.5$, and the floor is $-4$. C and Java truncate toward zero instead. The identity `a == (a // b) * b + (a % b)` forces the remainder to be `1` here: `-7 = (-4)(2) + 1`. A programming language can choose either convention, but code that mixes Python's floor rule with a truncating language's remainder rule will disagree at negative inputs.
+</details>
+
+<details>
+<summary>When does a loop <code>else</code> clause run?</summary>
+
+It runs when the loop terminates normally: a `for` exhausts its iterable, or a `while` condition becomes false. It does **not** run when `break` exits the loop, and it does run when the iterable is empty. `return` leaves the function entirely, so it also bypasses the `else`. The clause is useful for search loops, where it means "no match was found".
+</details>
+
+<details>
+<summary>What is wrong with this loop, and how do you fix it?</summary>
+
+<pre><code>i = 0
+while i &lt; 5:
+    if i == 2:
+        continue
+    print(i)
+    i += 1
+</code></pre>
+
+When `i` reaches `2`, `continue` jumps back to the condition without executing `i += 1`, so `i` stays `2` forever. Move the increment before the `continue`, or increment on every branch, or rewrite it as a `for` loop over `range(5)` with a `continue`. The invariant to check is: every iteration must make progress toward the exit condition.
+</details>
+
+<details>
+<summary>State a loop invariant for finding the first factor of <code>n</code>, and prove the loop terminates.</summary>
+
+<pre><code>def first_factor(n):
+    if n &lt; 2:
+        return None
+    d = 2
+    while d * d &lt;= n:
+        if n % d == 0:
+            return d
+        d += 1
+    return None
+</code></pre>
+
+Invariant: no integer in `[2, d)` divides `n`. Initially the interval is empty, so it holds. Each iteration tests `d`; if it divides `n`, the function returns; otherwise `d` increases by one, so the invariant extends to the new `d`. Termination: `d` increases by exactly one each iteration and the condition `d*d <= n` is false once `d > sqrt(n)`, so there are at most $\lfloor\sqrt{n}\rfloor - 1$ iterations. If the loop ends, no divisor up to `sqrt(n)` exists, so `n` is prime or less than `4`.
+</details>
+
+### Practice problems
+
+1. **Easy — truthiness.** Predict `bool(x)` for `0`, `"0"`, `[]`, `[[]]`, `None`, `range(0)` and `-1`. Then evaluate `0 and 5`, `5 and 0`, `0 or 5`, `[] or {}`.
+2. **Easy — sign table.** Compute `divmod(a, b)` for `a` in `{7, -7}` and `b` in `{2, -2}` without running Python, then verify with assertions.
+3. **Medium — inclusive bounds.** Write `sum_even(a, b)` that sums the even integers in the inclusive interval `[a, b]`. Test `a > b`, a negative interval, and a single even value.
+4. **Medium — loop else.** Rewrite `find_multiple` without `else`, using a sentinel, and prove both versions agree on an empty input and on a list with no match.
+5. **Hard — invariant.** Write `max_prefix(values)` returning the largest prefix sum, including the empty prefix `0`. State the invariant, prove it, and give the time and auxiliary space complexity.
+
+<details>
+<summary>Solution sketch: inclusive bounds</summary>
+
+<pre><code>def sum_even(a, b):
+    total = 0
+    for value in range(a, b + 1):
+        if value % 2 == 0:
+            total += value
+    return total
+
+assert sum_even(1, 6) == 12       # 2 + 4 + 6
+assert sum_even(5, 4) == 0        # empty interval
+assert sum_even(-3, 3) == 0       # -2 + 0 + 2
+assert sum_even(4, 4) == 4
+</code></pre>
+
+`b + 1` makes the upper bound inclusive. If `a > b`, `range` is empty and the loop returns `0`, which is the correct sum of no values.
+</details>
+
+<details>
+<summary>Solution sketch: largest prefix sum</summary>
+
+<pre><code>def max_prefix(values):
+    best = 0
+    total = 0
+    for value in values:
+        total += value
+        if total &gt; best:
+            best = total
+    return best
+
+assert max_prefix([3, -5, 4, 7]) == 9
+assert max_prefix([-1, -2]) == 0
+assert max_prefix([]) == 0
+</code></pre>
+
+Invariant: before processing index `j`, `total` is the sum of the first `j` values and `best` is the largest prefix sum among the first `j` prefixes. After processing `values[j]`, `total` is the new prefix sum and `best` is the maximum of the previous `best` and the new total. The empty prefix is represented by the initial `best = 0`. The loop is $O(n)$ time and $O(1)$ auxiliary space.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Truthiness | The built-in falsy values are `False`, `None`, numeric zeros, and empty strings and containers. `bool(x)` decides. |
+| `and` / `or` | Both return an operand and short-circuit: `x and y` returns `x` if `x` is falsy, else `y`; `or` returns `x` if `x` is truthy, else `y`. |
+| Chaining | `a < b < c` means `a < b and b < c`, with `b` evaluated once. |
+| Division | `//` floors toward $-\infty$; `%` has the sign of the divisor; `a == (a // b) * b + (a % b)`. |
+| `range` | `range(start, stop, step)` excludes `stop`, accepts negative steps, rejects `step == 0`. |
+| Loop exits | `break` leaves the nearest loop and skips its `else`; `continue` starts the next iteration; `else` runs only after normal exhaustion. |
+| Invariant | A statement true at the top of every iteration; termination needs a measure that strictly decreases toward the exit condition. |
+:::
+
+### Recall questions
+
+<div class="lab-quiz" data-title="Recall check: loop else">
+<script type="application/json">
+{
+  "question": "for x in []: pass\nelse:\n    print('done')\nWhat happens?",
+  "options": [
+    {"text": "It prints done, because the loop ended without a break.", "correct": true, "why": "An empty iterable exhausts immediately. The else clause runs whenever the loop finishes without break, including zero iterations."},
+    {"text": "It prints nothing, because the body never ran.", "correct": false, "why": "The else clause belongs to the loop, not to the body. It runs on normal exhaustion even when there were no iterations."},
+    {"text": "It raises an error because an empty loop has no result.", "correct": false, "why": "An empty iterable is valid; for loop over an empty range or list simply finishes."}
+  ],
+  "hint": "Ask whether break executed, not whether the body executed."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: division signs">
+<script type="application/json">
+{
+  "question": "What is divmod(-7, 2) in Python?",
+  "options": [
+    {"text": "(-4, 1)", "correct": true, "why": "The quotient floors to -4, and -7 = (-4)*2 + 1, so the remainder is 1."},
+    {"text": "(-3, -1)", "correct": false, "why": "That is the truncate-toward-zero convention used by C and Java, not Python's floor rule."},
+    {"text": "(-4, -1)", "correct": false, "why": "The remainder must have the sign of the positive divisor, so it cannot be -1 here."}
+  ],
+  "hint": "Write a = q*b + r and choose q = floor(a/b)."
+}
+</script></div>
+
+<details>
+<summary>Why is <code>range(5, 0, -2)</code> equal to <code>[5, 3, 1]</code> and not <code>[5, 3, 1, -1]</code>?</summary>
+
+`stop` is exclusive. The values are generated while they are strictly greater than `stop` when the step is negative. Starting at `5`, the next values are `3` and `1`; the next would be `-1`, which is not greater than `0`, so it is excluded. The sequence stops before crossing the bound, not after.
+</details>
+
+<details>
+<summary>Why does <code>x and y</code> not always produce a boolean?</summary>
+
+It returns the left operand when the left operand is falsy, and the right operand otherwise. Those operands can be any objects. `[] and 7` returns `[]`; `"a" and 7` returns `7`. If a boolean is required, wrap the expression in `bool(...)`. The same rule applies to `or`.
+</details>
+
+### Flashcards
+
+<div class="lab-flashcards" data-title="Operators and loops flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "List the falsy values covered in this lesson.", "back": "False, None, 0, 0.0, 0j, \"\", [], (), {}, set() and range(0). Everything else is truthy, including \"0\" and [0]."},
+    {"front": "What does x and y return?", "back": "x if bool(x) is False, otherwise y. It short-circuits, so y is not evaluated when x is falsy."},
+    {"front": "What does x or y return?", "back": "x if bool(x) is True, otherwise y. It short-circuits, so y is not evaluated when x is truthy."},
+    {"front": "What is a < b < c equivalent to?", "back": "a < b and b < c, except that b is evaluated only once."},
+    {"front": "How does Python round a // b?", "back": "Toward negative infinity. For example, -7 // 2 is -4, and the remainder -7 % 2 is 1."},
+    {"front": "What is the relation between //, % and the dividend?", "back": "For integers, a == (a // b) * b + (a % b) when b != 0. The remainder has the sign of b or is zero."},
+    {"front": "Which bounds does range(start, stop, step) include?", "back": "It includes start and excludes stop. Positive steps move upward; negative steps move downward; step 0 raises ValueError."},
+    {"front": "When does a loop else clause run?", "back": "When the loop ends normally: for exhausts its iterable, or while's condition becomes false. break skips it; an empty iterable still runs it."},
+    {"front": "What makes a while loop terminate?", "back": "A measure such as a counter or remaining distance strictly decreases and is bounded below, so the condition eventually becomes false. continue must not skip that progress."},
+    {"front": "What usually causes an off-by-one error in range?", "back": "Treating stop as inclusive. range(n) gives 0..n-1; use range(1, n + 1) to include n."}
+  ]
+}
+</script></div>
+
+## References and next lesson
+
+- Python 3 documentation, *Expressions* — arithmetic conversions, comparisons, Boolean operations, operator precedence.
+- Python 3 documentation, *Truth Value Testing* — the exact list of falsy values and the `bool()` contract.
+- Python 3 documentation, *Compound statements* — `if`, `while`, `for`, `break`, `continue` and the loop `else` clause.
+- Python 3 documentation, *Built-in functions* — `range`, `divmod`, `any` and `all`.
+- David Gries, *The Science of Programming* — loop invariants and termination arguments; the basis for the invariant paragraph above.
+
+::: {.lesson-nav}
+[Previous: P01 — Names, Objects and Mutability](fundamentals.qmd) · [Next: P03 — Strings and String Manipulation](strings.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/operators-conditionals-loops.js"></script>

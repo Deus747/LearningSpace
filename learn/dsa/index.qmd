@@ -5,19 +5,19 @@ subtitle: "A 28-lesson revision track: from Big-O and arrays to graphs, dynamic 
 
 ```{=html}
 <div class="track-hero">
-  <p class="track-kicker">DSA revision track · Lessons 13–40</p>
+  <p class="track-kicker">DSA revision track · 28 lessons</p>
   <h2 class="track-title">From Big-O to graphs, one pattern at a time.</h2>
   <p class="track-lede">A complete revision path for coding interviews and competitive problem solving. Each lesson states the idea, traces it by hand, measures the cost, and ends with the mistakes that break real implementations.</p>
   <div class="track-stats">
     <div class="track-stat"><span class="track-stat-value">28</span><span class="track-stat-label">lessons in the track</span></div>
     <div class="track-stat"><span class="track-stat-value">7</span><span class="track-stat-label">stages, in prerequisite order</span></div>
-    <div class="track-stat"><span class="track-stat-value">1</span><span class="track-stat-label">lesson available now</span></div>
+    <div class="track-stat"><span class="track-stat-value">0</span><span class="track-stat-label">lessons still planned</span></div>
   </div>
 </div>
 
 <div class="track-start">
   <div>
-    <p class="track-start-kicker">Start here · Lesson 13</p>
+    <p class="track-start-kicker">Start here · D01</p>
     <h3><a href="time-space-complexity.qmd">Time and Space Complexity</a></h3>
     <p>Big-O, Θ and Ω, the cost model, amortised analysis, and how to read a constraint before choosing an algorithm.</p>
   </div>
@@ -27,7 +27,7 @@ subtitle: "A 28-lesson revision track: from Big-O and arrays to graphs, dynamic 
 
 ## The track
 
-Every row is one lesson in the order it should be revised. A **Planned** lesson is on the roadmap but not written yet; only **Available** lessons have a page and a lab. Nothing here tracks your progress — the status describes the site, not you.
+Every row is one lesson, linked in the order it should be revised. All 28 lessons are written, so every title opens its page, lab and quick-revision sheet. Nothing here tracks your progress — the site is a static reference.
 
 ```{=html}
 <div class="track-stages">
@@ -37,16 +37,16 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">01</span>
       <div>
         <h3>Foundations</h3>
-        <p class="track-stage-range">Lessons 13–18</p>
+        <p class="track-stage-range">Lessons 01–06</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">13</span><a href="time-space-complexity.qmd">Time and space complexity</a><span class="track-status status-available">Available</span></li>
-      <li class="track-item"><span class="track-id">14</span><span>Arrays and strings</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">15</span><span>Hashing, hash maps and hash sets</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">16</span><span>Two pointers</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">17</span><span>Sliding window</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">18</span><span>Prefix sums and difference arrays</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">01</span><a href="time-space-complexity.qmd">Time and space complexity</a></li>
+      <li class="track-item"><span class="track-id">02</span><a href="arrays-and-strings.qmd">Arrays and strings</a></li>
+      <li class="track-item"><span class="track-id">03</span><a href="hashing.qmd">Hashing, hash maps and hash sets</a></li>
+      <li class="track-item"><span class="track-id">04</span><a href="two-pointers.qmd">Two pointers</a></li>
+      <li class="track-item"><span class="track-id">05</span><a href="sliding-window.qmd">Sliding window</a></li>
+      <li class="track-item"><span class="track-id">06</span><a href="prefix-sums-and-difference-arrays.qmd">Prefix sums and difference arrays</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Choose the right container and the right scan over it before writing a line of code.</p>
   </section>
@@ -56,12 +56,12 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">02</span>
       <div>
         <h3>Search and order</h3>
-        <p class="track-stage-range">Lessons 19–20</p>
+        <p class="track-stage-range">Lessons 07–08</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">19</span><span>Searching and binary search</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">20</span><span>Sorting algorithms</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">07</span><a href="binary-search.qmd">Searching and binary search</a></li>
+      <li class="track-item"><span class="track-id">08</span><a href="sorting.qmd">Sorting algorithms</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Halve a candidate set safely, and sort under a stated stability and cost model.</p>
   </section>
@@ -71,13 +71,13 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">03</span>
       <div>
         <h3>Linear structures</h3>
-        <p class="track-stage-range">Lessons 21–23</p>
+        <p class="track-stage-range">Lessons 09–11</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">21</span><span>Linked lists</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">22</span><span>Stacks, queues and deques</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">23</span><span>Monotonic stacks and queues</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">09</span><a href="linked-lists.qmd">Linked lists</a></li>
+      <li class="track-item"><span class="track-id">10</span><a href="stacks-queues-deques.qmd">Stacks, queues and deques</a></li>
+      <li class="track-item"><span class="track-id">11</span><a href="monotonic-stacks-queues.qmd">Monotonic stacks and queues</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Maintain a frontier or an order with O(1) ends and defended amortised costs.</p>
   </section>
@@ -87,15 +87,15 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">04</span>
       <div>
         <h3>Recursion and trees</h3>
-        <p class="track-stage-range">Lessons 24–28</p>
+        <p class="track-stage-range">Lessons 12–16</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">24</span><span>Recursion</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">25</span><span>Backtracking</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">26</span><span>Trees and binary search trees</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">27</span><span>Heaps and priority queues</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">28</span><span>Tries</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">12</span><a href="recursion.qmd">Recursion</a></li>
+      <li class="track-item"><span class="track-id">13</span><a href="backtracking.qmd">Backtracking</a></li>
+      <li class="track-item"><span class="track-id">14</span><a href="trees-and-bst.qmd">Trees and binary search trees</a></li>
+      <li class="track-item"><span class="track-id">15</span><a href="heaps-and-priority-queues.qmd">Heaps and priority queues</a></li>
+      <li class="track-item"><span class="track-id">16</span><a href="tries.qmd">Tries</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Turn a recurrence into a call tree, and keep search and priority costs predictable.</p>
   </section>
@@ -105,14 +105,14 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">05</span>
       <div>
         <h3>Graphs</h3>
-        <p class="track-stage-range">Lessons 29–32</p>
+        <p class="track-stage-range">Lessons 17–20</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">29</span><span>Graphs, BFS and DFS</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">30</span><span>Topological sorting and cycle detection</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">31</span><span>Shortest path algorithms</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">32</span><span>Disjoint set union and minimum spanning trees</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">17</span><a href="graph-traversal.qmd">Graphs, BFS and DFS</a></li>
+      <li class="track-item"><span class="track-id">18</span><a href="topological-sort.qmd">Topological sorting and cycle detection</a></li>
+      <li class="track-item"><span class="track-id">19</span><a href="shortest-paths.qmd">Shortest path algorithms</a></li>
+      <li class="track-item"><span class="track-id">20</span><a href="disjoint-set-union-and-mst.qmd">Disjoint set union and minimum spanning trees</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Model reachability, ordering and distance, then pick the traversal that proves the property you need.</p>
   </section>
@@ -122,13 +122,13 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">06</span>
       <div>
         <h3>Optimisation</h3>
-        <p class="track-stage-range">Lessons 33–35</p>
+        <p class="track-stage-range">Lessons 21–23</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">33</span><span>Greedy algorithms</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">34</span><span>Dynamic programming fundamentals</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">35</span><span>Advanced dynamic programming patterns</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">21</span><a href="greedy-algorithms.qmd">Greedy algorithms</a></li>
+      <li class="track-item"><span class="track-id">22</span><a href="dynamic-programming-fundamentals.qmd">Dynamic programming fundamentals</a></li>
+      <li class="track-item"><span class="track-id">23</span><a href="advanced-dynamic-programming.qmd">Advanced dynamic programming patterns</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Prove an exchange argument, then define a DP state and transition that does not double-count.</p>
   </section>
@@ -138,15 +138,15 @@ Every row is one lesson in the order it should be revised. A **Planned** lesson 
       <span class="track-stage-num">07</span>
       <div>
         <h3>Advanced toolkit</h3>
-        <p class="track-stage-range">Lessons 36–40</p>
+        <p class="track-stage-range">Lessons 24–28</p>
       </div>
     </div>
     <ul class="track-list">
-      <li class="track-item"><span class="track-id">36</span><span>Bit manipulation</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">37</span><span>Segment trees and Fenwick trees</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">38</span><span>Advanced string algorithms</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">39</span><span>Mathematical and number-theoretic algorithms</span><span class="track-status">Planned</span></li>
-      <li class="track-item"><span class="track-id">40</span><span>Mixed problem-solving and interview revision</span><span class="track-status">Planned</span></li>
+      <li class="track-item"><span class="track-id">24</span><a href="bit-manipulation.qmd">Bit manipulation</a></li>
+      <li class="track-item"><span class="track-id">25</span><a href="segment-and-fenwick-trees.qmd">Segment trees and Fenwick trees</a></li>
+      <li class="track-item"><span class="track-id">26</span><a href="advanced-string-algorithms.qmd">Advanced string algorithms</a></li>
+      <li class="track-item"><span class="track-id">27</span><a href="mathematical-algorithms.qmd">Mathematical and number-theoretic algorithms</a></li>
+      <li class="track-item"><span class="track-id">28</span><a href="mixed-problem-solving.qmd">Mixed problem-solving and interview revision</a></li>
     </ul>
     <p class="track-outcome"><strong>Outcome.</strong> Recognise the structure that turns a quadratic solution into an O(n log n) one, and know when not to use it.</p>
   </section>
@@ -199,8 +199,8 @@ Close the page, write the rule or recurrence from memory, and solve one fresh pr
 
 ::::
 
-::: {.callout-note title="Status labels"}
-**Available** means the lesson page, lab and tests exist. **Planned** means the topic is part of the curriculum but the page has not been written; it is deliberately not linked. The site is static, so there is no progress tracking and no account.
+::: {.callout-note title="Complete track"}
+All 28 lessons are written and linked. Each lesson ends with a **Quick revision** section, and the [revision hub](../../revision/index.qmd) collects the key equation or invariant from every one.
 :::
 
 Each written lesson ends with a **Quick revision** section, and the [revision hub](../../revision/index.qmd) links directly to the key equation or invariant from every available lesson.

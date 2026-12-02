@@ -1,7 +1,6 @@
 ---
 title: "Python"
 subtitle: "The object model, containers, functions and runtime — revised for algorithmic problem solving."
-description: "A twelve-lesson Python revision track: object references and mutability, control flow, strings, collections, functions, comprehensions, OOP, iterators and generators, exceptions, memory, the standard library and the CPython runtime."
 ---
 
 ## What you will learn
@@ -13,21 +12,21 @@ This track revises Python as a tool for algorithmic work, not as a first program
 | # | Lesson | Focus | Status |
 |:--|:-------|:------|:-------|
 | P01 | [Names, Objects and Mutability](fundamentals.qmd) | Identity versus equality, aliasing, rebinding, shallow and deep copies, mutable defaults | Written |
-| P02 | Operators, Conditionals and Loops | Truthiness, chained comparisons, `for`/`while`, `range`, loop invariants | Planned |
-| P03 | Strings and String Manipulation | Immutability, indexing, slicing, formatting, `join`, search | Planned |
-| P04 | Lists, Tuples, Sets and Dictionaries | Container semantics, hashing, ordering, cost of each operation | Planned |
-| P05 | Functions, Scope, Arguments and Lambda | Call by object reference, default and keyword arguments, closures | Planned |
-| P06 | Comprehensions, `map`, `filter` and `reduce` | Lazy versus eager evaluation, generator expressions, readability | Planned |
-| P07 | Object-Oriented Programming | Classes, instances, inheritance, dunder methods, dataclasses | Planned |
-| P08 | Iterators, Generators and Decorators | The iterator protocol, `yield`, lazy pipelines, wrapping functions | Planned |
-| P09 | Exceptions, Modules and Context Managers | Exception flow, `try`/`else`/`finally`, imports, `with` | Planned |
-| P10 | Memory Management, Copying and Garbage Collection | Reference counting, cycles, `__del__`, weak references | Planned |
-| P11 | `collections`, `itertools`, `functools`, `heapq` and `bisect` | The standard-library tools worth knowing cold | Planned |
-| P12 | Python Internals, the GIL, Threading and Multiprocessing | Bytecode, the interpreter loop, concurrency models | Planned |
+| P02 | [Operators, Conditionals and Loops](operators-conditionals-loops.qmd) | Truthiness, chained comparisons, `for`/`while`, `range`, loop invariants | Written |
+| P03 | [Strings and String Manipulation](strings.qmd) | Immutability, indexing, slicing, formatting, `join`, search | Written |
+| P04 | [Lists, Tuples, Sets and Dictionaries](collections.qmd) | Container semantics, hashing, ordering, cost of each operation | Written |
+| P05 | [Functions, Scope, Arguments and Lambda](functions-scope.qmd) | Call by object reference, default and keyword arguments, closures | Written |
+| P06 | [Comprehensions, `map`, `filter` and `reduce`](comprehensions.qmd) | Lazy versus eager evaluation, generator expressions, readability | Written |
+| P07 | [Object-Oriented Programming](oop.qmd) | Classes, instances, inheritance, dunder methods, dataclasses | Written |
+| P08 | [Iterators, Generators and Decorators](iterators-generators-decorators.qmd) | The iterator protocol, `yield`, lazy pipelines, wrapping functions | Written |
+| P09 | [Exceptions, Modules and Context Managers](exceptions-modules-context-managers.qmd) | Exception flow, `try`/`else`/`finally`, imports, `with` | Written |
+| P10 | [Memory Management, Copying and Garbage Collection](memory-management.qmd) | Reference counting, cycles, `__del__`, weak references | Written |
+| P11 | [`collections`, `itertools`, `functools`, `heapq` and `bisect`](standard-library.qmd) | The standard-library tools worth knowing cold | Written |
+| P12 | [Python Internals, the GIL, Threading and Multiprocessing](internals-concurrency.qmd) | Bytecode, the interpreter loop, concurrency models | Written |
 
 ## Study path
 
-The track moves from language foundations, through program structure, to the runtime and standard library. P01 is the prerequisite for the rest; the table marks which lessons are written.
+The track moves from language foundations, through program structure, to the runtime and standard library. P01 is the prerequisite for the rest; every lesson in the table is written.
 
 ```{=html}
 <div class="track-path" role="list" aria-label="Python study path">
@@ -48,8 +47,7 @@ The track moves from language foundations, through program structure, to the run
 
 Each written lesson ends with a **Quick revision** section, and the [revision hub](../../revision/index.qmd) collects one equation or invariant from every lesson.
 
-## Planned next
+## What comes next
 
-::: {.callout-note title="Planned — not yet written"}
-The Python lessons after P01 are on the roadmap and are **not** part of the current lesson list. The next one to be written is **P02 — Operators, Conditionals and Loops**: truthiness and short-circuit evaluation, chained comparisons, `for` versus `while`, `range` semantics, `break`/`continue`/`else`, and loop invariants for algorithmic code.
-:::
+All twelve Python lessons are written and linked. The next track is **Classical Machine Learning**, followed by the existing reinforcement-learning lessons.
+

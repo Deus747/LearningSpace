@@ -1,6 +1,6 @@
 # Learning Lab
 
-A personal, static technical textbook built with [Quarto](https://quarto.org). It combines first-principles lessons for Python, a 28-lesson data structures and algorithms (DSA) track and reinforcement learning (RL), interactive browser labs, a revision hub and a dated study diary. The published site is a GitHub Pages project site: <https://deus747.github.io/LearningSpace/>.
+A personal, static technical textbook built with [Quarto](https://quarto.org). It combines first-principles lessons for Python, a 28-lesson data structures and algorithms (DSA) track, a 12-lesson classical machine-learning track and reinforcement learning (RL), interactive browser labs, a revision hub and a dated study diary. The published site is a GitHub Pages project site: <https://deus747.github.io/LearningSpace/>.
 
 Everything is static. There is no account system, server, database or build-time Python execution; interactive labs are vanilla JavaScript, and the Python in lessons is displayed for reading and local experimentation.
 
@@ -33,15 +33,18 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 ├── learn/
 │   ├── dsa/
 │   │   ├── index.qmd            # 28-lesson curriculum and stage map
-│   │   └── time-space-complexity.qmd  # D13
+│   │   └── *.qmd                # D01–D28 lesson pages
 │   ├── rl/
 │   │   ├── index.qmd
 │   │   ├── discounted-return.qmd
 │   │   ├── bellman-equations.qmd
 │   │   └── bandits.qmd
-│   └── python/
-│       ├── index.qmd
-│       └── fundamentals.qmd
+│   ├── python/
+│   │   ├── index.qmd
+│   │   └── *.qmd                # P01–P12 lesson pages
+│   └── ml/
+│       ├── index.qmd            # 12-lesson classical ML track
+│       └── *.qmd                # M01–M12 lesson pages
 ├── revision/index.qmd           # revision system + master equation sheet
 ├── diary/
 │   ├── index.qmd                # listing + entry format
@@ -67,7 +70,7 @@ Do not commit `_site/` or `.quarto/`; both are ignored.
 
 ### Add or edit a lesson
 
-1. Copy `templates/lesson.qmd` to `learn/<subject>/<slug>.qmd`. Use a lowercase-hyphen slug. The written lesson filenames are fixed by the contract and must not be renamed without updating every link.
+1. Copy `templates/lesson.qmd` to `learn/<subject>/<slug>.qmd`. Use a lowercase-hyphen slug. Written lesson slugs are fixed by the subject index, the sidebar and the revision hub; do not rename one without updating all three.
 2. Fill the front matter (`title`, `subtitle`, an optional `description`, `categories: [DSA]`, `[RL]` or `[Python]`, `format: html: toc: true`). Do not add a date to lesson front matter.
 3. Follow the structure in `TEACHING_GUIDE.md`: objectives and prerequisites, intuition, formal definitions, visual model, derivation, worked example, interactive lab, implementation, dry run, analysis, edge cases, practice and a revision sheet.
 4. Put interactive blocks in raw HTML `<div class="lab" ...>` with a `<noscript>` fallback. Raw HTML does not get Markdown or `$math$` processing; use plain HTML or MathJax `\( ... \)` inside it.
@@ -150,7 +153,7 @@ No `quarto publish` step or `gh-pages` branch is used.
 
 ## Limitations
 
-- This is a personal study site, not a course. Content is added and revised incrementally; the "Planned next" lists are not commitments, and planned lessons are not written yet.
+- This is a personal study site, not a course. The Python, DSA and classical-ML tracks are written; the RL track has three written lessons and a planned continuation. "Planned next" lists are not commitments.
 - There is no progress tracking, persistence, `localStorage`, account or revision queue. The revision page is a static reference and the diary is written by hand.
 - Python examples are displayed, not executed during the Quarto build. Run them locally if you want to verify them.
 - Interactive labs require JavaScript. Each lab includes a static fallback explanation, but the full interaction is unavailable without it.

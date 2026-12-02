@@ -1,0 +1,445 @@
+---
+title: "M07 — Decision Trees"
+subtitle: "Grow a prediction rule by removing impurity one threshold at a time, then stop before the tree memorises the training rows."
+description: "Gini impurity, entropy, recursive splitting, split gain, depth and overfitting, cost-complexity pruning, regression trees and honest evaluation of tree models."
+categories: [ML]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Compute Gini impurity, entropy and the weighted impurity of a candidate split.</li>
+      <li>Choose a split by impurity gain and trace the recursion that grows a tree.</li>
+      <li>Explain why depth lowers training error but can raise validation error, and prune with cost-complexity.</li>
+      <li>Write the variance-reduction criterion for a regression tree.</li>
+      <li>Evaluate a tree on data it did not use to choose its splits.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Train, validation and test roles from <a href="supervised-learning-workflow.qmd">M01</a>.</li>
+      <li>Binary classification from <a href="logistic-regression.qmd">M04</a>, and the bias-variance vocabulary from <a href="regularization-bias-variance.qmd">M05</a>.</li>
+      <li><code>log₂</code>: <code>log₂ 4 = 2</code>, and the convention <code>0 log 0 = 0</code>.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A decision tree predicts by asking a short sequence of yes/no questions: "is $x_1 \le 4.5$?", then "is $x_2 \le 1.2$?", and so on. Each leaf is one prediction. The model is a partition of feature space into axis-aligned boxes, so it can represent thresholds and interactions without a hand-written feature, and the fitted rule can be read back to a domain expert.
+
+The fitting problem is combinatorial: the number of possible trees is enormous. CART (Classification and Regression Trees) avoids searching that space. At each node it picks the single split that makes the two children most homogeneous, then recurses. That greedy choice is locally optimal, not globally optimal, which is the source of both the method's speed and its characteristic mistakes.
+
+::: {.callout-note}
+## Intuition
+
+Impurity measures how mixed a node's labels are. A split is useful when it lowers the **weighted** impurity of the two children relative to the parent. Recursion repeats the same question until a stopping rule says the node is a leaf.
+:::
+
+## Formal model
+
+Let a node contain $n$ rows with feature vector $x_i\in\mathbb R^d$ and label $y_i$. For binary classification $y_i\in\{0,1\}$, and let $n_k$ count the rows of class $k$ in the node.
+
+**Node impurity.** Gini impurity and entropy are
+
+$$
+G = 1-\sum_{k=0}^{1}\left(\frac{n_k}{n}\right)^2,
+\qquad
+H = -\sum_{k=0}^{1}\frac{n_k}{n}\log_2\frac{n_k}{n},
+$$
+
+with $0\log_2 0 = 0$. Both are $0$ for a pure node, maximum at a $50/50$ split ($G=0.5$, $H=1$), and concave in the class proportions. Gini needs no logarithm; entropy is measured in bits.
+
+**Candidate split.** For feature $j$ and threshold $t$, send $x_{ij}\le t$ left and the rest right. With node impurity $I$ (Gini or entropy), the weighted child impurity and gain are
+
+$$
+I(S,t)=\frac{|S_L|}{|S|}I(S_L)+\frac{|S_R|}{|S|}I(S_R),
+\qquad
+\Delta I = I(S)-I(S,t).
+$$
+
+CART evaluates every feature and every threshold between consecutive sorted values, then keeps the pair with the largest $\Delta I$. Ties need a fixed rule; here the smallest threshold wins.
+
+**Recursion and prediction.** Apply the same procedure to each child, stopping when the node is pure, a maximum depth is reached, a minimum leaf size would be violated, or the best gain is below a threshold. A classification leaf predicts its majority class (a tie resolves to class 0 here); a regression leaf predicts its mean.
+
+**Regression trees.** For $y_i\in\mathbb R$, replace impurity with the node variance
+
+$$
+I(S)=\frac{1}{|S|}\sum_{i\in S}\left(y_i-\bar y_S\right)^2,
+\qquad \bar y_S=\frac{1}{|S|}\sum_{i\in S}y_i .
+$$
+
+The split score is the same weighted average, so the chosen split is the one with the largest reduction in squared error. Leaves are constants, so a regression tree is a piecewise-constant fit.
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $S$ | rows at the current node | subset of the training set |
+| $n_k$ | rows of class $k$ in $S$ | non-negative integer |
+| $I$ | Gini, entropy or variance impurity | non-negative real |
+| $t$ | split threshold on one feature | a value between consecutive samples |
+| $\Delta I$ | impurity removed by the split | real; positive means useful |
+| $d$ | number of features | positive integer |
+
+## Worked example: eight rows, one feature
+
+The running dataset has one feature $x=1,\dots,8$ and a binary label. It is small enough to audit every split by hand.
+
+| $x$ | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|:----|---|---|---|---|---|---|---|---|
+| $y$ | 1 | 0 | 1 | 1 | 0 | 0 | 1 | 0 |
+
+The root has four zeros and four ones, so $G=1-(1/2)^2-(1/2)^2=0.5$ and $H=1$ bit. Score every threshold between consecutive $x$ values:
+
+| $t$ | left $0{:}1$ | right $0{:}1$ | $G_L$ | $G_R$ | weighted $G$ | weighted $H$ (bits) |
+|:----|:-------------|:--------------|------:|------:|-------------:|-------------:|
+| 1.5 | 0:1 | 4:3 | 0.000 | 0.490 | 0.429 | 0.862 |
+| 2.5 | 1:1 | 3:3 | 0.500 | 0.500 | 0.500 | 1.000 |
+| 3.5 | 1:2 | 3:2 | 0.444 | 0.480 | 0.467 | 0.951 |
+| **4.5** | **1:3** | **3:1** | **0.375** | **0.375** | **0.375** | **0.811** |
+| 5.5 | 2:3 | 2:1 | 0.480 | 0.444 | 0.467 | 0.951 |
+| 6.5 | 3:3 | 1:1 | 0.500 | 0.500 | 0.500 | 1.000 |
+| 7.5 | 3:4 | 1:0 | 0.490 | 0.000 | 0.429 | 0.862 |
+
+The best Gini split is $t=4.5$ with weighted impurity $3/8=0.375$ and gain $0.5-0.375=0.125$. Entropy agrees on the threshold: both children have three of one class and one of the other, so each has $H=0.811278$ bits and the gain is $0.188722$ bits. Gini and entropy often agree; they can disagree when two candidates have nearly equal gain.
+
+After the split, the left leaf sees labels $[1,0,1,1]$ and predicts 1; it is wrong once. The right leaf sees $[0,0,1,0]$ and predicts 0; it is also wrong once. Depth 1 therefore has training error $2/8=0.25$, not zero. Continuing greedily with Gini:
+
+| Max depth | Leaves | Training errors | Training error |
+|----------:|-------:|----------------:|---------------:|
+| 0 | 1 | 4 of 8 | 0.500 |
+| 1 | 2 | 2 of 8 | 0.250 |
+| 2 | 4 | 2 of 8 | 0.250 |
+| 3 | 6 | 0 of 8 | 0.000 |
+
+Depth 2 splits the mixed leaves into $[1,0]$ and $[1,0]$ again, so the two errors remain. Depth 3 isolates single rows and drives training error to zero. That is memorisation, not evidence of a better model: one-row leaves cannot be justified without held-out data.
+
+**A regression split.** Take $y=(1,2,3,10)$ at $x=1,2,3,4$. The root mean is $4$ and the root impurity is $12.5$. The split at $t=3.5$ gives children $(1,2,3)$ and $(10)$: their variances are $2/3$ and $0$, so the weighted impurity is $\tfrac34\cdot\tfrac23=0.5$ and the gain is $12.0$. The split at $t=2.5$ has weighted impurity $6.25$, so $t=3.5$ wins. Regression trees choose splits by squared-error reduction, not by class counts.
+
+## Interactive lab: grow one split
+
+::: {.lab-prediction}
+**Predict first.** With Gini selected, will $t=2.5$ or $t=4.5$ have the lower weighted impurity? Then predict whether switching to entropy changes the winning threshold. Write both answers down before stepping.
+:::
+
+```{=html}
+<div class="lab" id="m07-lab">
+  <div class="lab-controls" role="group" aria-label="Split quality criterion">
+    <label for="m07-criterion">Impurity criterion</label>
+    <select id="m07-criterion">
+      <option value="gini" selected>Gini</option>
+      <option value="entropy">Entropy (bits)</option>
+    </select>
+  </div>
+
+  <div class="lab-grid">
+    <div id="m07-tree" aria-label="Candidate split drawn as a tree"></div>
+    <div id="m07-readouts" class="lab-grid" aria-label="Impurity readouts"></div>
+  </div>
+
+  <div id="m07-table" aria-label="Scores for every candidate threshold"></div>
+  <div id="m07-legend"></div>
+  <div id="m07-steps"></div>
+  <p class="lab-status" id="m07-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> The root has four zeros and four ones: Gini \(0.500\), entropy \(1.000\) bit. With Gini, the best of the seven candidate thresholds is \(t=4.5\): left counts \(1{:}3\), right counts \(3{:}1\), each child Gini \(0.375\), weighted impurity \(0.375\), gain \(0.125\). With entropy the same threshold wins: weighted entropy \(0.811278\), gain \(0.188722\).</p>
+    <p>The fitted depth-1 tree predicts 1 on the left and 0 on the right, making two errors (\(x=2\) and \(x=7\)) for training error \(0.250\). A full tree reaches training error \(0\), but that number alone cannot choose the depth.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** Weighted impurity is a weighted average, so a pure side does not guarantee a good split: $t=1.5$ has $G_L=0$ but weighted $G=0.429$. The symmetric thresholds 1.5 and 7.5 score the same, as do 3.5 and 5.5. Only $t=4.5$ balances the two children at $0.375$. Entropy ranks the same candidates but reports bits, and its gain is larger in absolute value because the root entropy is 1 bit. After the best split the tree still misclassifies $x=2$ and $x=7$; deeper splits fix those two rows by isolating them, which is exactly the memorisation risk.
+:::
+
+## Implementation
+
+```python
+import math
+
+
+def class_counts(labels):
+    return [sum(1 for y in labels if y == k) for k in (0, 1)]
+
+
+def gini(counts):
+    n = sum(counts)
+    return 0.0 if n == 0 else 1.0 - sum((c / n) ** 2 for c in counts)
+
+
+def entropy(counts):
+    n = sum(counts)
+    return 0.0 if n == 0 else -sum(
+        (c / n) * math.log2(c / n) for c in counts if c
+    )
+
+
+def split_score(xs, labels, threshold, impurity=gini):
+    left = [y for x, y in zip(xs, labels) if x <= threshold]
+    right = [y for x, y in zip(xs, labels) if x > threshold]
+    n = len(labels)
+    return (len(left) / n) * impurity(class_counts(left)) + \
+           (len(right) / n) * impurity(class_counts(right))
+
+
+def best_split(xs, labels, impurity=gini):
+    candidates = [(a + b) / 2 for a, b in zip(xs, xs[1:])]
+    score, t = min((split_score(xs, labels, t, impurity), t) for t in candidates)
+    return t, score
+
+
+xs = list(range(1, 9))
+labels = [1, 0, 1, 1, 0, 0, 1, 0]
+
+assert class_counts(labels) == [4, 4]
+assert gini([4, 4]) == 0.5 and entropy([4, 4]) == 1.0
+assert gini([3, 1]) == 0.375
+assert abs(entropy([3, 1]) - 0.8112781244591328) < 1e-12
+assert best_split(xs, labels) == (4.5, 0.375)
+assert best_split(xs, labels, entropy)[0] == 4.5
+
+
+def leaf_label(labels):
+    zeros, ones = class_counts(labels)
+    return 0 if zeros >= ones else 1
+
+
+def grow(xs, labels, depth, impurity=gini):
+    counts = class_counts(labels)
+    if depth == 0 or 0 in counts or len(labels) < 2:
+        return {"leaf": leaf_label(labels)}
+    t, score = best_split(xs, labels, impurity)
+    if impurity(counts) - score <= 1e-12:
+        return {"leaf": leaf_label(labels)}
+    left = [(x, y) for x, y in zip(xs, labels) if x <= t]
+    right = [(x, y) for x, y in zip(xs, labels) if x > t]
+    return {
+        "threshold": t,
+        "left": grow([x for x, _ in left], [y for _, y in left], depth - 1, impurity),
+        "right": grow([x for x, _ in right], [y for _, y in right], depth - 1, impurity),
+    }
+
+
+def predict(tree, x):
+    while "threshold" in tree:
+        tree = tree["left"] if x <= tree["threshold"] else tree["right"]
+    return tree["leaf"]
+
+
+errors = []
+for d in range(4):
+    tree = grow(xs, labels, d)
+    errors.append(sum(predict(tree, x) != y for x, y in zip(xs, labels)) / len(labels))
+assert errors == [0.5, 0.25, 0.25, 0.0]
+```
+
+The scan recomputes the counts for every threshold, which is $O(n^2)$ per node. Sorting once and updating cumulative counts as the threshold moves makes scoring $O(n)$ per feature; that is the usual implementation shortcut, not a different criterion. The recursion does not backtrack: once a split is chosen, the parent rows never return. `depth == 0`, a pure node, or a non-positive gain ends a branch. Ties in `leaf_label` go to class 0, which is why the depth-0 tree predicts 0 and scores 0.5.
+
+```python
+def variance(values):
+    mean = sum(values) / len(values)
+    return sum((v - mean) ** 2 for v in values) / len(values)
+
+
+def best_regression_split(xs, ys):
+    best = None
+    for t in [(a + b) / 2 for a, b in zip(xs, xs[1:])]:
+        left = [y for x, y in zip(xs, ys) if x <= t]
+        right = [y for x, y in zip(xs, ys) if x > t]
+        score = (len(left) * variance(left) + len(right) * variance(right)) / len(ys)
+        if best is None or score < best[0] - 1e-12:
+            best = (score, t)
+    return best[1], best[0]
+
+
+assert variance([1, 2, 3, 10]) == 12.5
+assert best_regression_split([1, 2, 3, 4], [1, 2, 3, 10]) == (3.5, 0.5)
+```
+
+## Evaluation and assumptions
+
+**Greedy, not optimal.** A single split can have zero gain while two splits solve the problem. For XOR labels on $(0,0),(0,1),(1,0),(1,1)$ equal to $0,1,1,0$, every axis-aligned split leaves two mixed children; the next level can separate them. CART accepts this because exhaustive search over trees is intractable.
+
+**Axis-aligned and rotation-sensitive.** Boundaries are perpendicular to feature axes. A diagonal boundary needs many staircase splits, and a rotation of the features can change the tree. Scaling does not change the fitted partition, because a threshold can move with the feature, but irrelevant features still add candidate splits and variance.
+
+**Instability.** A small change in the training rows can change the chosen root split and therefore the whole tree. This high variance is what bagging and random forests address in [M08](ensembles.qmd).
+
+**Depth, pruning and validation.** Training error is non-increasing with depth, so it cannot select depth. Cost-complexity pruning scores a subtree by
+
+$$
+R_\alpha(T)=R(T)+\alpha|T|,
+$$
+
+where $R(T)$ is the training error rate and $|T|$ the number of leaves. A node with 10 rows split 5/5 is a leaf with error $0.5$. If two pure children are possible, the subtree has error $0$ and two leaves: keep it when $0.5+\alpha>2\alpha$, prune when $\alpha\ge0.5$. Choose $\alpha$ (or depth and minimum leaf size) on validation data or inside cross-validation, then report once on test.
+
+**Regression extrapolation.** A regression tree predicts a constant outside the range of its training leaves. It cannot extrapolate a trend, and its predictions are discontinuous at split boundaries. State that limitation before using it for a time trend.
+
+**Missing values, categories and imbalance.** A raw category with many levels can create splits that encode noise; one-hot encoding, grouped levels, or a documented native categorical rule is safer. Missing values must be handled by an explicit rule (surrogate splits or imputation fitted on training rows), not by treating "missing" as a number. Gini and entropy favour the majority class, so class weights or a cost-sensitive leaf rule may be needed.
+
+**Cost.** Finding the best split at a node costs $O(d\,n\log n)$ after sorting, or $O(d\,n^2)$ with the naive rescan above; prediction costs $O(\text{depth})$. A fully grown tree has $O(n)$ nodes, so training is $O(d\,n^2)$ in the worst case and memory is $O(n)$.
+
+## Patterns and pitfalls
+
+| Pattern | Symptom | Correct response |
+|:--------|:--------|:-----------------|
+| Memorisation | Depth 3 gives training error 0 but validation error rises | Limit depth or leaf size; prune; select on validation |
+| Pure-side trap | $t=1.5$ has $G_L=0$ but weighted $G=0.429$ | Compare weighted child impurity, not one child |
+| High-cardinality leak | An ID-like feature produces a perfect but useless split | Drop identifiers; use out-of-fold target encoding |
+| Importance by impurity | A continuous feature looks important because it offers more thresholds | Check permutation importance on validation |
+| Regression extrapolation | Predictions flatten beyond the training range | Do not use a tree to forecast a trend |
+| Class imbalance | The tree predicts the majority class everywhere | Class weights, resampling inside training folds, or a cost-sensitive decision |
+| Single-tree variance | One changed row rewrites the tree | Average many trees (M08) and keep a baseline |
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+Choosing depth by training error produces the deepest tree and the most confident wrong answer. Always separate the split search from the depth choice: splits are fitted on training rows, depth and pruning are chosen on validation rows, and the test score is reported once.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why does CART use a greedy split instead of the globally best tree?</summary>
+
+The number of possible trees grows exponentially with the rows, and finding the optimal tree is NP-hard. Greedy recursive partitioning is fast and usually adequate: each split maximises the immediate impurity gain. The cost is that a locally useless split may be necessary for a good tree, as in the XOR example.
+</details>
+
+<details>
+<summary>Gini or entropy — which should you use?</summary>
+
+They usually rank splits similarly and neither is universally better. Gini avoids logarithms and is cheaper; entropy's information-gain interpretation is convenient for explanation. The choice is a hyperparameter like any other and should be compared on validation data, not on training impurity.
+</details>
+
+<details>
+<summary>How would you choose the depth of a tree?</summary>
+
+Fit trees at several depths on the training portion, measure validation error (or cross-validated error) for each, and choose the depth with the best validation performance under a pre-declared tie-break. Training error always improves with depth, so it cannot make the choice. A test set is used only after the depth is frozen.
+</details>
+
+<details>
+<summary>Why can a regression tree not extrapolate?</summary>
+
+Every leaf predicts the mean of the training targets in that leaf. For an input beyond the largest training threshold, the traversal reaches a leaf whose value is a constant computed from training rows, so the prediction cannot grow with the input. A linear model or an explicit trend feature is needed for extrapolation.
+</details>
+
+### Practice problems
+
+1. **Easy — impurity.** A node has 5 class-0 rows and 5 class-1 rows. Compute Gini and entropy.
+2. **Medium — weighted split.** A node of 10 rows with 5 positives and 5 negatives splits into 4 rows with 1 positive and 6 rows with 4 positives. Compute the weighted Gini and the gain.
+3. **Medium — pruning.** A node has 20 rows and misclassifies 8 as a leaf. A two-leaf subtree has training error 0. For which $\alpha$ does cost-complexity prune it?
+4. **Hard — XOR.** Explain why no single axis-aligned split has positive gain on the four XOR points, and draw the two-level tree that solves it.
+
+<details>
+<summary>Solution: weighted split</summary>
+
+Left impurity $1-((1/4)^2+(3/4)^2)=0.375$; right impurity $1-((4/6)^2+(2/6)^2)=4/9\approx0.444$. Weighted impurity is $\tfrac{4}{10}(0.375)+\tfrac{6}{10}(4/9)=0.15+0.2667=0.4167$. The root Gini is $0.5$, so the gain is $0.0833$.
+</details>
+
+<details>
+<summary>Solution: pruning threshold</summary>
+
+The leaf costs $0.4+\alpha$; the two-leaf subtree costs $0+2\alpha$. Prune when $0.4+\alpha\le2\alpha$, that is $\alpha\ge0.4$. At $\alpha=0.4$ the two costs tie; pick the simpler leaf.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Gini | $G=1-\sum_k p_k^2$; 0 for a pure node, 0.5 for an even binary split. |
+| Entropy | $H=-\sum_k p_k\log_2 p_k$ in bits; 0 for pure, 1 for even binary. |
+| Split score | Weighted child impurity $\frac{n_L}{n}I_L+\frac{n_R}{n}I_R$; gain $= I(S) - \text{score}$. |
+| Recursion | Pick the best split at the node, recurse on both children, stop on purity, depth, leaf size or gain. |
+| Regression | Impurity is variance; leaves predict the mean; the split maximises squared-error reduction. |
+| Pruning | $R_\alpha(T)=R(T)+\alpha\lvert T\rvert$; choose $\alpha$ on validation, then test once. |
+| Connection | M08 averages many high-variance trees; M06's distance-based classifier is a different bias-variance trade. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: Gini impurity">
+<script type="application/json">
+{
+  "question": "A node has 3 positive and 1 negative row. What is its Gini impurity?",
+  "options": [
+    {"text": "0.375", "correct": true, "why": "p = (3/4, 1/4), so G = 1 − (9/16 + 1/16) = 6/16 = 0.375."},
+    {"text": "0.500", "correct": false, "why": "0.5 is the impurity of an even 2:2 or 1:1 split, not a 3:1 split."},
+    {"text": "0.750", "correct": false, "why": "0.75 is the majority-class proportion, not the Gini impurity."}
+  ],
+  "hint": "Square the two class proportions, add them, and subtract from 1."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: choosing depth">
+<script type="application/json">
+{
+  "question": "A depth-6 tree has training error 0.00 and validation error 0.38. A depth-2 tree has training error 0.21 and validation error 0.24. What should you do?",
+  "options": [
+    {"text": "Prefer the depth-2 tree: validation error is the selection signal, and the deeper tree has memorised the training rows.", "correct": true, "why": "Training error always improves with depth. Validation error is the honest comparison; 0.24 beats 0.38."},
+    {"text": "Prefer the depth-6 tree because its training error is lower.", "correct": false, "why": "Training error cannot choose depth; it rewards memorisation."},
+    {"text": "Average the two training errors and pick the smaller.", "correct": false, "why": "The training errors come from different models and do not estimate generalisation."}
+  ],
+  "hint": "Ask which number was measured on rows that did not choose the splits."
+}
+</script></div>
+```
+
+<details>
+<summary>Why is the weighted impurity, not the impurity of one child, the right split score?</summary>
+
+A split that sends almost every row to one side can make the small child perfectly pure while leaving the large child nearly as mixed as the parent. Weighting by child size stops that split from looking good. The extreme case is a threshold that isolates one row: one child is pure, but the other still carries almost all the impurity.
+</details>
+
+<details>
+<summary>Why is a fully grown tree a high-variance model?</summary>
+
+The greedy split choice depends on the exact training rows. Changing a few labels can change the root threshold, which changes every descendant and every leaf prediction. The tree has low bias on the training distribution but high variance across resamples; averaging many trees reduces that variance without removing the bias.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Decision tree flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "State the Gini impurity of a binary node.", "back": "G = 1 − (p₀² + p₁²), where pₖ is the fraction of class k in the node."},
+    {"front": "State the entropy impurity of a binary node.", "back": "H = −p₀ log₂ p₀ − p₁ log₂ p₁, with 0 log₂ 0 = 0. Units are bits."},
+    {"front": "How is a candidate split scored?", "back": "Weighted child impurity (n_L/n)I_L + (n_R/n)I_R; the gain is the parent impurity minus this score."},
+    {"front": "What does a classification leaf predict?", "back": "The majority class among the training rows that reach it; the lesson breaks ties toward class 0."},
+    {"front": "What impurity does a regression tree use?", "back": "The within-node variance (mean squared deviation from the node mean); leaves predict the node mean."},
+    {"front": "When does cost-complexity pruning remove a subtree?", "back": "When R(T) + α|T| for the subtree is no smaller than R(leaf) + α for the single leaf; α is chosen on validation data."},
+    {"front": "Why can training error not choose the tree depth?", "back": "Training error is non-increasing with depth and reaches zero on separable data; it measures memorisation, not generalisation."},
+    {"front": "Why is a single tree unstable?", "back": "The greedy root split can change with a few rows, and every descendant split depends on that choice; small data changes can rewrite the tree."},
+    {"front": "What is the cost of scoring one split naively versus with cumulative counts?", "back": "Naively O(n²) per feature because each threshold rescans the node; sorting plus cumulative counts makes it O(n) per feature."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Trevor Hastie, Robert Tibshirani and Jerome Friedman, *The Elements of Statistical Learning*, 2nd edition — chapter 9 on CART, pruning and tree stability.
+- Leo Breiman, Jerome Friedman, Charles Stone and R. A. Olshen, *Classification and Regression Trees* — the original CART formulation of Gini impurity and cost-complexity pruning.
+- scikit-learn documentation, *Decision Trees* — the implementation notes on `criterion`, `max_depth`, `min_samples_leaf` and cost-complexity pruning.
+- Galit Shmueli et al., *Data Mining for Business Analytics* — worked classification-tree examples and the pure-side intuition.
+
+::: {.lesson-nav}
+[Previous: M06 — k-Nearest Neighbours and Naive Bayes](knn-naive-bayes.qmd) · [Next: M08 — Ensembles: Bagging, Forests and Boosting](ensembles.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/rng.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/tree-viz.js"></script>
+<script src="../../assets/js/lessons/decision-trees.js"></script>

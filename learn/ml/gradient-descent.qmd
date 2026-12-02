@@ -1,0 +1,462 @@
+---
+title: "M03 — Gradient Descent and Optimization"
+subtitle: "Follow the negative gradient, choose a step size that respects the curvature, and explain when the iterates converge."
+description: "Gradient descent on convex losses, learning-rate stability, the quadratic convergence factor, conditioning and feature scaling, stochastic and mini-batch updates, and a deterministic trace."
+categories: [ML]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Write the gradient-descent update and justify it from a first-order Taylor expansion.</li>
+      <li>Trace a quadratic loss by hand and predict monotone, oscillatory or divergent behaviour.</li>
+      <li>Derive the stable step-size range from the curvature.</li>
+      <li>Explain how feature scaling and the condition number change convergence speed.</li>
+      <li>Distinguish full-batch, mini-batch and stochastic gradient updates.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Derivatives, gradients and the chain rule.</li>
+      <li>The least-squares loss and its closed form from <a href="linear-regression.qmd">M02</a>.</li>
+      <li>Means and variances; the train/validation/test protocol from <a href="supervised-learning-workflow.qmd">M01</a>.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+M02 found the least-squares coefficients by solving a linear system. Most models do not have a closed form: logistic regression, neural networks and matrix factorisation all define a loss whose minimiser must be approached iteratively. Gradient descent is the basic loop: measure the local slope, step downhill, repeat.
+
+The running loss is the one-dimensional quadratic
+
+$$
+J(w)=(w-3)^2.
+$$
+
+Its minimum is at $w^\star=3$ with $J(3)=0$, and its gradient is $J'(w)=2(w-3)$. Starting at $w_0=-1$, the gradient is $-8$: the loss decreases fastest in the positive direction. A step of size $\eta$ moves
+
+$$
+w_1=w_0-\eta J'(w_0)=-1+8\eta.
+$$
+
+At $\eta=0.25$, $w_1=1$. At $\eta=0.5$, $w_1=3$ and the problem is solved in one step. At $\eta=1$, $w_1=7$ and the iterate overshoots to the other side by the same distance; it will oscillate forever. The step size is not a cosmetic setting: it changes the qualitative behaviour.
+
+The gradient points uphill, so a small move in the opposite direction decreases the loss. "Small" is set by the curvature: a steep bowl needs a shorter step than a shallow one. Convexity prevents bad local minima; it does not by itself choose a stable step size.
+
+## Formal model
+
+Let $J:\mathbb R^d\to\mathbb R$ be differentiable. Gradient descent starts at $\theta_0$ and repeats
+
+$$
+\theta_{t+1}=\theta_t-\eta\nabla J(\theta_t),
+\qquad \eta>0.
+$$
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $\theta_t$ | parameter vector after $t$ updates | $\mathbb R^d$ |
+| $J(\theta)$ | loss or objective | real |
+| $\nabla J(\theta)$ | gradient, the vector of partial derivatives | $\mathbb R^d$ |
+| $\eta$ | learning rate or step size | positive real |
+| $t$ | iteration counter | non-negative integer |
+
+**Convexity.** $J$ is convex if for all $u,v$ and $\lambda\in[0,1]$,
+
+$$
+J(\lambda u+(1-\lambda)v)\le\lambda J(u)+(1-\lambda)J(v).
+$$
+
+For a twice differentiable function, convexity is equivalent to a positive semidefinite Hessian everywhere. A convex function has no spurious local minima; every local minimum is global, though there may be a flat set of minimisers.
+
+**Smoothness.** $J$ is $L$-smooth if its gradient is $L$-Lipschitz:
+
+$$
+\|\nabla J(u)-\nabla J(v)\|\le L\|u-v\|.
+$$
+
+For a quadratic with Hessian $A$, $L$ is the largest eigenvalue of $A$. A common sufficient condition for descent is $0<\eta<2/L$; with $\eta=1/L$ the standard convergence bound is
+
+$$
+J(\theta_t)-J^\star\le\frac{L\|\theta_0-\theta^\star\|^2}{2t}.
+$$
+
+**Strong convexity.** $J$ is $\mu$-strongly convex if its Hessian is at least $\mu I$. The condition number $\kappa=L/\mu\ge1$ controls how anisotropic the bowl is; gradient descent slows as $\kappa$ grows. For a quadratic, the error contracts by at most the factor $(\kappa-1)/(\kappa+1)$ per step in the worst direction.
+
+## Derivation
+
+### Why the negative gradient decreases the loss
+
+For a small displacement $\delta$,
+
+$$
+J(\theta+\delta)=J(\theta)+\nabla J(\theta)^\top\delta+O(\|\delta\|^2).
+$$
+
+Choose $\delta=-\eta\nabla J(\theta)$. Then
+
+$$
+J(\theta+\delta)=J(\theta)-\eta\|\nabla J(\theta)\|^2+O(\eta^2).
+$$
+
+For sufficiently small $\eta$, the linear term dominates and the loss decreases. The gradient gives the steepest local direction; the step size decides how far to trust the linear approximation.
+
+### The quadratic case exactly
+
+For $J(w)=(w-3)^2$, the update is
+
+$$
+w_{t+1}=w_t-2\eta(w_t-3).
+$$
+
+Subtract the optimum $w^\star=3$ from both sides:
+
+$$
+w_{t+1}-3=(1-2\eta)(w_t-3).
+$$
+
+Therefore
+
+$$
+w_t-3=(1-2\eta)^t(w_0-3),
+\qquad
+J(w_t)=(1-2\eta)^{2t}(w_0-3)^2.
+$$
+
+The behaviour is determined entirely by the factor $1-2\eta$:
+
+| Learning rate | Factor $1-2\eta$ | Behaviour from $w_0=-1$ |
+|:--------------|:-----------------|:------------------------|
+| $0<\eta<0.5$ | positive, less than 1 | monotone convergence |
+| $\eta=0.5$ | 0 | reaches $w=3$ in one step |
+| $0.5<\eta<1$ | negative, magnitude less than 1 | oscillatory convergence |
+| $\eta=1$ | $-1$ | sustained oscillation, no convergence |
+| $\eta>1$ | magnitude greater than 1 | divergence |
+
+The stable interval is $0<\eta<2/L$ with $L=2$, which is $0<\eta<1$. At the upper endpoint the iterates neither converge nor diverge; they alternate at constant distance. Beyond it, each step amplifies the error.
+
+### Several parameters and conditioning
+
+For $J(\theta)=\frac12(\theta-\theta^\star)^\top A(\theta-\theta^\star)$ with symmetric positive definite $A$, the update is
+
+$$
+\theta_{t+1}-\theta^\star=(I-\eta A)(\theta_t-\theta^\star).
+$$
+
+Convergence requires every eigenvalue of $I-\eta A$ to lie strictly inside the unit circle, equivalent to $0<\eta<2/\lambda_{\max}(A)$. The slowest mode is governed by $\lambda_{\min}(A)$: after the fast directions have decayed, the error shrinks roughly like $(1-\eta\lambda_{\min})^t$. Rescaling features changes $A$ and therefore $\kappa$; it does not change the minimiser, but it changes how many steps are needed.
+
+### Stochastic and mini-batch updates
+
+When $J(\theta)=\frac1n\sum_i\ell_i(\theta)$, the full gradient is a mean of per-row gradients. A mini-batch $B$ of size $b$ uses
+
+$$
+g_t=\frac1b\sum_{i\in B}\nabla\ell_i(\theta_t),
+\qquad
+\theta_{t+1}=\theta_t-\eta g_t.
+$$
+
+If the rows are sampled uniformly, $\mathbb E[g_t]=\nabla J(\theta_t)$: the mini-batch gradient is unbiased. Its variance falls roughly as $1/b$, so larger batches give smoother steps at more compute per step. Stochastic gradient descent is the case $b=1$. One epoch is one pass over the training rows; shuffling before each epoch prevents a fixed order from creating a systematic cycle.
+
+## Worked example
+
+Start at $w_0=-1$ with $\eta=0.25$ for the loss $J(w)=(w-3)^2$.
+
+| $t$ | $w_t$ | $J'(w_t)=2(w_t-3)$ | $J(w_t)$ | $w_{t+1}=w_t-\eta J'(w_t)$ |
+|----:|------:|-------------------:|---------:|---------------------------:|
+| 0 | −1.000 | −8.000 | 16.000 | 1.000 |
+| 1 | 1.000 | −4.000 | 4.000 | 2.000 |
+| 2 | 2.000 | −2.000 | 1.000 | 2.500 |
+| 3 | 2.500 | −1.000 | 0.250 | 2.750 |
+| 4 | 2.750 | −0.500 | 0.0625 | 2.875 |
+| 5 | 2.875 | −0.250 | 0.015625 | 2.9375 |
+
+Each step halves the distance to 3, so the loss quarters. After 12 steps,
+
+$$
+w_{12}=3-4\left(\tfrac12\right)^{12}=2.9990234375,
+\qquad
+J(w_{12})=(0.0009765625)^2\approx9.54\times10^{-7}.
+$$
+
+At $\eta=0.5$ the first step lands exactly on 3: $w_1=-1-0.5(-8)=3$. At $\eta=0.75$, $w_1=5$, $w_2=2$, $w_3=3.5$, and the error changes sign each step while shrinking by $0.5$. At $\eta=1$, $w_1=7$, $w_2=-1$, and the cycle repeats.
+
+## Interactive lab: step the quadratic
+
+::: {.lab-prediction}
+**Predict first.** Keep $w_0=-1$ and set $\eta=0.25$. Predict $w_1,w_2,w_3$ and whether the loss sequence is monotone. Then set $\eta=0.5$ and predict how many steps reach the optimum. Finally set $\eta=0.75$ and predict the sign pattern of the error $w_t-3$; set $\eta=1.2$ and predict whether the loss ever comes back down.
+:::
+
+```{=html}
+<div class="lab" id="m03-lab">
+  <div id="m03-sliders"></div>
+
+  <div class="lab-controls" role="group" aria-label="Learning-rate presets">
+    <button type="button" data-eta="0.25">Monotone 0.25</button>
+    <button type="button" data-eta="0.5">One step 0.50</button>
+    <button type="button" data-eta="0.75">Oscillate 0.75</button>
+    <button type="button" data-eta="1.2">Diverge 1.20</button>
+    <button type="button" id="m03-reset">Reset</button>
+  </div>
+
+  <div class="lab-grid">
+    <figure class="lab-card">
+      <figcaption class="lab-card-title">Loss surface and successive iterates</figcaption>
+      <div id="m03-curve"></div>
+      <p class="lab-card-caption">The curve is \(J(w)=(w-3)^2\). Amber dots are iterates, the ring marks the current one, and the tangent shows the current gradient. The vertical axis is clipped at 50 so stable runs stay readable; strongly diverging iterates leave the frame.</p>
+    </figure>
+    <div>
+      <div id="m03-readouts" class="lab-grid" aria-label="Current iterate readouts"></div>
+      <div id="m03-table"></div>
+    </div>
+  </div>
+
+  <div id="m03-legend"></div>
+  <div id="m03-steps"></div>
+  <p class="lab-status" id="m03-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> With \(w_0=-1\) and \(\eta=0.25\), the iterates are \(-1, 1, 2, 2.5, 2.75, 2.875\) and the losses are \(16, 4, 1, 0.25, 0.0625, 0.015625\). After 12 steps, \(w_{12}=2.9990234375\) and \(J(w_{12})=9.5367431640625\times10^{-7}\).</p>
+    <p>With \(\eta=0.5\), one step gives \(w_1=3\) and loss 0. With \(\eta=0.75\), the iterates alternate around 3 while shrinking: \(5, 2, 3.5, 2.75,\dots\). With \(\eta=1\), they alternate at constant distance: \(-1, 7, -1, 7,\dots\), so the loss never tends to zero.</p>
+    <table class="revision-table">
+      <tr><th>\(\eta\)</th><th>\(w_1\)</th><th>\(w_2\)</th><th>\(w_3\)</th><th>Behaviour</th></tr>
+      <tr><td>0.25</td><td>1</td><td>2</td><td>2.5</td><td>monotone convergence</td></tr>
+      <tr><td>0.50</td><td>3</td><td>3</td><td>3</td><td>one step</td></tr>
+      <tr><td>0.75</td><td>5</td><td>2</td><td>3.5</td><td>oscillatory convergence</td></tr>
+      <tr><td>1.00</td><td>7</td><td>−1</td><td>7</td><td>sustained oscillation</td></tr>
+      <tr><td>1.20</td><td>8.6</td><td>−4.84</td><td>13.976</td><td>divergence</td></tr>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** At $\eta=0.25$ the error $w_t-3$ halves each step: $-4,-2,-1,-0.5,\dots$, so the loss quarters and the sign never changes. At $\eta=0.5$ the factor $1-2\eta$ is zero and one step lands exactly on 3. At $\eta=0.75$ the factor is $-0.5$, so the error alternates sign while shrinking; the loss still falls, but not monotonically in $w$. At $\eta=1$ the factor is $-1$: the iterates jump between $-1$ and 7 and the loss stays 16. Above 1 the magnitude grows, so the loss explodes; the chart clips iterates above 50 but the readouts keep the true values. The tangent's slope is the gradient, and the update always moves opposite to it.
+:::
+
+## Implementation
+
+```python
+OPTIMUM = 3.0
+
+def gradient(w: float) -> float:
+    return 2.0 * (w - OPTIMUM)
+
+def step(w: float, eta: float) -> float:
+    return w - eta * gradient(w)
+
+def trace(w0: float, eta: float, steps: int):
+    w = float(w0)
+    history = []
+    for t in range(steps + 1):
+        history.append((t, w, gradient(w), (w - OPTIMUM) ** 2))
+        w = step(w, eta)
+    return history
+
+history = trace(-1.0, 0.25, 5)
+assert [row[1] for row in history] == [-1.0, 1.0, 2.0, 2.5, 2.75, 2.875]
+assert [row[3] for row in history] == [16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625]
+assert step(3.0, 0.25) == 3.0          # zero gradient at the optimum
+assert step(-1.0, 0.5) == 3.0          # one exact step at eta = 1/L
+assert step(-1.0, 1.0) == 7.0          # eta = 2/L oscillates
+```
+
+The update is only four lines. The important inputs are the gradient function, the initial point and the step size. In a real model, `gradient` is computed by automatic differentiation or by a hand-derived vectorised expression; the loop is the same.
+
+For least squares, the full-batch gradient is
+
+$$
+\nabla J(w_0,w_1)=\frac2n X^\top(X\beta-y),
+$$
+
+and gradient descent converges to the same coefficients as the normal equations when the step size is below $2/L$. The condition number of $X^\top X$ decides how many iterations are needed; standardising the feature reduces it. The M02 data have $\kappa(X^\top X)\approx22.46$ before standardisation and $\kappa\approx1.00$ after, so the scaled problem is far better conditioned.
+
+```python
+import numpy as np
+
+X = np.column_stack([np.ones(5), np.array([0.0, 1.0, 2.0, 3.0, 4.0])])
+y = np.array([1.0, 3.0, 2.0, 5.0, 4.0])
+
+beta = np.zeros(2)
+initial_loss = float(np.mean((X @ beta - y) ** 2))
+for _ in range(2000):
+    gradient = (2.0 / len(y)) * X.T @ (X @ beta - y)
+    beta = beta - 0.05 * gradient
+
+assert np.allclose(beta, [1.4, 0.8], atol=1e-9)
+assert float(np.mean((X @ beta - y) ** 2)) < initial_loss
+```
+
+## Evaluation and assumptions
+
+Gradient descent is a local method. Its guarantees depend on properties of the loss, not on the name of the model.
+
+- **Convexity gives global convergence.** For a convex, smooth objective with a stable step, every limit point is a global minimiser. A non-convex objective can have local minima, flat regions and saddle points; gradient descent can slow down near a saddle even when no local minimum exists.
+- **The step size must respect the curvature.** For an $L$-smooth objective, $0<\eta<2/L$ is the standard safe range; $\eta=1/L$ is a common conservative choice. For a quadratic, the exact convergence factor is $|1-\eta\lambda|$ per eigen-direction, so a step that is stable for the largest eigenvalue may be slow for the smallest.
+- **Scaling changes conditioning, not the answer.** Standardising features makes the Hessian better conditioned and allows a larger stable step. The fitted coefficients are the same in the original parameterisation after the corresponding transformation, but the optimisation path differs.
+- **Monitor training and validation loss, not test loss.** Use validation for stopping, learning-rate schedules and batch size. The test set is reported once, as in M01.
+- **SGD is noisy by design.** A mini-batch gradient is unbiased but not exact. The noise can help escape shallow regions, but it also makes the loss trace jagged. Average over a window when judging progress.
+- **Learning-rate schedules trade speed for precision.** Decay, cosine schedules and step decay reduce the step near the end, when a constant step would bounce around the minimum. They are hyperparameters chosen on validation.
+
+## Patterns and pitfalls
+
+- **Divergence is a step-size symptom.** If the loss grows or becomes non-finite, reduce $\eta$, scale the features or check the gradient sign before changing the model.
+- **A flat loss can be a tiny gradient, not success.** Near a saddle or a plateau, progress stalls. Check the gradient norm, not only the loss.
+- **Unscaled features make some directions crawl.** A feature measured in thousands and a feature measured in fractions produce a stretched bowl; standardise or normalise before optimising.
+- **Do not compare losses across different normalisations.** MSE on standardised targets is not on the same scale as MSE on raw targets.
+- **Shuffling matters.** Training on sorted labels or times can create batches with no class or period diversity; shuffle rows before each epoch, with a fixed seed for reproducibility.
+- **Early stopping is a regulariser.** Stopping when validation loss rises prevents overfitting, but the stopping epoch is a hyperparameter and must not be chosen on test.
+- **Gradient checking is cheap.** For a new hand-written gradient, compare it with a finite difference on a few coordinates before running a long optimisation.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+Increasing the learning rate until training runs faster, without checking stability. For the quadratic, $\eta=1$ looks like a plausible "large step" and produces a perfect oscillation with no progress; $\eta=1.2$ diverges. Plot the loss against iteration and read the first few values; a single non-finite value contaminates every later step.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Derive the gradient-descent update from a first-order Taylor expansion.</summary>
+
+For small $\delta$, $J(\theta+\delta)\approx J(\theta)+\nabla J(\theta)^\top\delta$. Among directions of fixed length, $\delta=-\eta\nabla J(\theta)$ makes the linear term $-\eta\|\nabla J\|^2$, the most negative value. For small enough $\eta$, the second-order remainder is smaller than this decrease, so the loss falls.
+</details>
+
+<details>
+<summary>For J(w) = (w−3)², for which step sizes does gradient descent converge?</summary>
+
+The error factor is $1-2\eta$, so convergence requires $|1-2\eta|<1$, which is $0<\eta<1$. At $\eta=1$ the factor is $-1$ and the iterates oscillate at constant distance. At $\eta=0.5$ the factor is zero and one step reaches the optimum. This matches the general bound $0<\eta<2/L$ with $L=2$.
+</details>
+
+<details>
+<summary>Is a mini-batch gradient unbiased?</summary>
+
+Yes, if each row is sampled uniformly from the training set. The expectation of the batch average equals the full gradient because expectation is linear. The variance decreases with batch size, but the estimate is still random for any finite batch. Bias can appear if the sampler is not uniform, for example if it oversamples one class without reweighting.
+</details>
+
+<details>
+<summary>Why can gradient descent fail on a non-convex loss?</summary>
+
+It follows the local gradient, so it can stop at a local minimum, crawl near a saddle point or oscillate in a narrow valley. Convexity is what rules out spurious local minima. In deep learning, initialization, momentum, adaptive step sizes and stochastic noise are used to make the non-convex landscape easier to traverse; none of them makes the objective convex.
+</details>
+
+### Practice problems
+
+1. **Easy — one step.** For $J(w)=(w-1)^2$, $w_0=4$, $\eta=0.1$, compute $w_1$ and $J(w_1)$.
+2. **Easy — regime.** For the same loss, give the convergence interval for $\eta$ and the step size that reaches the optimum in one step.
+3. **Medium — two steps.** For $J(w)=(w-3)^2$, $w_0=-1$, $\eta=0.75$, compute $w_1,w_2,w_3$ and the loss at each.
+4. **Medium — condition number.** A quadratic has Hessian eigenvalues 1 and 100. Give $L$, $\mu$, $\kappa$ and the largest stable step size.
+5. **Hard — batch variance.** A full gradient is the mean of per-row gradients with variance $\sigma^2$. Show that the variance of a uniform mini-batch average of size $b$ is $\sigma^2/b$ under independent sampling.
+
+<details>
+<summary>Solution: one step</summary>
+
+$J'(4)=2(4-1)=6$, so $w_1=4-0.1(6)=3.4$. Then $J(3.4)=(2.4)^2=5.76$, down from $J(4)=9$.
+</details>
+
+<details>
+<summary>Solution: condition number</summary>
+
+$L=100$, $\mu=1$, so $\kappa=100$. The largest stable step is $2/L=0.02$; the conservative choice $1/L=0.01$ converges monotonically in the steep direction but is slow in the flat one, whose factor is $1-0.01(1)=0.99$ per step.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Update | $\theta_{t+1}=\theta_t-\eta\nabla J(\theta_t)$: step opposite the gradient. |
+| Quadratic factor | For $J=(w-w^\star)^2$, the error is multiplied by $1-2\eta$ per step. |
+| Stability | For $L$-smooth $J$, $0<\eta<2/L$; $\eta=1/L$ is conservative, $\eta=2/L$ oscillates. |
+| Conditioning | $\kappa=L/\mu$; large $\kappa$ means slow convergence along flat directions. Scaling reduces $\kappa$. |
+| SGD | A uniform mini-batch gradient is unbiased; variance falls roughly as $1/b$; one epoch is one pass. |
+| Evaluation | Monitor train and validation loss; choose step size and schedules on validation; test once. |
+| Connection | M02's closed form is the special case that gradient descent approaches; M04 uses the same loop for classification. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: eta = 1 on the quadratic">
+<script type="application/json">
+{
+  "question": "For J(w) = (w − 3)², starting at w₀ = −1 with η = 1, what happens?",
+  "options": [
+    {"text": "The iterates alternate between −1 and 7 forever, so the loss never converges.", "correct": true, "why": "The error factor is 1 − 2η = −1. Each step flips the sign and preserves the distance 4, so w is −1, 7, −1, 7, …"},
+    {"text": "The iterates converge to 3 because η is still positive.", "correct": false, "why": "A positive step is necessary but not sufficient. The factor must have magnitude strictly less than 1."},
+    {"text": "The first step reaches 3, and later steps stay there.", "correct": false, "why": "That is η = 0.5, where 1 − 2η = 0. At η = 1 the factor is −1."}
+  ],
+  "hint": "Compute w₁ and then the error factor 1 − 2η."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: why standardise features?">
+<script type="application/json">
+{
+  "question": "Why does standardising features usually make gradient descent converge in fewer steps?",
+  "options": [
+    {"text": "It reduces the condition number of the Hessian, so the slow and fast directions have more similar curvature.", "correct": true, "why": "A better-conditioned quadratic has eigenvalues closer together, and the convergence factor (κ−1)/(κ+1) improves."},
+    {"text": "It makes the loss convex, which it was not before.", "correct": false, "why": "Least-squares loss is already convex. Scaling changes conditioning, not convexity."},
+    {"text": "It removes the need for a learning rate.", "correct": false, "why": "Scaling helps choose a step size but does not eliminate the step-size parameter or its stability range."}
+  ],
+  "hint": "Think about the eigenvalues of XᵀX and the ratio L/μ."
+}
+</script></div>
+```
+
+<details>
+<summary>Why is η = 2/L the boundary rather than a safe choice?</summary>
+
+At $\eta=2/L$ the factor for the steepest direction is $1-\eta L=-1$. The error keeps its magnitude and flips sign, so the iterates oscillate without shrinking. It is the endpoint of the stable interval, not an interior point. In floating point and with noise, prefer a step strictly below it.
+</details>
+
+<details>
+<summary>Why does a mini-batch gradient have variance σ²/b?</summary>
+
+For independent rows with per-row gradient variance $\sigma^2$, the average of $b$ independent draws has variance $\sigma^2/b$. Independence is the key assumption; correlated rows or a non-uniform sampler change the calculation. Larger batches reduce noise but cost proportionally more gradient evaluations per step.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Gradient descent flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "Write the gradient-descent update.", "back": "θₜ₊₁ = θₜ − η∇J(θₜ), with learning rate η > 0."},
+    {"front": "What does the gradient point toward?", "back": "The direction of steepest local increase; the update moves in the opposite direction."},
+    {"front": "For J(w) = (w − w*)², what is the error factor per step?", "back": "1 − 2η, so wₜ − w* = (1 − 2η)ᵗ(w₀ − w*)."},
+    {"front": "What is the stable step-size range for an L-smooth loss?", "back": "0 < η < 2/L; η = 1/L is a common conservative choice."},
+    {"front": "What happens at η = 2/L on a quadratic?", "back": "The steepest error mode flips sign with unchanged magnitude: sustained oscillation, no convergence."},
+    {"front": "Define the condition number of a quadratic.", "back": "κ = L/μ, the largest eigenvalue divided by the smallest; large κ means slow convergence in flat directions."},
+    {"front": "Why does feature scaling help?", "back": "It makes the Hessian eigenvalues closer together, reducing κ and the number of iterations."},
+    {"front": "Is a uniform mini-batch gradient unbiased?", "back": "Yes: its expectation equals the full gradient, and its variance falls roughly as σ²/b for batch size b."},
+    {"front": "What is an epoch?", "back": "One pass over the training set; mini-batch SGD performs about n/b updates per epoch."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Stephen Boyd and Lieven Vandenberghe, *Convex Optimization* — gradient descent, smoothness and strong convexity.
+- Ian Goodfellow, Yoshua Bengio and Aaron Courville, *Deep Learning* — chapter 8 on optimization for training.
+- Sebastian Ruder, "An Overview of Gradient Descent Optimization Algorithms", 2016 — SGD variants, momentum and adaptive methods.
+- scikit-learn documentation, *Stochastic Gradient Descent* — `SGDRegressor`, `SGDClassifier` and learning-rate schedules.
+
+::: {.lesson-nav}
+[Previous: M02 — Linear Regression and Least Squares](linear-regression.qmd) · Next: M04 — Logistic Regression and Classification
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lib/plots.js"></script>
+<script src="../../assets/js/lessons/gradient-descent.js"></script>

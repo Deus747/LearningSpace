@@ -1,0 +1,523 @@
+---
+title: "P10 — Memory Management, Copying and Garbage Collection"
+subtitle: "Know what keeps an object alive, when it dies, and what a copy actually duplicates."
+description: "CPython reference counting, cyclic garbage collection, __del__ and weak references, shallow versus deep copy, and the identity caveats behind id() and sys.getrefcount()."
+categories: [Python]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Compute an object's strong reference count from the names and container slots that point at it.</li>
+      <li>Predict when CPython deallocates an object immediately and when only the cyclic collector can free it.</li>
+      <li>Choose between aliasing, a shallow copy and <code>copy.deepcopy</code>, and state the cost of each.</li>
+      <li>Explain what <code>weakref</code> changes, and why <code>__del__</code> is not a reliable cleanup hook.</li>
+      <li>State the limits of <code>id()</code> and <code>sys.getrefcount()</code> as diagnostics.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>P01: names, objects, identity versus equality, aliasing and mutability.</li>
+      <li>P09: exceptions, <code>with</code>, and cleanup on every exit path.</li>
+      <li>Reading a short Python program and counting the names and container slots it creates.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+Deleting a name does not necessarily delete an object:
+
+```python
+a = [1, 2, 3]
+b = a
+del a
+assert b == [1, 2, 3]      # the list is still alive through b
+```
+
+The list survived because `b` still referred to it. Two objects that refer to each other behave the same way: after the last external name is deleted, each is still referenced by the other, so a simple "count the references" rule never reaches zero. CPython therefore runs a second mechanism, the **cyclic garbage collector**, to find such islands. Understanding both mechanisms explains why some objects disappear immediately, some wait for `gc.collect()`, and some seem to leak because a cache still holds them.
+
+Copying is the other half of the story. A copy can be cheap (duplicate the outer list, share the elements), expensive (walk and duplicate every reachable object), or wrong (a "copy" that still shares the state you meant to isolate). The right choice follows from which objects must be independent, not from habit.
+
+::: {.callout-note}
+## Intuition
+
+A reference count is a **tally of incoming arrows**: every name and every container slot pointing at an object adds one. When the tally reaches zero, no code can reach the object again, so CPython destroys it at once and subtracts the arrows it held. A cycle is a closed loop of arrows with no incoming arrow from a name; the tally never reaches zero, so only the collector — which searches for unreachable islands rather than counting arrows — can reclaim it.
+:::
+
+## Formal model
+
+### Reference counting
+
+For a live object $o$, define its **strong reference count**
+
+$$
+\operatorname{rc}(o) = \#\{\text{names bound to } o\} + \#\{\text{live container slots pointing at } o\} + \#\{\text{temporaries on the stack}\}.
+$$
+
+The count changes at well-defined points:
+
+| Operation | Effect on the count |
+|:----------|:--------------------|
+| `x = o` (new binding) | $+1$ for `o` |
+| `x = other` (rebinding) | $-1$ for the old object, $+1$ for `other` |
+| `del x` | $-1$ for the object `x` referred to |
+| `container.append(o)` / `container[i] = o` | $+1$ for `o` |
+| `container.pop()` / `del container[i]` | $-1$ for the removed object |
+| passing `o` as an argument, returning it, storing it in a local | $+1$ for the duration of that reference |
+| the temporary holding the result of an expression | $+1$ until the expression's value is consumed |
+
+When the count reaches zero, CPython deallocates the object immediately. Deallocation releases every reference the object held, so its children may drop to zero in turn: this is the **cascade**. An assignment that frees a large graph can therefore cost more than $O(1)$ even though the counter update itself is constant time.
+
+### The cyclic collector
+
+The collector tracks **container** objects (lists, dictionaries, sets, instances with references, and similar). It periodically starts from the roots — names in modules and frames, plus other roots the interpreter knows — marks everything reachable, and frees the tracked containers that were not marked. A cycle is exactly the case that reference counting cannot solve: every object in the loop has an incoming arrow, but no path from a root.
+
+`gc.collect()` forces a full collection and returns the number of unreachable objects it found; the exact count is an implementation detail and should not be asserted. CPython's collector is generational: young objects are scanned more often because most objects die young. `gc.get_threshold()` reports the three generation thresholds. `gc.disable()` stops automatic collections but not reference counting.
+
+### Copying
+
+| Rule | New outer object? | Shares inner objects? | Cost |
+|:-----|:------------------|:----------------------|:-----|
+| `b = a` | no | all | $O(1)$ |
+| `b = a[:]`, `list(a)`, `a.copy()`, `copy.copy(a)` | yes | yes | $O(n)$ references for $n$ top-level elements |
+| `copy.deepcopy(a)` | yes | no mutable object is shared | $O(N+E)$ for $N$ reachable objects and $E$ references |
+
+A shallow copy duplicates the outer container's pointer array. If the elements are immutable, sharing them is harmless; if an element is a list or an instance, both copies point at the same inner object. A deep copy walks the graph, copies each reachable object once, and records the mapping in a **memo** keyed by the original object's identity. The memo is what makes cycles terminate and what preserves the cycle's shape in the clone. The result is a new graph: every reachable mutable container is new, while atomic objects such as `int` and `str` are reused because they cannot change.
+
+### Weak references
+
+A weak reference points at an object without incrementing its reference count. `weakref.ref(obj)()` returns `obj` while it is alive and `None` afterwards. Weak references are used for caches, observer registries and back-references that must not extend a lifetime. Not every type supports them: `list`, `dict`, `tuple`, `int` and `str` do not; user-defined classes do, unless `__slots__` omits `__weakref__`.
+
+### Identity and diagnostics
+
+`id(x)` returns an integer that is unique **while `x` is alive** — in CPython it is the object's address. After deallocation, a later object can reuse the same address, so a stored `id` is not a stable key. `sys.getrefcount(x)` returns the count plus one for the temporary argument reference, so read it as a **difference**, not an absolute: adding a name must raise it by exactly one. Both `id` and `getrefcount` are CPython implementation details; PyPy, for example, has no reference counts.
+
+## Visual model
+
+The left panel counts incoming arrows; the right panel shows why a cycle defeats that count. Numbers are object labels for the trace, not addresses.
+
+```{=html}
+<figure class="lab-card">
+  <figcaption class="lab-card-title">Figure: reference counts are incoming arrows; a cycle has no external arrow</figcaption>
+  <div class="lab-card-body">
+    <div class="figure-scroll" tabindex="0" role="region" aria-label="Object graph with reference counts and an unreachable cycle; scrolls horizontally on narrow screens">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 272" role="img" aria-labelledby="fig-p10-title fig-p10-desc" style="width:100%;height:auto">
+      <title id="fig-p10-title">Reachable objects with reference counts, and an unreachable cycle</title>
+      <desc id="fig-p10-desc">Left: names x and y each point at list object 1, whose slot points at list object 2. Object 1 has reference count 2, object 2 has reference count 1. Right: objects 3 and 4 point at each other with no name pointing at either, so both have reference count 1 but are unreachable; gc.collect frees both.</desc>
+      <g font-family="system-ui, sans-serif" fill="currentColor">
+        <text x="16" y="20" font-size="13" font-weight="700">Reachable: refs = incoming names + slots</text>
+
+        <g fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="16" y="44" width="48" height="30" rx="6"/>
+          <rect x="16" y="94" width="48" height="30" rx="6"/>
+          <path d="M64 59h78l6 9"/>
+          <path d="M64 109h78l6 -9"/>
+          <path d="M140 63l8 5-8 5" fill="none"/>
+          <path d="M140 105l8-5-8-5" fill="none"/>
+          <rect x="150" y="52" width="180" height="70" rx="8"/>
+          <rect x="150" y="170" width="150" height="58" rx="8"/>
+          <path d="M240 122v48"/>
+          <path d="M235 162l5 8 5-8" fill="none"/>
+        </g>
+        <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" text-anchor="middle">
+          <text x="40" y="64">x</text>
+          <text x="40" y="114">y</text>
+        </g>
+        <text x="160" y="72" font-size="11" opacity="0.75">#1 · list</text>
+        <text x="240" y="102" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700" text-anchor="middle">[1, 2]</text>
+        <text x="322" y="72" font-size="11.5" font-weight="700" text-anchor="end">refs 2</text>
+        <text x="160" y="190" font-size="11" opacity="0.75">#2 · list</text>
+        <text x="225" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17" font-weight="700" text-anchor="middle">[3]</text>
+        <text x="292" y="190" font-size="11.5" font-weight="700" text-anchor="end">refs 1</text>
+        <text x="250" y="150" font-size="10.5" opacity="0.8">slot 0</text>
+
+        <path d="M386 12v246" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" opacity="0.6"/>
+
+        <text x="410" y="20" font-size="13" font-weight="700">Unreachable cycle: refs 1 each, no name</text>
+        <g class="role-error" fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="410" y="50" width="150" height="62" rx="8"/>
+          <rect x="590" y="150" width="150" height="62" rx="8"/>
+          <path d="M560 80c40 0 52 40 57 70"/>
+          <path d="M590 170c-50 0 -65 -30 -70 -58"/>
+          <path d="M609 142l8 8-10 2" fill="none"/>
+          <path d="M528 120l-8-8 10-2" fill="none"/>
+        </g>
+        <g class="role-error">
+          <text x="420" y="70" font-size="11" opacity="0.8">#3 · list</text>
+          <text x="485" y="96" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" text-anchor="middle">[ ]</text>
+          <text x="550" y="70" font-size="11.5" font-weight="700" text-anchor="end">refs 1</text>
+          <text x="600" y="170" font-size="11" opacity="0.8">#4 · list</text>
+          <text x="665" y="196" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="700" text-anchor="middle">[ ]</text>
+          <text x="730" y="170" font-size="11.5" font-weight="700" text-anchor="end">refs 1</text>
+          <text x="410" y="238" font-size="11.5" font-weight="700">unreachable: no path from a name</text>
+          <text x="410" y="258" font-size="11.5">gc.collect() frees both and clears their slots.</text>
+        </g>
+        <text x="16" y="252" font-size="11.5">Each name is one reference; the slot in #1 is one more.</text>
+        <text x="16" y="268" font-size="11" opacity="0.75">del x leaves #1 at refs 1, still reachable through y.</text>
+      </g>
+    </svg>
+    </div>
+  </div>
+  <p class="figure-scroll-hint">Scroll the diagram sideways to read every label.</p>
+  <p class="lab-card-caption">Reference counts count incoming arrows. The cycle on the right has arrows, so neither count is zero, but no arrow starts at a name: only the cyclic collector can reclaim it.</p>
+</figure>
+```
+
+## Worked example: exact reference counts
+
+The following program reads the count as a **difference**, which is the only portable way to use `sys.getrefcount`: the call itself holds one temporary reference.
+
+```python
+import sys
+
+x = []
+base = sys.getrefcount(x)      # includes the temporary argument reference
+y = x
+assert sys.getrefcount(x) == base + 1
+box = [x]
+assert sys.getrefcount(x) == base + 2
+del y
+assert sys.getrefcount(x) == base + 1
+del box
+assert sys.getrefcount(x) == base
+```
+
+| Step | `x` refers to | Incoming references to `#1` | Count | Alive? |
+|:-----|:--------------|:----------------------------|:------|:-------|
+| `x = []` | `#1` | name `x` | 1 | yes |
+| `y = x` | `#1` | names `x`, `y` | 2 | yes |
+| `box = [x]` | `#1` | names `x`, `y`; slot `box[0]` | 3 | yes |
+| `del y` | `#1` | name `x`; slot `box[0]` | 2 | yes |
+| `del box` | `#1` | name `x` | 1 | yes |
+| `del x` | — | none | 0 | deallocated immediately |
+
+Deleting `box` frees the box first; releasing the box's slot is what lowers `#1` from 2 to 1. Deleting `x` then takes it to zero, and CPython deallocates it in the same statement.
+
+A cycle and a weak reference make the two mechanisms visible:
+
+```python
+import gc, weakref
+
+class Node:
+    def __init__(self, name):
+        self.name = name
+        self.peer = None
+
+first = Node("a")
+second = Node("b")
+first.peer = second
+second.peer = first
+watch = weakref.ref(first)
+del first, second
+assert watch() is not None          # the cycle keeps both nodes alive
+gc.collect()                        # collect unreachable cycles
+assert watch() is None
+```
+
+`watch` never contributed to the count. After `del first, second`, the two nodes still reference each other, so their counts are 1 each and the objects are unreachable; `gc.collect()` finds and frees them, and the weak reference resolves to `None`.
+
+## Interactive lab: the reference-count stepper
+
+::: {.lab-prediction}
+**Predict first.** Start with the default **reference cycle** program. After `a.append(a)`, how many strong references does `#1` have? After `del a`, is the object freed immediately or does it survive? Write both answers and the reason before pressing **Next step**. Then switch to **shallow copy** and predict whether `b` sees `inner.append(3)`.
+:::
+
+```{=html}
+<div class="lab" id="p10-lab">
+  <div class="lab-controls" role="group" aria-label="Memory scenario">
+    <label for="p10-scenario">Program</label>
+    <select id="p10-scenario">
+      <option value="alias">two names, then delete both</option>
+      <option value="container">a list holds two references</option>
+      <option value="cycle" selected>a reference cycle freed only by the collector</option>
+      <option value="weakref">a weak reference does not keep alive</option>
+      <option value="shallow">a shallow copy shares the inner list</option>
+    </select>
+  </div>
+
+  <div id="p10-view"></div>
+  <div class="binding-readouts" id="p10-readouts"></div>
+  <div id="p10-steps"></div>
+  <div id="p10-legend"></div>
+
+  <noscript>
+    <p>JavaScript is disabled. For the default cycle program the exact trace is:</p>
+    <table>
+      <caption>a = []; a.append(a); del a; gc.collect()</caption>
+      <thead><tr><th>statement</th><th>#1 refs</th><th>alive?</th><th>why</th></tr></thead>
+      <tbody>
+        <tr><td><code>a = []</code></td><td>1</td><td>yes</td><td>the name a</td></tr>
+        <tr><td><code>a.append(a)</code></td><td>2</td><td>yes</td><td>the name plus the list's own slot</td></tr>
+        <tr><td><code>del a</code></td><td>1</td><td>yes</td><td>the self-slot remains; no name reaches the object</td></tr>
+        <tr><td><code>gc.collect()</code></td><td>0</td><td>no</td><td>the collector frees the unreachable island</td></tr>
+      </tbody>
+    </table>
+    <p>Without <code>gc.collect()</code>, the object stays alive with refs 1 despite being unreachable. In the container program, deleting the outer list frees it and then frees its contents in the same operation.</p>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The object cards show `refs N` as text, so the count is readable without colour. A green `new` tag marks creation, amber `mutated` marks an in-place change, red `unreachable cycle` marks a live object with no path from a name, and grey `freed` marks deallocation. In **container**, delete the box and watch two cards become `freed` in one step: freeing the box releases its two slots, which drops the inner list to zero. In **weakref**, the weak arrow never changes the count; deleting the only strong name frees the object and the weak reference becomes dead. In **shallow copy**, `inner` has three references after `b = a[:]`, and `inner.append(3)` changes the one shared inner list, so both views show `[1, 2, 3]`.
+:::
+
+## Implementation
+
+### Finalization without `__del__`
+
+`__del__` runs when the object is deallocated, but the timing depends on the collector and the interpreter, exceptions inside it are ignored, and a finalizer can even resurrect the object. `weakref.finalize` registers a callback that is guaranteed to run at most once and can be cancelled explicitly.
+
+```python
+import weakref
+
+log = []
+
+class Resource:
+    def __init__(self):
+        self.closed = False
+    def close(self):
+        self.closed = True
+
+resource = Resource()
+finalizer = weakref.finalize(resource, log.append, "finalized")
+assert finalizer.alive
+assert log == []
+resource.close()
+del resource
+assert log == ["finalized"]
+assert not finalizer.alive
+```
+
+`weakref.finalize` keeps its arguments alive, not the object: the callback runs when the resource is collected, whether by reference counting or by the cyclic collector.
+
+### Shallow and deep copies
+
+```python
+import copy
+
+grid = [[1, 2], [3, 4]]
+shallow = grid[:]
+deep = copy.deepcopy(grid)
+
+shallow[0][0] = 99
+assert grid[0][0] == 99            # the inner row is shared
+assert shallow[0] is grid[0]
+assert deep[0][0] == 1             # the deep copy is independent
+assert deep[0] is not grid[0]
+
+node = {"name": "root"}
+node["self"] = node
+clone = copy.deepcopy(node)
+assert clone["self"] is clone      # the memo preserves the cycle
+assert clone is not node
+```
+
+The memo is keyed by object identity, so the cycle is copied once and rewired to the clone. Without it, `deepcopy` would recurse forever. A class can customise the protocol with `__copy__(self)` and `__deepcopy__(self, memo)`; the latter must insert its result into `memo` before recursing.
+
+## Complexity
+
+| Operation | Time | Auxiliary space | Notes |
+|:----------|:-----|:----------------|:------|
+| bind, rebind or `del` a name | $O(1)$ counter update | none | may trigger a cascade of deallocations |
+| deallocate one object | $O(1 + \text{slots})$ | $O(\text{freed graph})$ transient | releases children, which can free them |
+| `gc.collect()` | $O(\text{tracked objects} + \text{edges})$ | $O(\text{heap})$ worklist | generational automatic runs scan young objects more often |
+| `copy.copy` / `a[:]` | $O(n)$ | $O(n)$ references | $n$ top-level elements |
+| `copy.deepcopy` | $O(N+E)$ | $O(N)$ memo plus the copies | $N$ reachable objects, $E$ references |
+| `weakref.ref(obj)()` | $O(1)$ | the weakref object | returns `None` once the target dies |
+
+An assignment is $O(1)$ in the counter but not necessarily in total work: dropping the last reference to a large tree frees the whole tree. That cost is proportional to the objects freed, not to the number of assignments, so a loop that clears many containers can still be linear overall.
+
+## Patterns and pitfalls
+
+- **`del` removes a binding, not an object.** The object survives while a name, container slot, frame or traceback refers to it.
+- **`sys.getrefcount` includes its own argument.** Compare differences, never absolute values, and remember the count is a CPython detail.
+- **`id` is valid only during the object's lifetime.** CPython often reuses an address immediately after a free; never store ids as long-lived keys.
+- **Cycles need the collector.** Reference counting alone cannot free a self-referencing list or a parent–child back-reference.
+- **`__del__` is not a destructor guarantee.** It may run late, at interpreter shutdown, or not at all; exceptions inside it are ignored. Use `with`, `contextlib.closing` or `weakref.finalize`.
+- **Finalizers can resurrect.** Storing `self` in a global inside `__del__` keeps the object alive; the collector handles this, but the lifetime becomes surprising.
+- **A deep copy preserves sharing, not identity.** If two attributes pointed at one list, the clone has one new list that both attributes share, because the memo maps the original object to a single copy. The clone's graph has the same shape, but no mutable object is the original.
+- **`deepcopy` can fail on un-copyable objects.** Files, sockets, locks and some extension types need `__deepcopy__` or should be excluded from the copied graph.
+- **Weak references are not universal.** `list`, `dict`, `tuple`, `int` and `str` do not support them; `__slots__` classes need `__weakref__` in the slot list.
+- **`gc.disable()` trades pauses for memory.** A long-running service that disables the collector without manual `gc.collect()` calls will accumulate cycles.
+- **Caches decide lifetimes.** `lru_cache`, module globals and closures hold strong references; a weak cache is the right tool when the cache must not own its values.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+A "memory leak" in Python is usually a live reference, not a missing `free`. Before blaming the collector, find the container, cache, closure or traceback that still points at the object. `gc.get_referrers(obj)` and `gc.get_objects()` can show the incoming edges, but they are diagnostic tools: they allocate and are slow, so use them on a small reproducer, not in production loops.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why does <code>del x</code> sometimes fail to free the object?</summary>
+
+`del x` removes one name binding and decrements the object's count by one. If another name, a container slot, a frame local or a traceback still refers to the object, the count stays positive and the object remains alive. The object is freed only when the last strong reference disappears.
+</details>
+
+<details>
+<summary>How does CPython collect a reference cycle that reference counting cannot free?</summary>
+
+The cyclic collector tracks container objects, marks everything reachable from the roots, and frees tracked containers that were not marked. A two-node cycle with no external reference has a positive count in each node but no root path, so it is unreachable and collectable. `gc.collect()` forces a full pass.
+</details>
+
+<details>
+<summary>What is the difference between a shallow and a deep copy of <code>[[1, 2], [3, 4]]</code>?</summary>
+
+A shallow copy creates a new outer list whose two slots point at the original inner lists, so mutating an inner list is visible through both. A deep copy creates new inner lists as well, so the two graphs are independent. The shallow copy costs $O(n)$ references; the deep copy costs $O(N+E)$ over the reachable graph.
+</details>
+
+<details>
+<summary>Why is <code>sys.getrefcount(x)</code> one larger than the number of names and slots you can see?</summary>
+
+The call passes `x` as an argument, which creates a temporary reference for the duration of the call. The function also receives that reference. Compare counts before and after an operation instead of interpreting the absolute value.
+</details>
+
+<details>
+<summary>When is a weak reference the right tool, and when is it wrong?</summary>
+
+Use it for caches, observer lists and child-to-parent back-references where the reference must not extend the target's lifetime. Do not use it when the object must stay alive: a weak reference can become `None` at any collection point, so the code must handle that case.
+</details>
+
+<details>
+<summary>Why can <code>__del__</code> be dangerous?</summary>
+
+Its timing is not guaranteed, it can run during interpreter shutdown when modules are partially torn down, exceptions inside it are ignored, and it can resurrect the object by storing a new reference. Cleanup that must happen should be explicit (`with`) or registered with `weakref.finalize`.
+</details>
+
+### Practice problems
+
+1. **Easy — count the arrows.** For `a = [1]; b = [a, a]; c = a`, give the reference count of the inner list and the objects created.
+2. **Easy — predict the free.** After `x = {"k": [1]}; y = x; del x`, is the dictionary freed? What about after `del y`?
+3. **Medium — break a cycle.** Build a parent/child pair with a back-reference, then use `weakref` for the back-reference and show that deleting the parent frees both.
+4. **Medium — copy policy.** A function receives a config dictionary containing lists. It mutates one nested list. Show the bug with a shallow copy and the fix with `deepcopy`, then state the cost difference.
+5. **Hard — clone a graph.** Implement `clone(value, memo=None)` for nested lists and dicts that preserves cycles and shares nothing mutable with the original. Explain why the clone must be stored in the memo before its children are visited.
+
+<details>
+<summary>Solution sketch: break the cycle with a weak back-reference</summary>
+
+<pre><code>import weakref
+
+class Parent:
+    def __init__(self):
+        self.children = []
+
+class Child:
+    def __init__(self, parent):
+        self.parent = weakref.ref(parent)
+
+parent = Parent()
+child = Child(parent)
+parent.children.append(child)
+del parent
+assert child.parent() is None
+</code></pre>
+
+The parent's list holds a strong reference to the child; the child holds only a weak reference back, so the pair is not a cycle and reference counting frees both once the external name is gone.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Reference count | Number of strong incoming references: names, live container slots and temporaries. |
+| Zero count | CPython deallocates immediately and releases the object's slots, which can cascade. |
+| Cycle | Positive counts with no path from a root; only the cyclic collector frees it. |
+| Shallow copy | New outer container, shared elements; $O(n)$ references. |
+| Deep copy | New graph, memoised by identity, preserves cycles; $O(N+E)$. |
+| Weak reference | Does not increment the count; `ref()` returns `None` after the target dies. |
+| Diagnostics | `getrefcount` adds one temporary reference; `id` is unique only while the object lives. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: reference counting">
+<script type="application/json">
+{
+  "question": "x = [1]; y = x; box = [x]; del y. What is the reference count of the list?",
+  "options": [
+    {"text": "2: the name x and the slot box[0].", "correct": true, "why": "del y removed one name; the remaining strong references are x and the container slot."},
+    {"text": "3: the list is still referred to by x, y and box.", "correct": false, "why": "del y removes the binding y, so it no longer contributes a reference."},
+    {"text": "0, because the list was copied into box.", "correct": false, "why": "Storing x in a container adds a reference; it does not copy the list."}
+  ],
+  "hint": "Count every name and every live slot that points at the list."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: cycles">
+<script type="application/json">
+{
+  "question": "Two lists refer only to each other and no name points at either. What happens after del of the last external name?",
+  "options": [
+    {"text": "They stay alive until the cyclic collector finds them unreachable.", "correct": true, "why": "Each list's count is 1 from the other, so reference counting cannot reach zero; reachability analysis can."},
+    {"text": "They are freed immediately when the last name is deleted.", "correct": false, "why": "The mutual references keep both counts positive, so no immediate deallocation occurs."},
+    {"text": "They are never freed, because Python cannot collect cycles.", "correct": false, "why": "CPython's cyclic collector handles unreachable cycles, including containers with finalizers since PEP 442."}
+  ],
+  "hint": "Ask whether a count of zero is the only way to become garbage."
+}
+</script></div>
+```
+
+<details>
+<summary>Why does a shallow copy still expose mutations of an inner list?</summary>
+
+The copy duplicates the outer list's slots, not the objects those slots point at. Both outer lists therefore point at the same inner list object; a mutation through either slot changes that one object, and both views see it. `deepcopy` recurses into the inner list and gives the clone its own copy.
+</details>
+
+<details>
+<summary>Why can a stored <code>id()</code> become ambiguous?</summary>
+
+The language guarantees uniqueness only among objects alive at the same time. After an object is freed, a new object may occupy the same address, so an old id can equal a new object's id. Use the object itself, a weak reference, or an explicit key instead.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Memory and copying">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What increases an object's reference count?", "back": "Binding a name to it, storing it in a container slot, passing it as an argument, or holding it in a temporary. Each is one strong reference."},
+    {"front": "What happens when the count reaches zero?", "back": "CPython deallocates the object immediately and releases the references it held, which may free further objects in a cascade."},
+    {"front": "Why can reference counting not free a cycle?", "back": "Every object in the loop is referenced by another member, so no count reaches zero even when no root can reach the loop."},
+    {"front": "What does gc.collect() do?", "back": "Forces a full cyclic collection: it marks objects reachable from the roots and frees tracked containers that were not marked."},
+    {"front": "What does a shallow copy share?", "back": "The element objects. Only the outer container is new; nested lists and instances are the same objects as in the original."},
+    {"front": "What does the deepcopy memo do?", "back": "It maps each original object to its copy, so shared structure is copied once and cycles terminate and are preserved."},
+    {"front": "Does a weak reference keep its target alive?", "back": "No. It adds nothing to the reference count; ref() returns the object while it lives and None afterwards."},
+    {"front": "Why is __del__ unreliable for cleanup?", "back": "Timing is unspecified, it can run at shutdown, exceptions are ignored, and it can resurrect the object. Use with or weakref.finalize."},
+    {"front": "What is the caveat of sys.getrefcount(x)?", "back": "The call itself adds a temporary argument reference, so the absolute value is one too high; use differences and remember it is CPython-specific."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Python 3 documentation, *Data model* — object identity, type and value; the reference-counting implementation note.
+- Python 3 documentation, `gc` — the cyclic collector, thresholds, `collect`, `get_referrers` and `freeze`.
+- Python 3 documentation, `weakref` — weak references, `WeakValueDictionary`, `WeakSet` and `finalize`.
+- Python 3 documentation, `copy` — shallow copy, deep copy, the memo and the `__copy__`/`__deepcopy__` hooks.
+- PEP 442, *Safe object finalization* — how finalizers interact with cyclic collection.
+- CPython source, `Include/object.h` (`Py_INCREF`, `Py_DECREF`) and `Modules/gcmodule.c` — the implementation behind the model.
+- Luciano Ramalho, *Fluent Python*, 2nd edition, chapter 6 — object references, mutability and recycling.
+- Richard Jones, Antony Hosking and Eliot Moss, *The Garbage Collection Handbook* — reference counting, tracing and generational collectors in general.
+
+::: {.lesson-nav}
+[Previous: P09 — Exceptions, Modules and Context Managers](exceptions-modules-context-managers.qmd) · Next: [P11 — The Standard Library](standard-library.qmd)
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/memory-management.js"></script>

@@ -1,0 +1,398 @@
+---
+title: "M01 — The Supervised Learning Workflow"
+subtitle: "Frame a prediction task, split the data honestly, and earn every reported score with a baseline and a held-out test set."
+description: "Features and labels, loss versus metric, train/validation/test splits, baselines, generalisation and the leakage patterns that make a score meaningless."
+categories: [ML]
+format:
+  html:
+    toc: true
+---
+
+## Objectives and prerequisites
+
+```{=html}
+<div class="lesson-meta">
+  <div>
+    <h3>Learning objectives</h3>
+    <ul>
+      <li>Name the features, label, hypothesis and loss of a supervised task.</li>
+      <li>Assign train, validation and test roles and explain why the test set is opened once.</li>
+      <li>Separate the loss used for fitting from the metric used for a decision.</li>
+      <li>Compute a baseline and interpret the generalisation gap.</li>
+      <li>Diagnose preprocessing, duplicate, target and temporal leakage.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Prerequisites</h3>
+    <ul>
+      <li>Means, standard deviations and percentages.</li>
+      <li>Python and NumPy arrays; no model-fitting library is required.</li>
+      <li>The idea that a sample estimates a population, not the population itself.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Motivation and intuition
+
+A model that predicts a label from features is only useful if it works on rows it has never seen. That claim cannot be tested on the rows used to fit it. A model with enough parameters can memorise a training table and score perfectly while learning nothing transferable. The workflow exists to make the gap between memorisation and generalisation visible before a decision is made.
+
+Consider twelve students, one feature $x$ (hours studied) and one binary label $y$ (passed). A threshold rule such as "pass if $x \ge 5$" is a tiny model. The questions are larger than the rule: which rows may set the threshold, which rows may report the score, and which rows may never influence either?
+
+::: {.callout-note}
+## Intuition
+
+Training data chooses parameters. Validation data chooses between candidates. Test data estimates the chosen candidate's performance. Any information that crosses those walls makes the estimate optimistic, even if every line of code is correct.
+:::
+
+The workflow is deliberately boring: split first, fit preprocessing on training rows only, fit candidates, select on validation, refit the selected recipe on training data (or train plus validation when the protocol allows), then report once on test. Boring here means the number at the end means what it says.
+
+## Formal model
+
+A supervised dataset is a set of pairs
+
+$$
+\mathcal D=\{(x_i,y_i)\}_{i=1}^{n},
+\qquad x_i\in\mathbb R^{d},\quad y_i\in\mathcal Y .
+$$
+
+A hypothesis $f_\theta$ maps features to a prediction, and a loss $\ell$ scores one prediction:
+
+$$
+\hat y_i=f_\theta(x_i),
+\qquad
+R(\theta)=\frac1n\sum_{i=1}^{n}\ell(\hat y_i,y_i).
+$$
+
+| Symbol | Meaning | Domain |
+|:-------|:--------|:-------|
+| $x_i$ | feature vector for row $i$ | $\mathbb R^d$; here $d=1$ |
+| $y_i$ | observed label | $\{0,1\}$ for classification, $\mathbb R$ for regression |
+| $\theta$ | learnable parameters | e.g. a threshold or coefficient vector |
+| $\ell$ | per-row loss used for fitting | non-negative real |
+| $R(\theta)$ | empirical risk on a split | non-negative real |
+| $M$ | evaluation metric | task-specific, e.g. accuracy or MAE |
+
+**Split roles.** A partition $\mathcal D=\mathcal D_{\text{train}}\cup\mathcal D_{\text{val}}\cup\mathcal D_{\text{test}}$ is disjoint: no row appears in two parts. Training fits parameters; validation compares candidate hyperparameters, thresholds or models; test estimates performance once.
+
+**Loss versus metric.** The loss is what the optimiser minimises, so it must be computable and usually differentiable. The metric is what the decision needs: accuracy, recall, F1, mean absolute error or a business cost. They may differ. Optimising accuracy directly is hard; optimising a surrogate loss such as cross-entropy is common. A lower training loss does not by itself improve the metric on new rows.
+
+**Baseline.** A baseline is the score of a trivial rule: the majority label in classification, the training mean or median in regression. A model that cannot beat the baseline has not demonstrated that it learned a useful relationship.
+
+**Generalisation gap.** For metric $M$, the gap is $M(\text{train})-M(\text{validation})$. A large positive gap suggests overfitting or a distribution difference between the splits. It is not a proof: a small gap can hide a model that is too simple and underfits both splits.
+
+## Visual model
+
+```{mermaid}
+flowchart LR
+  D["All labelled rows"] --> T["Train: fit parameters"]
+  D --> V["Validation: choose candidates"]
+  D --> S["Test: report once"]
+  T --> P["Fit scaler and model"]
+  P --> C["Compare candidates on validation"]
+  C --> F["Final recipe"]
+  S -.->|"keep unseen"| F
+  V -.->|"never fit here"| P
+```
+
+The dotted arrows are constraints, not data flow. The test rows must not influence the scaler, the features, the threshold or the choice between candidates. The validation rows may influence model choice but not parameter fitting. If the test score is used to choose a model, the test set has become a second validation set and no longer provides an unbiased estimate.
+
+| Split | Typical share | May influence | Must not influence |
+|:------|:--------------|:--------------|:-------------------|
+| Train | 60–80% | parameters, preprocessing statistics | the final reported score |
+| Validation | 10–20% | hyperparameters, threshold, early stopping | the reported test estimate |
+| Test | 10–20% | nothing until the final report | training, tuning or feature selection |
+
+Shares are conventions, not laws. Small data may need cross-validation inside the training portion, with the test set still untouched. Time series and grouped data need splits that respect time order or group membership; a random row split can put the same customer on both sides.
+
+## Worked example: a twelve-row pass predictor
+
+The table is a toy dataset, small enough to audit by hand. The split order is fixed in advance, so it is reproducible and not chosen after seeing the scores.
+
+| id | $x$ hours | $y$ pass | split |
+|:---|----------:|---------:|:------|
+| 1 | 1 | 0 | train |
+| 2 | 2 | 0 | validation |
+| 3 | 3 | 0 | test |
+| 4 | 4 | 1 | train |
+| 5 | 5 | 0 | train |
+| 6 | 6 | 1 | validation |
+| 7 | 7 | 0 | train |
+| 8 | 8 | 1 | train |
+| 9 | 9 | 1 | validation |
+| 10 | 10 | 0 | test |
+| 11 | 11 | 1 | train |
+| 12 | 12 | 1 | test |
+
+Training rows are $\{1,4,5,7,8,11\}$, validation rows $\{2,6,9\}$ and test rows $\{3,10,12\}$. Each row appears once. Training has three passes and three failures; validation has two passes and one failure; test has one pass and two failures. The class balance differs, which is exactly why the baseline must be reported per split.
+
+**Baseline.** The training majority is a tie between 0 and 1. With the tie-break "predict 0", the baseline scores $3/6=50.0\%$ on training, $1/3=33.3\%$ on validation and $2/3=66.7\%$ on test. A model that looks worse than these numbers has learned nothing useful.
+
+**Candidate rule.** Consider thresholds $x\ge t$ for $t\in\{5,7,9\}$. Training accuracies are $3/6=50.0\%$, $4/6=66.7\%$ and $4/6=66.7\%$. Validation accuracies are $3/3=100.0\%$, $2/3=66.7\%$ and $2/3=66.7\%$, so validation selects $t=5$ even though its training accuracy is lower. That is the point of a separate validation set: it measures the rule on rows that did not choose it. The test score of the selected rule is $2/3=66.7\%$: it calls row 10 (hours 10, failed) a false positive and gets rows 3 and 12 right.
+
+**Preprocessing.** The training mean is $(1+4+5+7+8+11)/6=6.0$ and the training population standard deviation is $\sqrt{60/6}=\sqrt{10}\approx3.162$. The all-row mean is $6.5$ and the all-row standard deviation is $\sqrt{143/12}\approx3.452$. Fitting the scaler on all twelve rows lets validation and test values move the transformation, which is leakage even when the model is a simple threshold.
+
+**Duplicate leakage.** Suppose row 11, a training pass at $x=11$, is accidentally copied into test as id 13. Test then has four rows and the same threshold scores $3/4=75.0\%$ instead of $66.7\%$. The extra row adds no new evidence; it repeats a row the model already saw.
+
+## Interactive lab: split and leakage stepper
+
+::: {.lab-prediction}
+**Predict first.** Start with the interleaved split, no duplicate and the scaler fitted on training rows only. Before stepping, predict the validation accuracy of the majority baseline and whether threshold $t=5$ beats it. Then turn on "Fit scaler on all rows": does validation accuracy change? Should the reported test score still be trusted? Finally copy a training row into test and predict the direction of the test score.
+:::
+
+```{=html}
+<div class="lab" id="m01-lab">
+  <div class="lab-grid">
+    <div id="m01-controls" class="lab-controls" role="group" aria-label="Split and leakage settings">
+      <label for="m01-split-mode">Split order</label>
+      <select id="m01-split-mode">
+        <option value="interleaved" selected>Interleaved fixed order</option>
+        <option value="ordered">Ordered: rows 1–6, 7–9, 10–12</option>
+      </select>
+      <label><input type="checkbox" id="m01-duplicate"> Copy the last training row into test</label>
+      <label><input type="checkbox" id="m01-scaler-all"> Fit scaler on all rows</label>
+      <button type="button" id="m01-reset">Reset settings</button>
+    </div>
+    <div id="m01-readouts" class="lab-grid" aria-label="Training, validation and test summaries"></div>
+  </div>
+
+  <div id="m01-view" aria-label="Dataset rows with split labels and the detail for the current step"></div>
+  <div id="m01-legend"></div>
+  <div id="m01-steps"></div>
+  <p class="lab-status" id="m01-status" role="status" aria-live="polite"></p>
+
+  <noscript>
+    <p><strong>Static fallback.</strong> With the interleaved split and no leakage, training rows are 1, 4, 5, 7, 8, 11; validation rows 2, 6, 9; test rows 3, 10, 12. The training mean is \(6.000\) and the training population standard deviation is \(3.162\); the all-row values are \(6.500\) and \(3.452\).</p>
+    <p>The majority training label is 0 (a 3–3 tie resolves to 0), scoring \(50.0\%\) on training, \(33.3\%\) on validation and \(66.7\%\) on test. The rule \(x\ge5\) scores \(66.7\%\) on training, \(100.0\%\) on validation and \(66.7\%\) on test. Copying row 11 into test raises the test score to \(75.0\%\) without adding evidence.</p>
+    <table class="revision-table">
+      <tr><th>Configuration</th><th>Validation</th><th>Test</th></tr>
+      <tr><td>Majority baseline (predict 0)</td><td>33.3%</td><td>66.7%</td></tr>
+      <tr><td>Threshold \(x\ge5\), clean split</td><td>100.0%</td><td>66.7%</td></tr>
+      <tr><td>Threshold \(x\ge5\), duplicated test row</td><td>100.0%</td><td>75.0%</td></tr>
+    </table>
+  </noscript>
+</div>
+```
+
+::: {.lab-observe}
+**What to observe.** The split sizes stay 6/3/3 until the duplicate is enabled. With the interleaved split, the training mean is 6.000 and the all-row mean is 6.500; fitting the scaler on all rows does not change the threshold rule's accuracy here, but it invalidates the protocol because test values helped determine the transformation. The ordered split makes the problem worse: rows 1–6 are all low-hour rows, the training mean is 3.500, and validation accuracy for the majority baseline falls to 33.3%. The duplicate check is the clearest inflation: one copied training row turns a 66.7% test score into 75.0% with no new information. A clean test set is opened once, after the recipe is frozen.
+:::
+
+## Implementation
+
+```python
+import numpy as np
+
+x = np.arange(1, 13, dtype=float)
+y = np.array([0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1])
+order = np.array([0, 3, 4, 6, 7, 10, 1, 5, 8, 2, 9, 11])
+train, val, test = order[:6], order[6:9], order[9:]
+
+assert sorted(np.concatenate([train, val, test])) == list(range(12))
+assert set(train).isdisjoint(val)
+assert set(train).isdisjoint(test)
+assert set(val).isdisjoint(test)
+
+def accuracy(indices, threshold):
+    predicted = (x[indices] >= threshold).astype(int)
+    return float(np.mean(predicted == y[indices]))
+
+majority = int(y[train].mean() > 0.5)
+assert majority == 0
+assert np.isclose(np.mean(y[train] == majority), 0.5)
+assert np.isclose(np.mean(y[val] == majority), 1 / 3)
+
+mu_train, sd_train = x[train].mean(), x[train].std()
+mu_all, sd_all = x.mean(), x.std()
+assert mu_train == 6.0 and mu_all == 6.5
+assert np.isclose(sd_train, np.sqrt(10.0))
+assert np.isclose(sd_all, np.sqrt(143.0 / 12.0))
+
+assert accuracy(val, 5) == 1.0
+assert np.isclose(accuracy(test, 5), 2 / 3)
+
+# A duplicated training row is not new test evidence.
+test_duplicated = np.concatenate([test, [10]])
+assert np.isclose(accuracy(test_duplicated, 5), 0.75)
+```
+
+The split is an array of original row indices, which makes the disjointness check explicit. `x[train].std()` is the population standard deviation, matching the lab. In production, `fit` a scaler object on `x[train]` and call `transform` on validation and test; never call `fit` on the combined array.
+
+## Evaluation and assumptions
+
+The workflow estimates performance under an assumption: the rows are exchangeable draws from the same distribution, and the test rows are representative of deployment. When that fails, a test score is a measurement of the wrong population.
+
+- **Split before preprocessing.** Fit imputers, scalers, target encoders and feature selectors on training rows only. A pipeline makes the boundary explicit.
+- **Use validation for choices.** Thresholds, regularisation strength, tree depth and the number of neighbours are hyperparameters: choose them on validation, then freeze them.
+- **Report the metric that matches the decision.** Accuracy hides class imbalance; use recall, precision, F1 or a cost matrix when one class matters more. For regression, report MAE and R² together, not R² alone.
+- **Report uncertainty for small test sets.** One error in three rows moves accuracy by 33 percentage points. Give the count as well as the percentage.
+- **Keep a baseline.** A majority-class or mean predictor is the minimum bar. Also record the trivial rule's score on the same split.
+- **Do not tune on test.** Every look at the test score is information. If you must compare after seeing test results, the comparison is exploratory and needs a fresh test set for confirmation.
+
+## Patterns and pitfalls
+
+| Leakage pattern | How it appears | Correct boundary |
+|:----------------|:---------------|:-----------------|
+| Preprocessing | Scaler, imputer or PCA fitted on all rows | Fit on train; transform validation and test |
+| Duplicates | Same row or near-duplicate in train and test | De-duplicate before splitting; split by group |
+| Target encoding | Mean target per category computed with the row's own target | Out-of-fold encoding inside training only |
+| Temporal | Random split of a time series, so future rows predict the past | Split by time; train on earlier rows |
+| Feature timing | A feature recorded after the label or after deployment | Reconstruct only information available at prediction time |
+| Selection | Many models compared on test, best one reported | Compare on validation; test once |
+
+- **A perfect training score is not evidence.** It is the expected result of memorisation.
+- **A tiny test set is noisy.** Report counts and avoid over-reading a one-row difference.
+- **A baseline can win.** On imbalanced data, predicting the majority class is often strong on accuracy and useless for the minority class; report per-class metrics.
+- **Loss and metric can disagree.** A model with lower log-loss can have lower accuracy after thresholding.
+- **The test set is a budget.** Every use spends part of it. Prefer validation for iteration.
+- **Distribution shift is not leakage.** A clean random split can still fail in deployment if the population changes. Leakage is information crossing the boundary; shift is a different population.
+
+::: {.callout-warning}
+## The mistake this lesson prevents
+
+"Scale the features, split randomly, tune on test, report the best score" produces a number that is reproducible and meaningless. The lab's duplicate toggle shows the mechanism in one row: the score rises while the evidence does not. Fix the boundary, not the number.
+:::
+
+## Interview questions and practice
+
+<details>
+<summary>Why is the test set used only once?</summary>
+
+Every test evaluation supplies information about the test rows. If that information guides the choice of model, threshold or feature, the test set has effectively become a validation set, and the final score is optimistic. A single pre-registered evaluation after the recipe is frozen is the only way the score estimates performance on unseen rows; repeated looks need a fresh holdout or a nested protocol.
+</details>
+
+<details>
+<summary>Is fitting a scaler on all rows leakage if scaling does not change a threshold's accuracy?</summary>
+
+Yes. Leakage is about information flow, not about whether the particular metric happened to move. The scaler's mean and standard deviation depend on validation and test features, so the fitted transformation is not something training alone could produce. The reported score is no longer an honest simulation of deployment, even if the number is unchanged in this small example.
+</details>
+
+<details>
+<summary>When is a random row split wrong?</summary>
+
+When rows are not exchangeable: repeated measurements of the same person, multiple sessions of the same user, near-duplicate documents, or a time series. A random split can place the same group or a future row on both sides. Split by group or by time, and keep the test period after the training period.
+</details>
+
+<details>
+<summary>Your model has 99% training accuracy and 62% validation accuracy. What do you check first?</summary>
+
+Check the split and preprocessing boundary, then class balance and duplicate rows. A large gap is consistent with overfitting but also with leakage in the opposite direction (training rows easier than validation rows) or distribution shift. Compare with the baseline on both splits before changing the model.
+</details>
+
+<details>
+<summary>Why report a baseline on every split rather than only on test?</summary>
+
+The baseline shows whether the split itself is easy or hard. A high test baseline means the test rows are dominated by one class and accuracy alone is misleading. Comparing model and baseline on the same split isolates the model's contribution from the split's difficulty.
+</details>
+
+### Practice problems
+
+1. **Easy — split audit.** A dataset has 10 rows; rows 3 and 7 are the same customer. A random split puts row 3 in train and row 7 in test. Name the leakage and the fix.
+2. **Easy — baseline.** Training labels are 8 zeros and 2 ones. Give the majority baseline and its training accuracy.
+3. **Medium — threshold selection.** Validation rows have scores 0.9, 0.8, 0.4 with labels 1, 0, 0. Compute accuracy at thresholds 0.5 and 0.85 and state which validation prefers.
+4. **Medium — leakage audit.** List three operations that must be fitted inside the training fold.
+5. **Hard — protocol design.** Design a split and evaluation protocol for a model that predicts next month's churn from monthly snapshots, where each customer appears in several months. State the grouping and time boundaries.
+
+<details>
+<summary>Solution: threshold selection</summary>
+
+At threshold 0.5, predictions are 1, 1, 0; two of three are correct, so accuracy is $2/3\approx66.7\%$. At threshold 0.85, predictions are 1, 0, 0; two of three are correct, so accuracy is also $2/3$. Validation ties; use a pre-registered tie-break such as the higher recall or the simpler threshold, not the test score.
+</details>
+
+<details>
+<summary>Solution: churn protocol</summary>
+
+Group by customer so all months of one customer land on one side of the split. Split by time as well: train on months before the cutoff, validate on the next month, test on the final month. Fit all preprocessing on the training months. If the deployment population changes, report performance by month rather than one pooled score.
+</details>
+
+## Quick revision
+
+::: {.revision-table}
+| Item | What to be able to state without notes |
+|:-----|:---------------------------------------|
+| Supervised task | Learn $f_\theta$ from pairs $(x_i,y_i)$ by minimising an empirical loss. |
+| Split roles | Train fits parameters; validation selects candidates; test reports once. |
+| Loss vs metric | Loss is optimised; the metric is what the decision needs. They can disagree. |
+| Baseline | Majority label or training mean; a model must beat it on the same split. |
+| Leakage | Any validation/test information reaching fitting, including scalers, duplicates, target encoding and future rows. |
+| Generalisation | A test score estimates unseen performance only under a representative, exchangeable split. |
+| Connection | M02 applies the workflow to linear regression: model, loss, fit and evaluation. |
+:::
+
+### Recall questions
+
+```{=html}
+<div class="lab-quiz" data-title="Recall check: which split chooses the threshold?">
+<script type="application/json">
+{
+  "question": "You try five decision thresholds and report the best test accuracy. What is wrong?",
+  "options": [
+    {"text": "The test set was used for selection, so the reported score is optimistic; thresholds belong on validation.", "correct": true, "why": "Choosing the maximum over five test scores selects noise as well as signal. The test set is no longer an untouched estimate."},
+    {"text": "Nothing is wrong because the threshold is a hyperparameter, and hyperparameters may be tuned on test.", "correct": false, "why": "Hyperparameters are chosen on validation. Tuning on test turns it into a second validation set."},
+    {"text": "The problem is only that five thresholds is too many; one test comparison would be valid.", "correct": false, "why": "The number of candidates is not the issue. Any selection on test invalidates the final estimate."}
+  ],
+  "hint": "Ask which split supplied the information used to pick the winner."
+}
+</script></div>
+
+<div class="lab-quiz" data-title="Recall check: scaler fitted on all rows">
+<script type="application/json">
+{
+  "question": "A standardiser is fitted on all rows before the split, then the model is evaluated on a held-out test set. Why is the score not clean?",
+  "options": [
+    {"text": "The scaler's mean and standard deviation depend on test rows, so test information entered preprocessing.", "correct": true, "why": "The transformation is a fitted object. Fitting it on all rows lets validation and test values influence the model pipeline."},
+    {"text": "Standardisation always improves accuracy, so the score is inflated by a fixed amount.", "correct": false, "why": "Standardisation is not inherently inflating; the problem is the information boundary, not the arithmetic."},
+    {"text": "It is clean because scaling is unsupervised and ignores the labels.", "correct": false, "why": "Leakage does not require labels. Unsupervised statistics computed on test rows still carry test information."}
+  ],
+  "hint": "Which rows contributed to the mean and standard deviation?"
+}
+</script></div>
+```
+
+<details>
+<summary>Why can a clean test score still be a bad deployment estimate?</summary>
+
+A clean split guarantees the test rows did not influence fitting. It does not guarantee that the test rows resemble future users. If the population, measurement process or feature definitions change after the test period, the estimate is for the old distribution. Report the collection window, the sampling method and any known shift.
+</details>
+
+<details>
+<summary>Why is a 3-row test set's accuracy reported with its count?</summary>
+
+Because one row changes the percentage by 33.3 points. "2 of 3" communicates the evidence; "66.7%" alone suggests a precision the sample cannot support. With small samples, report counts, confidence intervals or per-fold variation.
+</details>
+
+### Flashcards
+
+```{=html}
+<div class="lab-flashcards" data-title="Supervised workflow flashcards">
+<script type="application/json">
+{
+  "cards": [
+    {"front": "What are features and labels?", "back": "Features x are the measured inputs available at prediction time; labels y are the observed targets used for fitting."},
+    {"front": "What does the training split do?", "back": "It fits parameters and every preprocessing statistic. It must not supply the final reported score."},
+    {"front": "What does the validation split do?", "back": "It compares candidate models, thresholds and hyperparameters, then the chosen recipe is frozen."},
+    {"front": "What does the test split do?", "back": "It estimates performance once, after all choices are fixed. Using it for selection makes it a validation set."},
+    {"front": "What is the difference between a loss and a metric?", "back": "The loss is optimised during fitting; the metric is what the decision needs. A lower loss need not improve the metric."},
+    {"front": "What is a baseline?", "back": "The score of a trivial rule: the majority label for classification or the training mean or median for regression."},
+    {"front": "Name four leakage patterns.", "back": "Preprocessing fitted on all rows, duplicate rows across splits, target encoding using the row's own target, and temporal or group splitting that crosses the boundary."},
+    {"front": "What is the generalisation gap?", "back": "The difference between training and validation metric. A large positive gap suggests overfitting or a split difference; it is not proof."},
+    {"front": "Why de-duplicate before splitting?", "back": "A copied or near-identical row in test repeats information the model already saw, so the test score overstates performance on genuinely new rows."}
+  ]
+}
+</script></div>
+```
+
+## References and next lesson
+
+- Trevor Hastie, Robert Tibshirani and Jerome Friedman, *The Elements of Statistical Learning*, 2nd edition — chapter 7 on model assessment and selection.
+- Christopher M. Bishop, *Pattern Recognition and Machine Learning* — chapter 1 on decision theory and model selection.
+- Shachar Kaufman, Saharon Rosset and Claudia Perlich, "Leakage in Data Mining: Formulation, Detection, and Avoidance", *ACM TKDD*, 2012 — the formal treatment of leakage.
+- scikit-learn documentation, *Common pitfalls and recommended practices* — pipeline boundaries and data leakage.
+
+::: {.lesson-nav}
+[Previous: ML curriculum](index.qmd) · Next: M02 — Linear Regression and Least Squares
+:::
+
+<script src="../../assets/js/lib/core.js"></script>
+<script src="../../assets/js/lib/quiz.js"></script>
+<script src="../../assets/js/lessons/supervised-learning-workflow.js"></script>
