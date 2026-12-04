@@ -1,0 +1,382 @@
+---
+title: "Asymptotic Notation and Cost Models"
+subtitle: "The formal definitions of O, Ω, Θ, o and ω with explicit witnesses, the limit test, closure proofs, and the dominance facts behind the growth hierarchy."
+description: "Big-O and its companions as quantified statements, proved closure properties, the polynomial/exponential/factorial hierarchy, and the errors that follow from treating an upper bound as an exact cost."
+toc: true
+toc-depth: 2
+---
+
+Asymptotic notation compares the growth of functions, not the speed of programs. The comparison is a quantified statement with two witnesses, a constant and a threshold, and every claim in this track is either derived from the operation counts of an implementation or stated as a hypothesis about a cost model. This page gives the definitions with their quantifiers, proves the limit test and the closure properties, establishes the polynomial–exponential–factorial hierarchy, and isolates the errors that make an asymptotic claim meaningless. The word-RAM model and the notion of an operation count are assumed from [Assertions, Testing and Benchmarking](../python-foundations/testing-and-benchmarking.qmd); recurrences are treated in [Recurrences and the Master Theorem](recurrences.qmd).
+
+## Cost models {#cost-models}
+
+::: {.definition #def-word-ram title="Word-RAM cost model"}
+The **word-RAM** has a memory of $w$-bit words, unit-cost reads and writes of a word, unit-cost arithmetic and comparison on words, and unit-cost array indexing. An algorithm's running time is the number of these primitive operations on inputs of size $n$. The model is a convention: it ignores cache behaviour, parallelism and the bit length of integers larger than a word. A claim that depends on a different model says so explicitly.
+:::
+
+::: {.definition #def-cost-function title="Cost function"}
+A **cost function** is a function $T:\mathbb{N}\to\mathbb{R}_{\ge0}$ that maps an input size to the number of modelled operations. The size is part of the specification: it can be the number of elements, the number of bits, the number of vertices plus edges, or the numeric value of an integer. Two algorithms are compared only under the same size measure and the same cost model.
+:::
+
+Throughout, $f$ and $g$ are eventually positive: there is an $n_0$ such that $f(n)>0$ and $g(n)>0$ for all $n\ge n_0$. Logarithms are base $2$ unless a different base is stated; changing the base multiplies every logarithm by a constant and therefore changes no asymptotic class.
+
+## Definitions {#definitions}
+
+::: {.definition #def-big-o title="Big-O"}
+$f=O(g)$ if there exist constants $c>0$ and $n_0\in\mathbb{N}$ such that for all $n\ge n_0$,
+$$
+0\le f(n)\le c\,g(n).
+$$
+The pair $(c,n_0)$ is a **witness**. The statement is an upper bound: it says that $f$ is eventually at most a constant multiple of $g$, not that the constant is small or that the bound is tight.
+:::
+
+::: {.definition #def-big-omega title="Big-Omega"}
+$f=\Omega(g)$ if there exist $c>0$ and $n_0$ such that $f(n)\ge c\,g(n)\ge0$ for all $n\ge n_0$. Equivalently, $g=O(f)$.
+:::
+
+::: {.definition #def-big-theta title="Big-Theta"}
+$f=\Theta(g)$ if $f=O(g)$ and $f=\Omega(g)$: there exist $c_1,c_2>0$ and $n_0$ such that
+$$
+c_1 g(n)\le f(n)\le c_2 g(n)
+$$
+for all $n\ge n_0$. Theta is an equivalence relation on eventually positive functions.
+:::
+
+::: {.definition #def-little-o title="Little-o and little-omega"}
+$f=o(g)$ if for every $c>0$ there exists $n_0$ such that $0\le f(n)<c\,g(n)$ for all $n\ge n_0$. Equivalently, $f/g\to0$. $f=\omega(g)$ if $g=o(f)$. Little-o is a strict upper bound: it excludes every positive constant multiple, including arbitrarily small ones.
+:::
+
+The definitions are not interchangeable. $f=O(g)$ permits $f=\Theta(g)$; $f=o(g)$ forbids it. $f=\Omega(g)$ is a lower bound and says nothing about an upper bound. A statement such as "the algorithm is $O(n^2)$" is true for an algorithm that is actually $\Theta(n)$, because $n=O(n^2)$; it is weaker than the truth. A statement such as "the algorithm is $O(n^2)$ and this is tight" asserts $\Theta(n^2)$ and needs a lower-bound argument.
+
+::: {.proposition #prop-theta title="Theta is two-sided"}
+$f=\Theta(g)$ if and only if $f=O(g)$ and $g=O(f)$.
+
+::: {.proof}
+If $f=\Theta(g)$, the constants $c_1,c_2$ give both $f=O(g)$ (with $c_2$) and $g=O(f)$ (with $1/c_1$). Conversely, $f=O(g)$ gives $f\le c_2g$, and $g=O(f)$ gives $g\le c_3f$, hence $f\ge(1/c_3)g$; set $c_1=1/c_3$. Both inequalities hold beyond the larger of the two thresholds.
+:::
+:::
+
+## The limit test {#limit-test}
+
+::: {.theorem #thm-limit title="Limit test"}
+Let $f,g>0$ eventually and suppose $L=\lim_{n\to\infty} f(n)/g(n)$ exists in $[0,\infty]$. Then:
+
+1. if $L<\infty$, $f=O(g)$;
+2. if $0<L<\infty$, $f=\Theta(g)$;
+3. if $L=0$, $f=o(g)$;
+4. if $L=\infty$, $g=o(f)$.
+
+::: {.proof}
+For finite $L\ge0$, choose $\varepsilon=1$: there is $n_0$ with $f/g\le L+1$, so $f\le(L+1)g$ and $f=O(g)$. If $L>0$, choose $\varepsilon=L/2$: eventually $f/g\ge L/2$, so $f\ge(L/2)g$ and $f=\Omega(g)$; with the upper bound, $f=\Theta(g)$. If $L=0$, for every $c>0$ there is $n_0$ with $f/g<c$, which is the definition of $f=o(g)$. If $L=\infty$, for every $c>0$ eventually $f/g>c$, i.e. $g<f/c$, so $g=o(f)$.
+:::
+:::
+
+The converse fails when the limit does not exist. Let $f(n)=n(2+\sin n)$ and $g(n)=n$. The ratio $2+\sin n$ oscillates between $1$ and $3$, so the limit does not exist, but $g\le f\le3g$ for all $n$, hence $f=\Theta(g)$. The limit test is a sufficient condition, not a definition. When the limit does not exist, the definitions must be checked directly, or with $\liminf$ and $\limsup$: $f=O(g)$ if $\limsup f/g<\infty$, $f=\Omega(g)$ if $\liminf f/g>0$, and $f=\Theta(g)$ if both are finite and positive.
+
+## Closure properties {#closure}
+
+::: {.theorem #thm-closure title="Closure of O, Ω and Θ"}
+Let $f_1=O(g_1)$ and $f_2=O(g_2)$. Then:
+
+1. $f_1+f_2=O(\max(g_1,g_2))$;
+2. $f_1f_2=O(g_1g_2)$;
+3. if $g_1=O(h)$ and $g_2=O(h)$, then $f_1+f_2=O(h)$;
+4. if $f=O(g)$ and $g=O(h)$, then $f=O(h)$ (transitivity);
+5. $f=O(f)$ (reflexivity).
+
+The same statements hold with $\Omega$ and $\Theta$ in place of $O$, with the direction of the inequalities reversed for $\Omega$.
+
+::: {.proof}
+Let $f_1\le c_1g_1$ for $n\ge n_1$ and $f_2\le c_2g_2$ for $n\ge n_2$.
+
+1. For $n\ge\max(n_1,n_2)$, $f_1+f_2\le c_1g_1+c_2g_2\le(c_1+c_2)\max(g_1,g_2)$.
+2. Multiply the two inequalities: $f_1f_2\le c_1c_2g_1g_2$.
+3. If $g_1\le d_1h$ and $g_2\le d_2h$, then $f_1+f_2\le(c_1d_1+c_2d_2)h$.
+4. If $f\le c g$ and $g\le d h$, then $f\le cd\,h$.
+5. Choose $c=1$ and any $n_0$.
+
+For $\Omega$, the same algebra applies to the lower bounds. For $\Theta$, combine the $O$ and $\Omega$ bounds; the constants are the maxima and minima of the two-sided bounds.
+:::
+:::
+
+The max in the sum rule is essential: $f_1=n$ and $f_2=n^2$ give $f_1+f_2=\Theta(n^2)$, not $\Theta(n)$. The rule also shows that a sum of $k$ terms is $O(k\cdot\max_i g_i)$ when the constants are uniform; when $k$ depends on $n$, the factor must be accounted for separately.
+
+## The growth hierarchy {#hierarchy}
+
+::: {.theorem #thm-poly title="Higher powers dominate lower powers"}
+For constants $0\le a<b$, $n^a=o(n^b)$.
+
+::: {.proof}
+$n^a/n^b=n^{a-b}\to0$ because $a-b<0$. For every $c>0$, choose $n_0>c^{1/(a-b)}$; then $n^{a-b}<c$ for all $n\ge n_0$.
+:::
+:::
+
+::: {.theorem #thm-log-poly title="Logarithms grow slower than every positive power"}
+For every $\varepsilon>0$, $\log n=o(n^\varepsilon)$.
+
+::: {.proof}
+Write $n=2^m$, so $\log n=m$ and $n^\varepsilon=2^{\varepsilon m}$. For every real $x\ge4$, $2^x\ge x^2$: it holds at $x=4$ ($16=16$); the integer step $2^{x+1}=2\cdot2^x\ge2x^2\ge(x+1)^2$ for $x\ge3$ gives the integer case, and the derivative of $2^x-x^2$ is $2^x\ln2-2x>0$ on $[4,\infty)$, so the inequality extends to real $x$. Hence for $m\ge4/\varepsilon$,
+$$
+\frac{\log n}{n^\varepsilon}=\frac{m}{2^{\varepsilon m}}\le\frac{1}{\varepsilon^2m}\to0.
+$$
+Therefore for every $c>0$ the ratio is below $c$ eventually, which is $\log n=o(n^\varepsilon)$.
+:::
+:::
+
+::: {.theorem #thm-poly-exp title="Polynomials grow slower than exponentials"}
+For every fixed integer $k\ge0$, $n^k=o(2^n)$.
+
+::: {.proof}
+For $n\ge2k+2$, the binomial expansion gives
+$$
+2^n=\sum_{j=0}^{n}\binom{n}{j}\ge\binom{n}{k+1}=\frac{n(n-1)\cdots(n-k)}{(k+1)!}\ge\frac{(n/2)^{k+1}}{(k+1)!}.
+$$
+Hence $n^k/2^n\le (k+1)!\,2^{k+1}/n\to0$. The same argument with $n^k$ replaced by any fixed polynomial works, because the binomial coefficient of degree $k+1$ dominates the numerator.
+:::
+:::
+
+::: {.theorem #thm-exp-factorial title="Exponentials grow slower than factorials"}
+For every fixed base $b>0$, $b^n=o(n!)$.
+
+::: {.proof}
+For $n\ge2b$, write
+$$
+\frac{b^n}{n!}=\prod_{i=1}^{n}\frac{b}{i}.
+$$
+Only the first $\lceil2b\rceil$ factors can exceed $1$; for $i\ge\lceil2b\rceil+1$, $b/i\le1/2$. Hence the product is at most a constant times $(1/2)^{n-\lceil2b\rceil}$, which tends to $0$. Therefore for every $c>0$ the ratio is below $c$ eventually.
+:::
+:::
+
+::: {.theorem #thm-factorial-log title="Logarithm of the factorial"}
+$\log(n!)=\Theta(n\log n)$.
+
+::: {.proof}
+For the upper bound, every factor $i\le n$, so $n!\le n^n$ and $\log(n!)\le n\log n$. For the lower bound, the last $\lceil n/2\rceil$ factors are at least $n/2$, so
+$$
+n!\ge(n/2)^{n/2},\qquad \log(n!)\ge\frac{n}{2}(\log n-1)=\Omega(n\log n)
+$$
+for $n\ge4$. The two bounds give $\Theta(n\log n)$.
+:::
+:::
+
+The hierarchy is therefore
+$$
+\log n \;\ll\; n^\varepsilon \;\ll\; n^k \;\ll\; 2^n \;\ll\; n!,
+$$
+where $\ll$ means little-o. The ordering is not a total order on all functions: $n\log n$ lies strictly between $n$ and $n^{1+\varepsilon}$ for every $\varepsilon>0$, and $2^{\sqrt n}$ lies between every polynomial and every exponential with a linear exponent. The definitions decide each comparison; the hierarchy is a set of reference points.
+
+::: {.example #ex-witness title="Exact witnesses"}
+Let $f(n)=3n^2+5n+2$ and $g(n)=n^2$. With $c=10$ and $n_0=1$: at $n=1$, $f=10\le10$; for all $n\ge1$, $3n^2+5n+2\le10n^2$ because $7n^2-5n-2\ge0$. With $c=5$, the inequality is $3n^2+5n+2\le5n^2$, i.e. $2n^2-5n-2\ge0$. The positive root is $(5+\sqrt{41})/4\approx2.8508$, so $n_0=3$ works: at $n=3$, $f=44\le45$; at $n=2$, $f=24>20$. Thus $f=O(n^2)$ with witness $(5,3)$, and $f=\Theta(n^2)$ because $f\ge3n^2$ for $n\ge1$.
+
+For the cubic bound, $f(n)\le n^3$ fails at $n=4$ ($70>64$) and holds from $n=5$ ($102\le125$); a direct check of the difference $n^3-3n^2-5n-2$ at $n=5$ gives $125-75-25-2=23>0$, and the difference is increasing for $n\ge3$. Hence $f=O(n^3)$ with witness $(1,5)$, but this bound is weaker than necessary.
+:::
+
+## Common errors {#errors}
+
+::: {.pitfall}
+**Treating O as an exact cost.** "$O(n^2)$" is an upper bound; an $O(n)$ algorithm is also $O(n^2)$. When the analysis proves a matching lower bound, write $\Theta(n^2)$ and say that the bound is tight.
+:::
+
+::: {.pitfall}
+**Using O for a lower bound.** "The algorithm takes at least $O(n^2)$" is not a statement: $O$ gives an upper bound. The lower bound is $\Omega(n^2)$.
+:::
+
+::: {.pitfall}
+**Hiding a logarithmic factor.** $n\log n$ is not $O(n)$; the ratio $\log n$ is unbounded. Conversely, $O(n\log n)$ is not the same as $O(n)$ and the distinction matters for sorting lower bounds.
+:::
+
+::: {.pitfall}
+**Confusing the value with the bit length.** Under a bit-cost model, adding two $n$-bit integers costs $O(n)$, not $O(1)$; iterating from $1$ to the numeric value $N$ costs $O(N)$, which is exponential in the bit length $\log N$. This is the difference between polynomial and pseudo-polynomial algorithms.
+:::
+
+::: {.pitfall}
+**Assuming the limit exists.** A ratio can oscillate while the functions remain comparable. Use the definitions or $\liminf/\limsup$; the limit test is only sufficient.
+:::
+
+::: {.pitfall}
+**Dropping constants that set the threshold.** $1000n=O(n)$ and $n=O(1000n)$ are both true, but for $n<1000$ the constant dominates. Asymptotic notation says nothing about a fixed range; a threshold $n_0$ is part of the witness.
+:::
+
+:::: {.diagram #fig-witness module="dsa/analysis/witness-explorer" title="Witness search for f(n) ≤ c·g(n)" height="680"}
+Choose $f$, $g$, the constant $c$ and the starting index $n_0$. The plot shows $f$ and the envelope $c\,g$ on linear or log-log axes; the table gives exact values for every integer $n$ from $n_0$ to $16$ and marks each row as holding or failing. The readouts report whether the claim is witnessed on the range and the first $n$ from which every later row holds.
+
+::: {.fallback}
+Default $f(n)=3n+5$, $g(n)=n$, $c=4$, $n_0=1$. Rows $n=1,2,3,4$ fail ($8>4$, $11>8$, $14>12$, $17>16$); row $n=5$ holds with equality ($20\le20$), and every later row holds because $3n+5\le4n$ for $n\ge5$. The claim is not witnessed from $n_0=1$; the first $n$ from which every later row holds is $5$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block checks witnesses numerically, computes exact crossovers, verifies the dominance facts on a finite range, and checks the log-factorial bounds. The numeric checks are finite-range evidence for the inequalities; the proofs above establish the all-$n$ statements.
+
+```python
+import math
+
+
+def witness(f, g, c, n0, n_max):
+    """Return (holds_for_all_n, first_n_from_which_all_later_hold)."""
+    rows = [(n, f(n), g(n)) for n in range(n0, n_max + 1)]
+    holds = [fv <= c * gv for _, fv, gv in rows]
+    if all(holds):
+        return True, n0
+    last_failure = max((n for (n, _, _), ok in zip(rows, holds) if not ok), default=None)
+    if last_failure is None or last_failure == n_max:
+        return False, None
+    return False, last_failure + 1
+
+
+f = lambda n: 3 * n * n + 5 * n + 2
+g = lambda n: n * n
+assert witness(f, g, 10, 1, 100)[0]
+assert witness(f, g, 5, 3, 100)[0]
+assert not witness(f, g, 5, 2, 100)[0]
+assert witness(f, g, 5, 3, 100)[1] == 3
+
+# The exact crossover for c = 5 is n = 3; for c = 4.9 it is later but finite.
+assert f(2) == 24 and f(3) == 44 and f(4) == 70
+assert 2 * 3**2 - 5 * 3 - 2 == 1
+assert 2 * 2**2 - 5 * 2 - 2 == -4
+assert f(5) <= 5**3 and f(4) > 4**3
+
+# Theta: two-sided constants for f = 3n² + 5n + 2 against n².
+for n in range(1, 1000):
+    assert 3 * n * n <= f(n) <= 10 * n * n
+
+# Polynomial versus exponential: n² < 2ⁿ from n = 5 onward.
+for n in range(5, 40):
+    assert n * n < 2 ** n
+# Exponential versus factorial: 2ⁿ < n! from n = 4 onward.
+for n in range(4, 60):
+    assert 2 ** n < math.factorial(n)
+# log n is below every positive power on the checked range.
+for n in [64, 256, 1024, 4096]:
+    assert math.log2(n) < n ** 0.5
+
+# log(n!) is between (n/2)(log n - 1) and n log n for n >= 4.
+for n in range(4, 200):
+    lower = (n / 2) * (math.log2(n) - 1)
+    upper = n * math.log2(n)
+    log_factorial = math.lgamma(n + 1) / math.log(2)
+    assert lower <= log_factorial <= upper
+
+# A limit test: n² / 2ⁿ tends to 0 on a finite range and is already < 0.01 at n = 20.
+assert 20**2 / 2**20 < 0.01
+assert 10**2 / 2**10 < 0.1
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Negative or zero functions.** The definitions assume non-negative functions for all sufficiently large $n$. A function that is zero at infinitely many points can make a ratio undefined; state the eventual positivity assumption.
+:::
+
+::: {.pitfall}
+**Base of the logarithm.** $\log_2 n$ and $\ln n$ differ by the constant $\ln2$, so they are $\Theta$ of each other; a statement such as "the exponent is $\log_2 n$" changes value if the base is changed, while a $\Theta$ claim does not.
+:::
+
+::: {.pitfall}
+**Input encoding.** A graph given as an adjacency matrix has size $V^2$, while the same graph as adjacency lists has size $V+E$. An $O(V^2)$ algorithm is linear in the matrix size but not in the list size; the size measure must be stated.
+:::
+
+::: {.pitfall}
+**Asymptotic equality is not numerical equality.** $f(n)=O(g(n))$ does not mean $f(n)\approx g(n)$ for a particular $n$; the constant and threshold can make $f$ much larger on every input of practical size.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Witnesses.** Show $f(n)=2n^2+3n+1=O(n^2)$ with an explicit $(c,n_0)$ and then with $c=3$.
+
+::: {.solution title="Solution"}
+With $c=6,n_0=1$: $2n^2+3n+1\le6n^2$ for $n\ge1$. With $c=3$: $3n^2-3n-1\ge0$; at $n=2$, $12-6-1=5>0$, so $n_0=2$ works. At $n=1$ the inequality is $6\le3$, false, so $n_0=1$ does not work with $c=3$.
+:::
+
+**Problem 2 — Little-o.** Prove $n^2+3n=o(n^3)$.
+
+::: {.solution title="Solution"}
+$(n^2+3n)/n^3=1/n+3/n^2\to0$. For every $c>0$, choose $n_0>\max(4/c,\sqrt{12/c})$; then $1/n<c/2$ and $3/n^2<c/2$ for $n\ge n_0$, so the sum is below $c$.
+:::
+
+**Problem 3 — False limit test.** Give functions $f,g>0$ such that $f=\Theta(g)$ but $f/g$ has no limit.
+
+::: {.solution title="Solution"}
+$f(n)=n(2+\sin n)$, $g(n)=n$. The ratio is $2+\sin n$, which oscillates between $1$ and $3$ and has no limit; nevertheless $g\le f\le3g$, so $f=\Theta(g)$.
+:::
+
+**Problem 4 — Bit length.** Why is trial division up to $\sqrt N$ not polynomial in the bit length of $N$?
+
+::: {.solution title="Solution"}
+The input size is $b=\lceil\log_2(N+1)\rceil$ bits. The loop runs about $\sqrt N=2^{b/2}$ iterations, which is exponential in $b$, not polynomial. The algorithm is polynomial in the numeric value $N$ but not in the length of its encoding.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| $O$ | $\exists c>0,n_0$ such that $0\le f(n)\le c g(n)$ for all $n\ge n_0$. |
+| $\Omega$ | $\exists c>0,n_0$ such that $f(n)\ge c g(n)\ge0$ eventually. |
+| $\Theta$ | Both $O$ and $\Omega$; two-sided constants. |
+| $o$ | For every $c>0$, $f(n)<c g(n)$ eventually; $f/g\to0$. |
+| Limit test | Finite positive limit gives $\Theta$; zero gives $o$; infinity gives $\omega$; a missing limit is inconclusive. |
+| Closure | Sums are $O(\max)$; products multiply; $O$ is transitive. |
+| Hierarchy | $\log n\ll n^\varepsilon\ll n^k\ll 2^n\ll n!$. |
+| Factorial | $\log(n!)=\Theta(n\log n)$. |
+| Errors | $O$ is not exact; use $\Omega$ for lower bounds; state the size measure and cost model. |
+
+::: {.quiz title="Check: definitions"}
+```json
+{
+  "question": "Which statement is equivalent to `f = o(g)`?",
+  "options": [
+    {"text": "For every c > 0, f(n) < c·g(n) eventually", "correct": true, "why": "Little-o forbids every positive constant multiple, however small."},
+    {"text": "There exists c > 0 with f(n) ≤ c·g(n) eventually", "correct": false, "why": "That is Big-O, which allows f to be comparable to g."},
+    {"text": "f(n) ≥ c·g(n) eventually", "correct": false, "why": "That is a lower bound, not little-o."}
+  ],
+  "hint": "Little-o is a strict upper bound."
+}
+```
+:::
+
+::: {.quiz title="Check: limit test"}
+```json
+{
+  "question": "If f(n)/g(n) → 0, what follows?",
+  "options": [
+    {"text": "f = o(g), hence also f = O(g)", "correct": true, "why": "The ratio tending to 0 is the definition of little-o, which implies Big-O."},
+    {"text": "f = Θ(g)", "correct": false, "why": "Theta requires a positive finite limit (or two-sided bounds)."},
+    {"text": "g = o(f)", "correct": false, "why": "That is the opposite direction."}
+  ],
+  "hint": "Zero is the strict upper-bound case."
+}
+```
+:::
+
+::: {.quiz title="Check: hierarchy"}
+```json
+{
+  "question": "Which ordering is correct?",
+  "options": [
+    {"text": "n² = o(2ⁿ) and 2ⁿ = o(n!)", "correct": true, "why": "Polynomials are little-o of exponentials, and exponentials of factorials."},
+    {"text": "2ⁿ = o(n²)", "correct": false, "why": "The exponential grows faster, not slower."},
+    {"text": "n! = O(2ⁿ)", "correct": false, "why": "The factorial grows faster than every fixed-base exponential."}
+  ],
+  "hint": "Compare the hierarchy log n, n^k, 2ⁿ, n!."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Definition of f = O(g)?", "back": "There exist c > 0 and n₀ such that 0 ≤ f(n) ≤ c·g(n) for all n ≥ n₀."},
+    {"front": "Definition of f = Ω(g)?", "back": "There exist c > 0 and n₀ such that f(n) ≥ c·g(n) ≥ 0 for all n ≥ n₀."},
+    {"front": "Definition of f = Θ(g)?", "back": "f = O(g) and f = Ω(g): c₁g ≤ f ≤ c₂g eventually."},
+    {"front": "Definition of f = o(g)?", "back": "For every c > 0, f(n) < c·g(n) eventually; equivalently f/g → 0."},
+    {"front": "When is the limit test inconclusive?", "back": "When f/g has no limit; then use the definitions or liminf/limsup."},
+    {"front": "Sum rule for Big-O?", "back": "If f₁ = O(g₁) and f₂ = O(g₂), then f₁ + f₂ = O(max(g₁, g₂))."},
+    {"front": "Why is n² = o(2ⁿ)?", "back": "Binomial expansion gives 2ⁿ ≥ C(n,3), which grows cubically, so n²/2ⁿ → 0."},
+    {"front": "Why is 2ⁿ = o(n!)?", "back": "The ratio is a product of factors 2/i; after i > 4 each factor is at most 1/2, so the product decays geometrically."}
+  ]
+}
+```
+:::

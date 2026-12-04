@@ -1,0 +1,373 @@
+---
+title: "Recursion, Memoisation and Dynamic Programming in Python"
+subtitle: "functools.cache and lru_cache, cache statistics, the recursion limit, converting memoised recursion to tables, rolling arrays, generator backtracking and oracle tests."
+description: "Python implementations of memoisation and tabulation, their costs and cache behaviour, and the engineering rules for recursion at scale."
+toc: true
+toc-depth: 2
+---
+
+Python supplies memoisation as a decorator and recursion as a language feature, but neither is a design by itself. `functools.cache` turns a pure function into a cached one, `sys.getrecursionlimit()` bounds the call stack, and a table written in the right order removes the stack entirely. This page compares the three forms on the same recurrences, measures cache hits and misses with `cache_info()`, and shows the conversion rules. It assumes [Dynamic Programming](dynamic-programming.qmd) and the function semantics of [Control Flow, Functions and Scope](../python-foundations/control-flow-and-functions.qmd). Costs are operation counts: calls, cache lookups, table entries and arithmetic operations.
+
+## Caching and its statistics {#caching}
+
+::: {.definition #def-cache title="Memoised function"}
+A *memoised function* stores the result of each argument tuple and returns the stored result on a repeated call instead of recomputing. `functools.cache` is `lru_cache(maxsize=None)`: an unbounded dictionary keyed by the argument tuple. `lru_cache(maxsize=k)` keeps at most $k$ entries and evicts the least recently used.
+:::
+
+::: {.proposition #prop-cache-cost title="Cost of a cached call"}
+A cached call costs one hash of the argument tuple, one dictionary lookup, and either a return of the stored value (a *hit*) or one evaluation plus a store (a *miss*). The cache is safe only for pure functions: a function whose result depends on mutable global state or on object identity can return a stale value.
+:::
+
+`cache_info()` reports `hits`, `misses`, `maxsize` and `currsize`. For the naive Fibonacci recursion on $n$, the memoised version makes $2n-1$ calls for $n\ge1$: $n+1$ misses (one per state $0,\dots,n$) and $\max(0,n-2)$ hits, since the first computation of each state above 1 is a miss and every later reference is a hit. For $n=10$ that is 11 misses and 8 hits; the naive recursion makes $F(12)-1=143$ calls.
+
+::: {.theorem #thm-cache-equivalence title="Caching preserves the result and bounds the work"}
+For a pure function whose recursion is acyclic, memoisation returns the same value as the uncached function on every input, and the number of evaluations is at most the number of distinct argument tuples reached by the recursion.
+
+::: {.proof title="Proof by induction on the recursion"}
+The cached call for an argument tuple either finds a stored value, which was produced by an earlier evaluation of the same pure function on the same arguments and is therefore correct, or evaluates the body once and stores the result. In the evaluation, every recursive call is itself cached; by induction on the recursion depth each returns the correct value and performs at most one evaluation per distinct tuple. The top-level result is therefore correct, and the total number of evaluations is bounded by the number of distinct tuples reached.
+:::
+:::
+
+The bound is only as good as the state: if the argument tuple does not determine the subproblem, caching returns wrong answers, not merely slow ones. The key must include every parameter that affects the result and must be hashable.
+
+## Recursion limits and table conversion {#limits}
+
+CPython's recursion limit is a guard against exhausting the C stack; `sys.getrecursionlimit()` returns the current value, typically 1000. A recursive DFS or a memoised recurrence on an input of depth $10^5$ raises `RecursionError` long before the mathematical recursion ends. Raising the limit with `sys.setrecursionlimit` moves the failure into the interpreter's C stack, where it can crash the process instead of raising; it is not a design for untrusted input sizes.
+
+::: {.proposition #prop-convert title="Converting memoised recursion to a table"}
+If the memoised recurrence depends on states with a partial order and every predecessor is smaller in that order, then enumerating the states in a topological order and filling a table computes the same values without recursion. The table may be reduced to the last row or a bounded window when a state depends only on a fixed number of earlier rows.
+
+::: {.proof title="Proof by the topological order"}
+Every table entry is computed after all entries it reads, so each read returns the value that memoisation would have stored. Induction on the topological position gives equality entry by entry. A rolling array is correct when the recurrence reads only entries that the array still holds; the update direction must be chosen so that overwritten entries are no longer needed.
+:::
+:::
+
+The conversion also exposes the space bound: the full table has one entry per state, the rolling array has one entry per value of the reduced parameter, and the parent array for reconstruction has one entry per state that can be on an optimal path.
+
+## Rolling arrays and update direction {#rolling}
+
+For 0/1 knapsack, the full table is $(n+1)(W+1)$ entries. The one-row version keeps `dp[c]` for the current item and updates capacities in decreasing order:
+
+```text
+for each item (w, v):
+  for c = W down to w:
+    dp[c] = max(dp[c], dp[c - w] + v)
+```
+
+Decreasing order ensures `dp[c-w]` still belongs to the previous item, so item $i$ cannot be used twice. Increasing order reads an entry already updated with item $i$, which is the unbounded-knapsack recurrence. Coin change uses the increasing order for the same reason in reverse: unlimited coins are the intended model.
+
+For LCS and edit distance, the full table is needed for traceback; a rolling row computes the length but loses the path. Hirschberg's algorithm recovers an LCS in linear space by recomputing halves, but the ordinary rolling array does not.
+
+## Generators for backtracking {#generators}
+
+A backtracking generator yields each solution instead of appending it to a list. The caller consumes solutions lazily, so the memory is the recursion depth plus one solution, not the number of solutions. The generator's state is suspended at each `yield`; the `finally` block, if any, runs when the generator is closed, which makes it the place to undo a choice that must be undone even on early exit.
+
+::: {.proposition #prop-generator title="Generator backtracking preserves the search"}
+Replacing `record(solution)` by `yield solution` in a backtracking procedure produces a generator that yields exactly the solutions the list version records, in the same order, with $O(\text{depth})$ additional memory beyond the yielded solution.
+
+::: {.proof title="Proof by the search tree"}
+The generator executes the same loop and the same recursive calls; the only change is that a leaf suspends instead of appending. Each resumption continues at the suspension point and performs the same unchoose and next-choice steps as the list version. Induction on the search tree shows the same sequence of leaves. The stack of suspended generators has one frame per level of the current path, so the extra memory is the depth.
+:::
+:::
+
+A generator is single-use: once exhausted, it yields nothing more. Calling `list(gen)` twice gives the full list and then the empty list. A caller that needs two passes must materialise the solutions or create a new generator.
+
+## Worked example {#example}
+
+:::: {.example #ex-memo title="Memoisation against tabulation"}
+For $F(6)=8$, the memoised recursion makes 11 calls, 7 misses and 4 hits; the table makes 5 additions and stores 7 values $F(0),\dots,F(6)$. The memoised call tree contains two references to $F(4)$, three to $F(3)$ and so on; the cache turns every second and later reference into a hit. The table order is $0,1,2,3,4,5,6$, and every entry depends on the two immediately preceding entries, so two rolling variables suffice.
+
+For subsets of four items, the recursive generator yields 16 subsets; the list version stores all 16, while the generator holds at most the current path of four decisions. For the 0/1 knapsack instance of the previous page, the one-row table has 8 entries for capacity 0–7 and is updated seven times per item; the full table has $5\cdot8=40$ entries.
+::::
+
+:::: {.diagram #fig-memo module="dsa/paradigms/memo-vs-table" title="Memoised call tree and tabulated values for Fibonacci" height="700"}
+The call-tree view marks base cases, cache hits and computed states; the table view lists $F(0),\dots,F(n)$ in evaluation order. The index selector changes $n$ and the status line reports calls, hits and the value.
+
+::: {.fallback}
+For $n=6$: $F(6)=8$; the memoised recursion makes 11 calls, 7 misses and 4 hits; the table makes 5 additions. The values in order are $0,1,1,2,3,5,8$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements memoised and tabulated Fibonacci, a full and rolling knapsack, memoised and tabulated LCS, and a backtracking generator. It checks cache statistics, table equality and generator equivalence.
+
+```python
+import sys
+from functools import lru_cache
+
+
+@lru_cache(maxsize=None)
+def fib_memo(n):
+    """Memoised Fibonacci; cache_info() exposes hits and misses."""
+    return n if n < 2 else fib_memo(n - 1) + fib_memo(n - 2)
+
+
+def fib_table(n):
+    """Fibonacci values F(0)..F(n) by tabulation."""
+    if n == 0:
+        return [0]
+    values = [0, 1]
+    for i in range(2, n + 1):
+        values.append(values[-1] + values[-2])
+    return values[: n + 1]
+
+
+def knapsack_full(items, cap):
+    """Full 0/1 knapsack table and optimum."""
+    n = len(items)
+    table = [[0] * (cap + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        w, v = items[i - 1]
+        for c in range(cap + 1):
+            table[i][c] = table[i - 1][c]
+            if w <= c:
+                table[i][c] = max(table[i][c], table[i - 1][c - w] + v)
+    return table[n][cap], table
+
+
+def knapsack_rolling(items, cap):
+    """One-row 0/1 knapsack; capacities are updated downwards."""
+    dp = [0] * (cap + 1)
+    for w, v in items:
+        for c in range(cap, w - 1, -1):
+            dp[c] = max(dp[c], dp[c - w] + v)
+    return dp[cap], dp
+
+
+def knapsack_unbounded_rolling(items, cap):
+    """One-row unbounded knapsack; capacities are updated upwards."""
+    dp = [0] * (cap + 1)
+    for w, v in items:
+        for c in range(w, cap + 1):
+            dp[c] = max(dp[c], dp[c - w] + v)
+    return dp[cap]
+
+
+def lcs_memo(a, b):
+    """Memoised LCS length on suffix indices."""
+    @lru_cache(maxsize=None)
+    def rec(i, j):
+        if i == len(a) or j == len(b):
+            return 0
+        if a[i] == b[j]:
+            return 1 + rec(i + 1, j + 1)
+        return max(rec(i + 1, j), rec(i, j + 1))
+    return rec(0, 0)
+
+
+def lcs_table(a, b):
+    """Tabulated LCS length."""
+    m, n = len(a), len(b)
+    table = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            table[i][j] = table[i - 1][j - 1] + 1 if a[i - 1] == b[j - 1] else max(table[i - 1][j], table[i][j - 1])
+    return table[m][n]
+
+
+def subsets_generator(items):
+    """Yield every subset of items by choose/unchoose backtracking."""
+    path = []
+    def rec(i):
+        if i == len(items):
+            yield path[:]
+            return
+        path.append(items[i])
+        yield from rec(i + 1)
+        path.pop()
+        yield from rec(i + 1)
+    yield from rec(0)
+
+
+FIB = fib_memo(10)
+INFO = fib_memo.cache_info()
+assert FIB == 55
+assert INFO.misses == 11 and INFO.hits == 8
+assert fib_table(10)[10] == 55
+assert fib_table(0) == [0] and fib_table(1) == [0, 1]
+fib_memo.cache_clear()
+assert fib_memo(10) == 55
+
+ITEMS = [(1, 1), (3, 4), (4, 5), (5, 7)]
+FULL_VALUE, FULL_TABLE = knapsack_full(ITEMS, 7)
+ROLL_VALUE, ROLL_ROW = knapsack_rolling(ITEMS, 7)
+assert FULL_VALUE == 9 and ROLL_VALUE == 9
+assert FULL_TABLE[-1] == ROLL_ROW
+assert knapsack_unbounded_rolling(ITEMS, 7) == 9
+assert knapsack_full([], 5)[0] == 0
+
+for a, b in [("ABCBDAB", "BDCABA"), ("", "abc"), ("abc", "abc"), ("AGGTAB", "GXTXAYB")]:
+    assert lcs_memo(a, b) == lcs_table(a, b)
+
+GEN = subsets_generator([1, 2, 3, 4])
+SUBS = list(GEN)
+assert len(SUBS) == 16 and [] in SUBS and [1, 2, 3, 4] in SUBS
+assert list(GEN) == []          # a generator is single-use
+assert len(list(subsets_generator([1, 2, 3]))) == 8
+
+# The recursion limit is an interpreter constant, not a design parameter.
+LIMIT = sys.getrecursionlimit()
+assert LIMIT > 100
+
+
+def depth(n):
+    """Recursive depth probe; only called with n below the limit here."""
+    return 0 if n == 0 else 1 + depth(n - 1)
+
+
+assert depth(50) == 50
+
+# Oracle checks on seeded inputs.
+import random
+rng = random.Random(127)
+for _ in range(30):
+    n = rng.randint(1, 8)
+    items = [(rng.randint(1, 5), rng.randint(1, 9)) for _ in range(n)]
+    cap = rng.randint(0, 12)
+    full, _ = knapsack_full(items, cap)
+    roll, _ = knapsack_rolling(items, cap)
+    assert full == roll
+    best = 0
+    for mask in range(1 << n):
+        w = sum(items[i][0] for i in range(n) if mask & (1 << i))
+        v = sum(items[i][1] for i in range(n) if mask & (1 << i))
+        if w <= cap:
+            best = max(best, v)
+    assert full == best
+
+    a = "".join(rng.choice("abcd") for _ in range(rng.randint(0, 5)))
+    b = "".join(rng.choice("abcd") for _ in range(rng.randint(0, 5)))
+    assert lcs_memo(a, b) == lcs_table(a, b)
+```
+
+## Complexity and comparison {#complexity}
+
+| Form | Time | Space | Python facility |
+|:--|:--|:--|:--|
+| Naive recursion | exponential in depth | call stack | plain `def` |
+| Memoised recursion | states × transitions | states + stack | `functools.cache` / `lru_cache` |
+| Tabulation, full table | states × transitions | states | lists |
+| Tabulation, rolling row | states × transitions | reduced dimension | two lists or scalars |
+| Backtracking generator | search nodes | depth + one solution | `yield` |
+| Backtracking list | search nodes + output | all solutions | `list.append` |
+
+`lru_cache(maxsize=None)` is unbounded; on an input with many states it can consume memory without limit. A bounded cache can evict a value and recompute it later, which preserves correctness but changes the hit count and the running time. For a DP with a known state space, an explicit table is usually smaller and faster than the decorator's dictionary, and it makes the evaluation order and space bound visible.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Caching a function with a mutable argument.** `@lru_cache` requires hashable arguments; a list raises `TypeError: unhashable type`. Converting the list to a tuple works only if the tuple determines the state; passing a list that is later mutated also breaks purity even when it is hashable.
+:::
+
+::: {.pitfall}
+**Trusting `setrecursionlimit` as a fix.** Raising the limit moves the failure from a clean `RecursionError` to a possible C-stack crash. The robust fix is an iterative algorithm or an explicit stack; the limit is a guard, not a resource to raise.
+:::
+
+::: {.pitfall}
+**Updating a rolling knapsack upwards.** Ascending capacity in the one-row 0/1 knapsack lets item $i$ be used again in the same row. On items $(1,1),(3,4)$ and capacity 3, ascending gives 4 (one item of weight 3) or more generally allows repetition; descending gives the 0/1 value.
+:::
+
+::: {.pitfall}
+**Consuming a generator twice.** `list(gen)` exhausts the generator; a second `list(gen)` is empty. Tests that compare two passes must rebuild the generator or store the first list.
+:::
+
+::: {.pitfall}
+**Clearing a cache and assuming statistics reset.** `cache_clear()` removes entries and resets `hits` and `misses`; assertions that mix pre-clear and post-clear counts fail. Query `cache_info()` immediately after the measured call sequence.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Cache statistics.** For `fib_memo(6)`, how many calls, misses and hits does `lru_cache` report, and how do these compare with the table?
+
+::: {.solution title="Solution"}
+The memoised call tree makes 11 calls: 7 misses (states 0–6) and 4 hits (the repeated references to smaller states). The table computes 7 values and 5 additions, with no cache dictionary and no recursion. Both return $F(6)=8$.
+:::
+
+**Problem 2 — Rolling array direction.** Why must 0/1 knapsack iterate capacity downwards, while coin change iterates amount upwards?
+
+::: {.solution title="Solution"}
+In 0/1 knapsack, `dp[c]` reads `dp[c-w]`; descending order ensures that entry has not yet been updated with the current item, so the item is used at most once. In coin change, the model allows unlimited coins, so reading the already-updated `dp[x-c]` is intended; ascending order provides it.
+:::
+
+**Problem 3 — Generator memory.** A subset generator yields $2^{20}$ subsets. How many solutions are held in memory at once, and how does the list version differ?
+
+::: {.solution title="Solution"}
+The generator holds the current path of at most 20 decisions and the single yielded subset, so $O(n)$ auxiliary memory plus one output. The list version stores all $2^{20}$ subsets, each of average size 10, which is over ten million elements. The generator trades total runtime convenience for bounded memory.
+:::
+
+**Problem 4 — Recursion limit.** A recursive LCS memo on strings of length 5000 raises `RecursionError`. What are the two correct responses?
+
+::: {.solution title="Solution"}
+Either convert to tabulation, which removes the stack and has $\Theta(mn)$ space, or implement the memoised recurrence with an explicit stack that simulates the recursion. Raising the recursion limit is not a correct response: it can crash the interpreter instead of raising, and the algorithm still uses $\Theta(m+n)$ stack frames. A third option, Hirschberg's algorithm, reduces space but is still recursive unless implemented iteratively.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| `functools.cache` | Unbounded memoisation keyed by the argument tuple; same result for pure acyclic functions. |
+| `lru_cache(maxsize=k)` | Bounded cache; eviction can cause recomputation but preserves correctness. |
+| Cache statistics | `hits`, `misses`, `maxsize`, `currsize`; `cache_clear()` resets them. |
+| Recursion limit | Guard against C-stack exhaustion; raising it is not a design for deep inputs. |
+| Conversion | Memoised recursion → table in topological order; rolling row when dependencies are bounded. |
+| Direction | 0/1 knapsack descending capacity; unbounded coin change ascending amount. |
+| Generators | Yield solutions lazily; single-use; memory $O(\text{depth})$. |
+
+::: {.quiz title="Check: cache"}
+```json
+{
+  "question": "What does `lru_cache(maxsize=None)` do on a repeated call with the same arguments?",
+  "options": [
+    {"text": "Returns the stored result without re-running the body", "correct": true, "why": "The argument tuple is the dictionary key and the cached value is returned."},
+    {"text": "Re-runs the body but discards the old result", "correct": false, "why": "That would defeat memoisation and change the hit count."},
+    {"text": "Raises an error on the second call", "correct": false, "why": "Repeated calls are the intended use."}
+  ],
+  "hint": "The decorator is a dictionary from arguments to results."
+}
+```
+:::
+
+::: {.quiz title="Check: rolling knapsack"}
+```json
+{
+  "question": "Ascending capacity in the one-row 0/1 knapsack computes which model?",
+  "options": [
+    {"text": "Unbounded knapsack, because the current item can be reused", "correct": true, "why": "dp[c−w] has already been updated with item i in this pass."},
+    {"text": "0/1 knapsack, because the row has one dimension", "correct": false, "why": "The dimension does not encode the item constraint; the direction does."},
+    {"text": "Fractional knapsack", "correct": false, "why": "Fractions require splitting an item, not a capacity loop."}
+  ],
+  "hint": "Trace which value dp[c−w] holds at the moment of the update."
+}
+```
+:::
+
+::: {.quiz title="Check: generators"}
+```json
+{
+  "question": "What happens when a backtracking generator is closed early?",
+  "options": [
+    {"text": "Its `finally` blocks run, allowing cleanup", "correct": true, "why": "Generator close raises GeneratorExit at the suspension point and executes finally clauses."},
+    {"text": "It restarts from the beginning on the next call", "correct": false, "why": "A closed generator cannot be resumed."},
+    {"text": "The yielded solutions are automatically stored", "correct": false, "why": "Generators do not retain output; the caller owns it."}
+  ],
+  "hint": "Think of the generator's resource cleanup."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "functools.cache versus lru_cache?", "back": "cache is lru_cache(maxsize=None); both memoise on the argument tuple."},
+    {"front": "What does cache_info() report?", "back": "hits, misses, maxsize and currsize; cache_clear() resets them."},
+    {"front": "Why is setrecursionlimit not a design?", "back": "It moves failure to the C stack and can crash the process; use iteration or an explicit stack."},
+    {"front": "0/1 knapsack rolling direction?", "back": "Capacity descending, so dp[c−w] still belongs to the previous item."},
+    {"front": "Coin-change rolling direction?", "back": "Amount ascending, so the current coin can be reused."},
+    {"front": "Generator backtracking memory?", "back": "O(depth) for the suspended frames plus one yielded solution."},
+    {"front": "Memoised Fibonacci statistics for n=6?", "back": "11 calls, 7 misses, 4 hits, value 8; table uses 5 additions."}
+  ]
+}
+```
+:::

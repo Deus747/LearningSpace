@@ -1,0 +1,484 @@
+---
+title: "Shortest Paths: Dijkstra, Bellman-Ford, Floyd-Warshall"
+subtitle: "Relaxation, the optimal-substructure equation, Dijkstra's settled-set invariant, Bellman-Ford's edge-count induction, Floyd-Warshall's intermediate-vertex recurrence and DAG shortest paths."
+description: "Single-source and all-pairs shortest paths with correctness proofs, a negative-edge counterexample for Dijkstra, and exact operation counts."
+toc: true
+toc-depth: 2
+---
+
+A shortest-path problem fixes a weight $w(u,v)\in\mathbb{R}$ for every edge and asks for a path of minimum total weight. The algorithms differ in which structural fact they exploit: Dijkstra grows a settled set by the smallest tentative distance, Bellman-Ford relaxes every edge once per allowed edge count, Floyd-Warshall adds intermediate vertices one at a time, and a DAG uses its topological order. This page proves the invariant behind each and shows exactly where non-negative weights enter. It assumes the traversal and topological results of [Representations, BFS and DFS](graph-representations-and-traversal.qmd) and [Topological Sort and DAGs](topological-sort.qmd). The cost model is the word-RAM model; a binary heap is the priority queue unless stated.
+
+## Paths, weights and relaxation {#definitions}
+
+::: {.definition #def-path-weight title="Path weight and shortest-path distance"}
+For a path $p=v_0\to v_1\to\cdots\to v_k$, the weight is $w(p)=\sum_{i=1}^{k}w(v_{i-1},v_i)$. The shortest-path distance from $s$ to $v$ is
+
+$$
+\delta(s,v)=\min\{w(p):p\text{ is a path from }s\text{ to }v\},
+$$
+
+with $\delta(s,v)=+\infty$ when no path exists. A graph has a *negative cycle reachable from $s$* when some cycle reachable from $s$ has negative total weight; then $\delta(s,v)$ is $-\infty$ for every $v$ reachable from that cycle, because the cycle can be traversed arbitrarily many times.
+:::
+
+::: {.definition #def-relax title="Relaxation"}
+An estimate $d:V\to\mathbb{R}\cup\{\pm\infty\}$ and a parent array $\pi$ are maintained. Relaxing an edge $(u,v)$ performs
+
+$$
+\text{if } d[u]+w(u,v)<d[v]\text{ then } d[v]\leftarrow d[u]+w(u,v),\ \pi[v]\leftarrow u.
+$$
+
+The estimate is *tentative* until the algorithm proves it final.
+:::
+
+::: {.lemma #lem-upper title="Relaxation never undershoots"}
+If initially $d[v]\ge\delta(s,v)$ for every $v$ and $d[s]=0$, then every relaxation preserves $d[v]\ge\delta(s,v)$; moreover $d[v]$ is always the weight of some actual path from $s$ to $v$, or $+\infty$.
+
+::: {.proof title="Proof by induction on relaxations"}
+Initially $d[s]=0=\delta(s,s)$ and every other finite $d[v]$ is $+\infty$ or the weight of a stored path. When $(u,v)$ is relaxed, the new value is $d[u]+w(u,v)$, the weight of the stored path to $u$ followed by $(u,v)$; it is therefore the weight of a real path, hence at least $\delta(s,v)$. If no relaxation occurs, the values are unchanged. The invariant holds after every step.
+:::
+:::
+
+::: {.lemma #lem-triangle title="Triangle inequality for shortest-path distances"}
+For every edge $(u,v)$, $\delta(s,v)\le\delta(s,u)+w(u,v)$, with the convention $\infty+x=\infty$ and $-\infty+x=-\infty$.
+
+::: {.proof title="Proof"}
+If $\delta(s,u)$ is finite, append $(u,v)$ to a shortest path to $u$; this is a walk to $v$ of weight $\delta(s,u)+w(u,v)$, so the minimum over paths is no larger. If $\delta(s,u)=+\infty$ there is nothing to prove. If $\delta(s,u)=-\infty$, the right side is $-\infty$, and $\delta(s,v)\ge-\infty$ by definition.
+:::
+:::
+
+::: {.theorem #thm-relax-converge title="Convergence of relaxation"}
+If, after some sequence of relaxations, no edge can be relaxed, then $d[v]=\delta(s,v)$ for every vertex reachable from $s$ that is not reachable from a negative cycle, and $d[v]=-\infty$ for vertices reachable from a negative cycle.
+
+::: {.proof title="Proof"}
+By [](#lem-upper), $d[v]\ge\delta(s,v)$. Let $p=s=v_0,\dots,v_k=v$ be a shortest path with no repeated vertex. Along $p$, the absence of a relaxable edge gives $d[v_i]\le d[v_{i-1}]+w(v_{i-1},v_i)$ for every $i$. Inducting from $d[s]=0$ gives $d[v]\le w(p)=\delta(s,v)$, hence equality. If a negative cycle is reachable, repeated relaxation around it strictly decreases some estimate without bound, so no fixed point exists and the distance is $-\infty$.
+:::
+:::
+
+The optimal-substructure equation is the common skeleton of the three algorithms:
+
+$$
+\delta(s,v)=\min_{(u,v)\in E}\bigl(\delta(s,u)+w(u,v)\bigr).
+$$
+
+It holds whenever the minimum is finite and no negative cycle is reachable; it is [](#lem-triangle) together with the fact that the last edge of a shortest path is an edge.
+
+## Dijkstra's algorithm {#dijkstra}
+
+Dijkstra maintains a set $S$ of *settled* vertices whose distances are final, and a min-priority queue of tentative distances for the rest. It repeatedly extracts the unsettled vertex with the smallest tentative distance, settles it, and relaxes its out-edges.
+
+::: {.algorithm #alg-dijkstra title="Dijkstra"}
+```text
+DIJKSTRA(adj, s):
+  d[v] <- infinity for all v; d[s] <- 0
+  S <- empty set
+  Q <- min-heap containing (0, s)
+  while Q is not empty:
+    (du, u) <- extract-min(Q)
+    if du > d[u]: continue              # stale entry
+    if u in S: continue
+    S <- S union {u}
+    for each (u,v,w) in adj[u]:
+      if d[u] + w < d[v]:
+        d[v] <- d[u] + w; pi[v] <- u
+        insert (d[v], v) into Q
+  return d, pi
+```
+:::
+
+::: {.theorem #thm-dijkstra title="Dijkstra's invariant and correctness"}
+Assume every edge weight is non-negative. At the start of every iteration, for every $u\in S$, $d[u]=\delta(s,u)$; for every $v\notin S$, $d[v]$ is the minimum weight of a path from $s$ to $v$ whose internal vertices lie in $S$, or $+\infty$ if no such path exists. When the algorithm terminates, $d[v]=\delta(s,v)$ for every vertex.
+
+::: {.proof title="Proof by induction on the settled set"}
+*Initialisation.* $S=\varnothing$; the only path with no internal vertex is the trivial path at $s$, with weight 0, and every other estimate is $+\infty$.
+
+*Maintenance.* Let $u$ be extracted with the smallest tentative distance. Suppose some path $p$ from $s$ to $u$ has $w(p)<d[u]$. Let $y$ be the first vertex of $p$ outside $S$, and let $x$ be its predecessor in $S$ (or $x=s$). By the invariant, $d[x]=\delta(s,x)\le w(p_{s\to x})$. The prefix of $p$ to $y$ has weight at least $d[y]$ by the definition of $d[y]$ as the minimum over paths with internal vertices in $S$. Non-negative weights give $w(p_{s\to y})\le w(p)$, hence $d[y]\le w(p)<d[u]$. But $u$ was extracted as the minimum, so $d[u]\le d[y]$, a contradiction. Therefore $d[u]=\delta(s,u)$ and $u$ can be settled.
+
+After settling $u$, relaxing its out-edges updates each $d[v]$ to the minimum over paths whose internal vertices lie in $S\cup\{u\}$: either the old minimum uses only $S$, or the path ends with an edge out of $u$. That is exactly the invariant for the new settled set.
+
+*Termination.* Every reachable vertex is eventually extracted, because its predecessor on a shortest path is extracted and relaxes the edge to it. Unreachable vertices keep $+\infty$.
+:::
+:::
+
+Non-negativity is used at the step $w(p_{s\to y})\le w(p)$: dropping the suffix from $y$ to $u$ can only decrease the weight when all suffix edges are non-negative. With a negative edge the inequality can fail, and the algorithm can settle a vertex whose true distance is smaller.
+
+::: {.example #ex-dijkstra-negative title="Dijkstra fails on one negative edge"}
+Vertices $0,1,2,3$; edges $0\to1$ weight 1, $0\to2$ weight 2, $2\to1$ weight $-2$, $1\to3$ weight 2, $2\to3$ weight 5. Dijkstra extracts 0 at 0, relaxes 1 to 1 and 2 to 2. It extracts 1 at 1 and settles it, setting $d[3]=3$. It then extracts 2 at 2 and relaxes $2\to1$ to $0$, but 1 is already settled, so $d[3]$ is never revised. The final estimates are $(0,0,2,3)$; the true distances are $(0,0,2,2)$, because $0\to2\to1\to3$ has weight $2-2+2=2$. Bellman-Ford finds the correct value.
+:::
+
+With a binary heap the cost is $O((n+m)\log n)$: each vertex is extracted at most once in the settled sense, every relaxation may insert one heap entry, and there are at most $m$ successful relaxations (plus stale entries). With an array-based priority queue that scans for the minimum, the cost is $O(n^2+m)$; this is preferable when the graph is dense.
+
+## Bellman-Ford {#bellman-ford}
+
+Bellman-Ford allows negative edges. It relaxes every edge in a fixed order, $n-1$ times, and then checks once more for a relaxable edge, which certifies a reachable negative cycle.
+
+::: {.algorithm #alg-bellman title="Bellman-Ford"}
+```text
+BELLMAN-FORD(adj, edges, s):
+  d[v] <- infinity, pi[v] <- nil; d[s] <- 0
+  for i = 1 to n-1:
+    for each edge (u,v,w) in edges:
+      if d[u] + w < d[v]:
+        d[v] <- d[u] + w; pi[v] <- u
+  for each edge (u,v,w) in edges:
+    if d[u] + w < d[v]: return "negative cycle"
+  return d, pi
+```
+:::
+
+::: {.theorem #thm-bellman title="Bellman-Ford correctness"}
+After $i$ complete rounds, $d[v]$ is at most the weight of every path from $s$ to $v$ with at most $i$ edges, and at least $\delta(s,v)$ whenever no negative cycle is reachable. After $n-1$ rounds, if no edge can still be relaxed, $d[v]=\delta(s,v)$ for every vertex. If an edge can still be relaxed, a negative cycle is reachable from $s$.
+
+::: {.proof title="Proof by induction on the round and the edge count"}
+*Upper bound.* Initially $d[s]=0$ bounds the empty path and all other estimates are $+\infty$. In round $i$, consider a path with $i$ edges ending at $v$; its prefix of $i-1$ edges ends at some $u$. By induction $d[u]$ is at most the prefix weight before the round, and the relaxation of $(u,v)$ makes $d[v]\le d[u]+w(u,v)$, at most the full path weight. [](#lem-upper) gives the lower bound $d[v]\ge\delta(s,v)$.
+
+*Exactness.* A shortest path without a negative cycle can be chosen simple, with at most $n-1$ edges. After $n-1$ rounds its weight is bounded by $d[v]$, and the lower bound gives equality.
+
+*Negative cycle.* If an edge $(u,v)$ still relaxes after $n-1$ rounds, the parent pointers contain a cycle: following parents backwards from $u$ must repeat. Around that cycle the sum of weights is negative, because each parent edge contributed a strict decrease and the estimates are finite along the chain. Hence a negative cycle is reachable from $s$. Conversely, if a reachable negative cycle exists, walking around it decreases some estimate indefinitely, so some edge remains relaxable after any finite number of rounds.
+:::
+:::
+
+The cost is $\Theta(nm)$: $n-1$ rounds over $m$ edges, plus one detection pass. The early-exit optimisation stops when a round changes nothing; it does not change the worst case, but it makes sparse graphs with short shortest paths faster.
+
+:::: {.diagram #fig-bellman module="dsa/graphs/bellman-ford" title="Bellman-Ford relaxation rounds" height="560"}
+Each frame is one complete pass over the edge list. The table shows the distance vector after the pass and which vertices changed; the graph marks the sources of relaxations in that round.
+
+::: {.fallback}
+Negative-edge preset from source 0: round 1 gives distances $0,1,2,3$; round 2 relaxes $2\to1$ to 0 and then $1\to3$ to 2, giving $0,0,2,2$; round 3 changes nothing. No negative cycle exists.
+:::
+::::
+
+
+## Floyd-Warshall {#floyd-warshall}
+
+Floyd-Warshall computes all-pairs distances by allowing intermediate vertices from a growing prefix $\{0,\dots,k-1\}$.
+
+::: {.theorem #thm-floyd title="Floyd-Warshall recurrence"}
+Let $d^{(k)}(i,j)$ be the minimum weight of a path from $i$ to $j$ whose internal vertices lie in $\{0,\dots,k-1\}$, with $d^{(0)}(i,j)=w(i,j)$ for an edge and $0$ for $i=j$. Then
+
+$$
+d^{(k)}(i,j)=\min\bigl(d^{(k-1)}(i,j),\;d^{(k-1)}(i,k-1)+d^{(k-1)}(k-1,j)\bigr),
+$$
+
+and after $k=n$, $d^{(n)}(i,j)=\delta(i,j)$ when no negative cycle exists.
+
+::: {.proof title="Proof by the highest intermediate vertex"}
+A path whose internal vertices lie in $\{0,\dots,k-1\}$ either does not use $k-1$, giving the first term, or uses $k-1$ at least once. In the latter case split the path at an occurrence of $k-1$: the prefix from $i$ to $k-1$ and the suffix from $k-1$ to $j$ have internal vertices in $\{0,\dots,k-2\}$, and their concatenation has weight at least the sum of the two $d^{(k-1)}$ values. Conversely that sum is realised by concatenating the two optimal paths, so the minimum is the second term. The cases are exhaustive. After $n$ rounds every vertex is allowed as an intermediate, and every simple shortest path is represented.
+:::
+:::
+
+The implementation updates a single matrix in place: when $d[i][k]+d[k][j]<d[i][j]$, the old $d[i][k]$ and $d[k][j]$ are already values for intermediate set $\{0,\dots,k\}$, but they do not use $k$ as an internal vertex on those particular subpaths, so the in-place update is valid. The loop order $k$ outermost, then $i$, then $j$ is required; putting $k$ innermost computes a different recurrence.
+
+The cost is $\Theta(n^3)$ time and $\Theta(n^2)$ space. It handles negative edges and detects a negative cycle when some $d[i][i]<0$ after the run.
+
+## Shortest paths in a DAG {#dag}
+
+A DAG has a topological order, so its shortest paths can be computed in one pass: process vertices in topological order and relax each out-edge once.
+
+::: {.theorem #thm-dag-sp title="DAG shortest paths"}
+If $G$ is a DAG and vertices are processed in topological order, then after a vertex $u$ is processed, $d[u]$ is final. The total cost is $\Theta(n+m)$, and negative edges are allowed.
+
+::: {.proof title="Proof"}
+Every path into $u$ comes from an earlier vertex in topological order, and every earlier vertex has already been processed and has relaxed its out-edges. By induction on the topological position, $d[u]$ is the minimum over all paths from $s$ to $u$, with no negative-cycle caveat because a DAG has no cycles. Each edge is relaxed exactly once.
+:::
+:::
+
+## Worked example {#example}
+
+Use the weighted network with vertices $0,\dots,5$ and edges
+
+```text
+0->1 4    0->2 1    2->1 2    1->3 5
+2->3 8    3->4 3    4->5 2    2->5 10
+```
+
+Dijkstra and Bellman-Ford both return $d=(0,3,1,8,11,11)$. The shortest path to 1 is $0\to2\to1$ of weight $1+2=3$, which beats the direct edge of weight 4. The shortest path to 3 is $0\to2\to1\to3$ of weight $1+2+5=8$. To 4: $0\to2\to1\to3\to4$ has weight $1+2+5+3=11$. To 5 there are two candidates: $0\to2\to5$ has weight $1+10=11$, and $0\to2\to1\to3\to4\to5$ has weight $1+2+5+3+2=13$; the minimum is 11. Dijkstra's extraction order is $0,2,1,3,4,5$: after settling 0, the heap has $(1,2)$ and $(4,1)$; it settles 2, relaxes 1 to 3, then settles 1, 3, and after 3 relaxes 4 to 11, the heap holds $(11,4)$ and $(11,5)$, so the smaller vertex id 4 is settled before 5. The heap contains a stale entry for 1 after the improvement, which the `du > d[u]` test discards.
+
+On the negative-edge instance of [](#ex-dijkstra-negative), Bellman-Ford's rounds are: round 1 gives $d=(0,1,2,3)$; round 2 relaxes $2\to1$ to 0 and then $1\to3$ to 2, giving $(0,0,2,2)$; round 3 changes nothing. The final answer is $(0,0,2,2)$.
+
+:::: {.diagram #fig-shortest module="dsa/graphs/shortest-paths" title="Dijkstra's settled set and Bellman-Ford's rounds" height="760"}
+The distance table and the heap history update with each step. The negative-edge preset runs both algorithms: Dijkstra settles vertex 1 at distance 1 and later cannot revise vertex 3, while Bellman-Ford's second round finds the cheaper route through the negative edge.
+
+::: {.fallback}
+Default network from source 0: final distances $0,3,1,8,11,11$; Dijkstra's heap records a stale entry for vertex 1 and discards it. On the four-vertex negative-edge graph, Dijkstra returns $0,0,2,3$ and Bellman-Ford returns $0,0,2,2$; the true distance to 3 is 2 via $0\to2\to1\to3$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The code implements all four algorithms. `dijkstra` uses `heapq` with lazy deletion; `bellman_ford` uses an edge list; `floyd_warshall` updates a matrix in place; `dag_shortest` uses Kahn's order.
+
+```python
+import heapq
+import math
+import random
+
+INF = math.inf
+
+
+def adjacency(n, edges, directed=True):
+    """Adjacency lists of (neighbour, weight) pairs."""
+    adj = [[] for _ in range(n)]
+    for u, v, w in edges:
+        adj[u].append((v, w))
+        if not directed:
+            adj[v].append((u, w))
+    for row in adj:
+        row.sort()
+    return adj
+
+
+def dijkstra(n, edges, source):
+    """Shortest distances from source for non-negative weights."""
+    adj = adjacency(n, edges)
+    dist = [INF] * n
+    parent = [-1] * n
+    dist[source] = 0
+    heap = [(0, source)]
+    settled = [False] * n
+    while heap:
+        du, u = heapq.heappop(heap)
+        if du > dist[u] or settled[u]:
+            continue
+        settled[u] = True
+        for v, w in adj[u]:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+                parent[v] = u
+                heapq.heappush(heap, (dist[v], v))
+    return dist, parent
+
+
+def bellman_ford(n, edges, source):
+    """Distances and a negative-cycle flag; edges are (u, v, w)."""
+    dist = [INF] * n
+    parent = [-1] * n
+    dist[source] = 0
+    for _ in range(n - 1):
+        changed = False
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+                parent[v] = u
+                changed = True
+        if not changed:
+            break
+    negative = any(dist[u] + w < dist[v] for u, v, w in edges)
+    return dist, negative, parent
+
+
+def floyd_warshall(n, edges):
+    """All-pairs distances; negative cycles show as a negative diagonal."""
+    dist = [[INF] * n for _ in range(n)]
+    for i in range(n):
+        dist[i][i] = 0
+    for u, v, w in edges:
+        dist[u][v] = min(dist[u][v], w)
+    for k in range(n):
+        for i in range(n):
+            if dist[i][k] == INF:
+                continue
+            for j in range(n):
+                through = dist[i][k] + dist[k][j]
+                if through < dist[i][j]:
+                    dist[i][j] = through
+    return dist
+
+
+def dag_shortest(n, edges, source):
+    """Shortest paths in a DAG, processing a topological order."""
+    adj = adjacency(n, edges)
+    indeg = [0] * n
+    for u, v, _ in edges:
+        indeg[v] += 1
+    ready = [v for v in range(n) if indeg[v] == 0]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        u = heapq.heappop(ready)
+        order.append(u)
+        for v, _ in adj[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                heapq.heappush(ready, v)
+    assert len(order) == n
+    dist = [INF] * n
+    dist[source] = 0
+    for u in order:
+        if dist[u] == INF:
+            continue
+        for v, w in adj[u]:
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+    return dist
+
+
+NET = [(0, 1, 4), (0, 2, 1), (2, 1, 2), (1, 3, 5), (2, 3, 8), (3, 4, 3), (4, 5, 2), (2, 5, 10)]
+D, PARENT = dijkstra(6, NET, 0)
+assert D == [0, 3, 1, 8, 11, 11]
+assert PARENT == [-1, 2, 0, 1, 3, 2]
+BF, NEG, _ = bellman_ford(6, NET, 0)
+assert BF == D and NEG is False
+FW = floyd_warshall(6, NET)
+assert FW[0] == D
+assert FW == floyd_warshall(6, sorted(NET))
+
+NEG_EDGES = [(0, 1, 1), (0, 2, 2), (2, 1, -2), (1, 3, 2), (2, 3, 5)]
+assert dijkstra(4, NEG_EDGES, 0)[0] == [0, 0, 2, 3]
+assert bellman_ford(4, NEG_EDGES, 0)[0] == [0, 0, 2, 2]
+assert dag_shortest(4, NEG_EDGES, 0) == [0, 0, 2, 2]
+
+NEG_CYCLE = [(0, 1, 1), (1, 2, -3), (2, 1, 1)]
+assert bellman_ford(3, NEG_CYCLE, 0)[1] is True
+assert floyd_warshall(3, NEG_CYCLE)[1][1] < 0
+
+# Randomised cross-check on non-negative digraphs.
+rng = random.Random(23)
+for _ in range(50):
+    n = 6
+    edges = []
+    for u in range(n):
+        for v in range(n):
+            if u != v and rng.random() < 0.3:
+                edges.append((u, v, rng.randint(0, 9)))
+    d, _ = dijkstra(n, edges, 0)
+    b, neg, _ = bellman_ford(n, edges, 0)
+    assert neg is False
+    assert d == b
+    fw = floyd_warshall(n, edges)
+    assert fw[0] == d
+
+# A DAG with a negative edge still has finite shortest paths.
+DAG_EDGES = [(0, 1, 2), (0, 2, 5), (1, 2, -4), (2, 3, 1)]
+assert dag_shortest(4, DAG_EDGES, 0) == [0, 2, -2, -1]
+assert bellman_ford(4, DAG_EDGES, 0)[0] == [0, 2, -2, -1]
+```
+
+## Complexity and comparison {#complexity}
+
+| Algorithm | Weights | Time | Space | Negative cycle |
+|:--|:--|:--|:--|:--|
+| BFS (unweighted) | all 1 | $\Theta(n+m)$ | $\Theta(n+m)$ | not applicable |
+| Dijkstra, binary heap | non-negative | $O((n+m)\log n)$ | $\Theta(n+m)$ | not detected |
+| Dijkstra, array queue | non-negative | $O(n^2+m)$ | $\Theta(n^2)$ | not detected |
+| Bellman-Ford | arbitrary | $\Theta(nm)$ | $\Theta(n+m)$ | detected |
+| Floyd-Warshall | arbitrary | $\Theta(n^3)$ | $\Theta(n^2)$ | detected by a negative diagonal |
+| DAG relaxation | arbitrary | $\Theta(n+m)$ | $\Theta(n+m)$ | impossible in a DAG |
+
+The choice follows from the weights and the number of sources. Non-negative sparse single-source: binary-heap Dijkstra. Negative edges but no negative cycles: Bellman-Ford or, if the graph is a DAG, one topological pass. All pairs on a dense graph of moderate size: Floyd-Warshall, whose inner loop is three array accesses. All pairs on a sparse graph with non-negative weights: run Dijkstra from every vertex, $O(n(n+m)\log n)$, which can beat $\Theta(n^3)$ when $m\ll n^2$.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Dijkstra with a negative edge.** On [](#ex-dijkstra-negative) Dijkstra returns $d[3]=3$ instead of 2 because vertex 1 is settled before the negative edge is seen. Non-negativity is a hypothesis of [](#thm-dijkstra), not a convenience.
+:::
+
+::: {.pitfall}
+**Forgetting stale heap entries.** Without the `du > dist[u]` test, a vertex can be processed again with an old, larger distance and overwrite its parent, breaking the shortest-path tree. The counterexample is any graph where a vertex is relaxed twice, such as the weighted network's vertex 1.
+:::
+
+::: {.pitfall}
+**Wrong Floyd-Warshall loop order.** Moving the $k$ loop inside the $i,j$ loops computes shortest paths with at most one intermediate vertex per pass and is not the recurrence of [](#thm-floyd). The $k$ loop must be outermost.
+:::
+
+::: {.pitfall}
+**Treating an unreachable vertex as distance zero.** Initialising `dist` to 0 instead of infinity makes every `dist[u] + w` finite and produces negative values for unreachable vertices. Use a sentinel that dominates every weight, and skip relaxations from it.
+:::
+
+::: {.pitfall}
+**Negative cycle detection after early exit.** If Bellman-Ford stops because a round changed nothing, a negative cycle cannot exist; running the detection pass anyway is harmless. If it runs all $n-1$ rounds, the detection pass is mandatory; a negative cycle can remain undetected for $n-2$ rounds and still exist.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Dijkstra order.** For the weighted network, give the heap contents immediately after settling vertex 2, and the next vertex settled.
+
+::: {.solution title="Solution"}
+After settling 0, the heap has $(1,2)$ and $(4,1)$. Settling 2 at 1 relaxes $2\to1$ to $1+2=3$ (a second entry for 1), $2\to3$ to $1+8=9$, and $2\to5$ to $1+10=11$. The heap now contains $(3,1),(4,1),(9,3),(11,5)$; the old $(4,1)$ is stale. The minimum is $(3,1)$, so vertex 1 is settled next at distance 3.
+:::
+
+**Problem 2 — Bellman-Ford rounds.** How many rounds does Bellman-Ford need on a path of $n$ vertices when the edges are supplied in reverse order, and why?
+
+::: {.solution title="Solution"}
+If the edge list is ordered from the end of the path towards the source, round 1 relaxes only the edge out of the source; round 2 relaxes the next edge, and so on. The last vertex is reached in round $n-1$, so all $n-1$ rounds are needed. Supplying the edges in path order reaches every vertex in one round, and the early-exit rule then stops after round 2. This shows the worst-case $\Theta(nm)$ bound is tight for this algorithm.
+:::
+
+**Problem 3 — Floyd intermediate.** For the three-vertex graph with edges $0\to1$ weight 4, $0\to2$ weight 1, $2\to1$ weight 2, compute the matrix after $k=0$, $k=1$ and $k=2$ (intermediate sets $\varnothing$, $\{0\}$, $\{0,1\}$).
+
+::: {.solution title="Solution"}
+Initially $d^{(0)}_{01}=4$, $d^{(0)}_{02}=1$, $d^{(0)}_{21}=2$, diagonal 0, all other entries $\infty$. With intermediate set $\{0\}$, no path improves because 0 has no incoming edge used as an intermediate; the matrix is unchanged. With intermediate set $\{0,1\}$, the only new candidate is $d_{02}+d_{21}=1+2=3<4$, so $d_{01}=3$. After $k=2$ the full matrix has $d_{01}=3$, $d_{02}=1$, $d_{21}=2$, $d_{12}=\infty$, and the other finite entries as before.
+:::
+
+**Problem 4 — Negative cycle.** A graph has a negative cycle reachable from $s$. What do Bellman-Ford, Dijkstra and Floyd-Warshall report, and why?
+
+::: {.solution title="Solution"}
+Bellman-Ford reports a negative cycle after $n-1$ rounds because some edge still relaxes. Dijkstra does not detect it; it may return finite but wrong distances, and on a negative edge it can settle vertices too early. Floyd-Warshall leaves a negative entry on the diagonal, $d[i][i]<0$, because the cycle can be traversed to reduce the distance from $i$ to itself. The true shortest-path distance is $-\infty$ for every vertex reachable from the cycle.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Relaxation | $d[v]\leftarrow d[u]+w(u,v)$ when smaller; estimates never undershoot $\delta$ and are always realised by a path. |
+| Dijkstra | Non-negative weights; settle the minimum tentative vertex; invariant gives $d[u]=\delta(s,u)$ on settling; $O((n+m)\log n)$ with a heap. |
+| Bellman-Ford | $n-1$ rounds over all edges; after round $i$, paths of at most $i$ edges are bounded; a further relaxation proves a negative cycle; $\Theta(nm)$. |
+| Floyd-Warshall | $d^{(k)}_{ij}=\min(d^{(k-1)}_{ij},d^{(k-1)}_{ik}+d^{(k-1)}_{kj})$; $k$ outermost; $\Theta(n^3)$. |
+| DAG | Topological order, relax each edge once; $\Theta(n+m)$; negative edges allowed. |
+| Negative cycle | Bellman-Ford detects by a relaxable edge; Floyd by a negative diagonal; Dijkstra cannot. |
+
+::: {.quiz title="Check: Dijkstra's hypothesis"}
+```json
+{
+  "question": "Which condition is essential for Dijkstra's settled-set proof?",
+  "options": [
+    {"text": "All edge weights are non-negative", "correct": true, "why": "The proof drops the suffix of a path to a vertex outside S; non-negative suffix weights keep the prefix no heavier."},
+    {"text": "The graph is connected", "correct": false, "why": "Unreachable vertices keep distance infinity; connectivity is irrelevant."},
+    {"text": "The graph is a DAG", "correct": false, "why": "Dijkstra works on cyclic graphs; a DAG admits a faster special case but is not required."}
+  ],
+  "hint": "Look at the step that compares w(p) with the prefix weight."
+}
+```
+:::
+
+::: {.quiz title="Check: Bellman-Ford"}
+```json
+{
+  "question": "After n−1 Bellman-Ford rounds an edge still relaxes. What is certified?",
+  "options": [
+    {"text": "A negative cycle is reachable from the source", "correct": true, "why": "Following parent pointers around the repeated vertex gives a cycle whose weight is negative."},
+    {"text": "The graph has more than n vertices", "correct": false, "why": "n is the vertex count by definition."},
+    {"text": "The source has a self-loop of weight zero", "correct": false, "why": "A zero self-loop never relaxes strictly."}
+  ],
+  "hint": "The parent pointers must repeat."
+}
+```
+:::
+
+::: {.quiz title="Check: Floyd order"}
+```json
+{
+  "question": "Which Floyd-Warshall loop must be outermost for the recurrence to hold?",
+  "options": [
+    {"text": "The intermediate vertex k", "correct": true, "why": "d^(k) must be computed from d^(k−1) for every pair before k advances."},
+    {"text": "The source i", "correct": false, "why": "With i outermost and k inside, k would advance before all pairs at the previous k are finished."},
+    {"text": "The destination j", "correct": false, "why": "j is the innermost loop in the standard triple."}
+  ],
+  "hint": "The recurrence adds one allowed intermediate per round."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Relaxation operation?", "back": "If d[u] + w(u,v) < d[v], set d[v] = d[u] + w(u,v) and π[v] = u."},
+    {"front": "Dijkstra's invariant?", "back": "Settled vertices have final distances; unsettled estimates are the best paths whose internal vertices are settled."},
+    {"front": "When does Dijkstra fail?", "back": "With a negative edge: a settled vertex can later be reachable by a cheaper path."},
+    {"front": "Bellman-Ford after i rounds?", "back": "Every path of at most i edges is bounded above; after n−1 rounds all simple shortest paths are covered."},
+    {"front": "Floyd-Warshall recurrence?", "back": "d^(k)[i][j] = min(d^(k−1)[i][j], d^(k−1)[i][k−1] + d^(k−1)[k−1][j])."},
+    {"front": "DAG shortest-path cost?", "back": "Θ(n + m): one relaxation per edge in topological order, negative edges allowed."},
+    {"front": "Detecting a negative cycle in Floyd-Warshall?", "back": "A negative entry on the diagonal after the run: d[i][i] < 0."}
+  ]
+}
+```
+:::

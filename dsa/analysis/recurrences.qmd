@@ -1,0 +1,376 @@
+---
+title: "Recurrences and the Master Theorem"
+subtitle: "Setting up recurrences from recursive algorithms, solving them by substitution and recursion trees, and proving the master theorem with its regularity condition."
+description: "Recurrence setup, the substitution method with full induction, recursion-tree level costs, the three master-theorem cases, the regularity condition, and the recurrences the theorem does not cover."
+toc: true
+toc-depth: 2
+---
+
+A divide-and-conquer algorithm has a running time that satisfies an equation in its own value on smaller inputs. The equation is not a solution: it must be solved, either by guessing a closed form and proving it by induction, by summing the levels of a recursion tree, or by applying a theorem whose hypotheses are checked. This page sets up the common recurrences, proves the merge-sort and linear-recurrence solutions, derives the recursion-tree level costs, and proves the master theorem for polynomial driving functions, including the regularity condition in the third case. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the divide-and-conquer algorithms themselves are in [Divide and Conquer](../paradigms/divide-and-conquer.qmd).
+
+## Setting up a recurrence {#setup}
+
+::: {.definition #def-recurrence title="Divide-and-conquer recurrence"}
+A **divide-and-conquer recurrence** has the form
+$$
+T(n)=a\,T(n/b)+f(n),\qquad T(1)=\Theta(1),
+$$
+where $a\ge1$ is the number of subproblems, $b>1$ is the factor by which the input shrinks, and $f(n)$ is the cost of dividing the input and combining the subresults at size $n$. The recurrence is stated for $n=b^k$ unless floors and ceilings are handled explicitly; for other $n$, $T(\lfloor n/b\rfloor)$ or $T(\lceil n/b\rceil)$ appears and changes the solution by at most a constant factor when $f$ is well behaved.
+:::
+
+The standard reductions are:
+
+| Algorithm | Recurrence | Parameters |
+|:--|:--|:--|
+| Merge sort | $T(n)=2T(n/2)+\Theta(n)$ | $a=2,b=2,f(n)=n$ |
+| Binary search | $T(n)=T(n/2)+\Theta(1)$ | $a=1,b=2,f(n)=1$ |
+| Karatsuba multiplication | $T(n)=3T(n/2)+\Theta(n)$ | $a=3,b=2,f(n)=n$ |
+| Strassen multiplication | $T(n)=7T(n/2)+\Theta(n^2)$ | $a=7,b=2,f(n)=n^2$ |
+| Linear decrease | $T(n)=T(n-1)+n$ | not of divide-and-conquer form |
+
+The last recurrence is included because it is common in iterative algorithms and because it shows the boundary of the master theorem: the subproblem size decreases by one, not by a factor.
+
+## Substitution {#substitution}
+
+The substitution method guesses a closed form and proves it by induction, with the constants chosen to absorb lower-order terms. For merge sort, take $T(1)=1$ and
+$$
+T(n)=2T(n/2)+n.
+$$
+
+::: {.theorem #thm-merge title="Merge-sort recurrence"}
+For $n=2^k$ with $k\ge0$, the solution of $T(1)=1$, $T(n)=2T(n/2)+n$ is
+$$
+T(n)=n\log_2 n+n.
+$$
+Consequently $T(n)=\Theta(n\log n)$.
+
+::: {.proof}
+Induction on $k$. For $k=0$, $n=1$ and $T(1)=1=1\cdot0+1$. Assume the formula for $n/2=2^{k-1}$. Then
+$$
+T(n)=2\left(\frac n2\log_2\frac n2+\frac n2\right)+n
+=n(\log_2 n-1)+n+n
+=n\log_2 n+n.
+$$
+The $\Theta$ statement follows because $n\log n\le n\log n+n\le2n\log n$ for $n\ge2$.
+:::
+:::
+
+For a lower bound on all $n$, not only powers of two, the same induction works with floors and adds at most $O(n)$; the asymptotic class is unchanged. The substitution method requires the exact form to be guessed or derived; the recursion tree supplies the guess.
+
+::: {.example #ex-linear title="A recurrence that is not divide-and-conquer"}
+For $T(1)=1$ and $T(n)=T(n-1)+n$,
+$$
+T(n)=1+\sum_{k=2}^{n}k=\frac{n(n+1)}2.
+$$
+At $n=5$ the values are $T(1)=1$, $T(2)=3$, $T(3)=6$, $T(4)=10$, $T(5)=15$. The growth is $\Theta(n^2)$; the master theorem does not apply because the subproblem size is $n-1$, not $n/b$.
+:::
+
+## Recursion trees {#tree}
+
+::: {.theorem #thm-tree title="Recursion-tree level costs"}
+Let $T(1)=1$ and $T(n)=aT(n/b)+f(n)$ for $n=b^L$. The recursion tree has, at depth $i$ for $0\le i<L$, exactly $a^i$ nodes, each labelled with a subproblem of size $n/b^i$; the cost charged at that depth is $a^i f(n/b^i)$. The tree has $a^L$ leaves, each of cost $1$. Therefore
+$$
+T(n)=\sum_{i=0}^{L-1}a^i f\!\left(\frac{n}{b^i}\right)+a^L.
+$$
+
+::: {.proof}
+Induction on $L$. For $L=0$, $n=1$ and both sides equal $1$. For $L>0$, the root contributes $f(n)$ and has $a$ children, each the root of a tree for $T(n/b)$ with depth $L-1$. By the induction hypothesis, the $j$-th child contributes $\sum_{i=0}^{L-2}a^i f((n/b)/b^i)+a^{L-1}$. Summing over the $a$ children and adding $f(n)$ gives
+$$
+f(n)+a\sum_{i=0}^{L-2}a^i f\!\left(\frac{n}{b^{i+1}}\right)+a\cdot a^{L-1}
+=\sum_{i=0}^{L-1}a^i f\!\left(\frac{n}{b^i}\right)+a^L.
+$$
+The node count at depth $i$ is $a^i$ because each node has exactly $a$ children.
+:::
+:::
+
+For merge sort, $a=2,b=2,f(n)=n,L=3$ at $n=8$: the internal levels cost $8,8,8$ and the leaves cost $8$, so $T(8)=32=8\log_2 8+8$. For binary search, $a=1,b=2,f(n)=1,L=4$ at $n=16$: four internal levels of cost $1$ and one leaf, total $5=\log_2 16+1$. For Karatsuba, $a=3,b=2,f(n)=n,L=3$: $8+12+18+27=65$.
+
+## The master theorem {#master}
+
+::: {.theorem #thm-master title="Master theorem"}
+Let $a\ge1$, $b>1$, let $f$ be eventually positive, and let $T(n)=aT(n/b)+f(n)$ with $T(1)=\Theta(1)$. Put $p=\log_b a$. Then:
+
+1. if $f(n)=O(n^{p-\varepsilon})$ for some $\varepsilon>0$, then $T(n)=\Theta(n^p)$;
+2. if $f(n)=\Theta(n^p)$, then $T(n)=\Theta(n^p\log n)$;
+3. if $f(n)=\Omega(n^{p+\varepsilon})$ for some $\varepsilon>0$ and there is a constant $k<1$ with $a f(n/b)\le k f(n)$ for all sufficiently large $n$, then $T(n)=\Theta(f(n))$.
+
+The condition in case 3 is the **regularity condition**. It is automatic for $f(n)=n^q$ with $q>p$, because $a f(n/b)/f(n)=a/b^q<1$.
+
+::: {.proof title="Proof for polynomial driving functions"}
+Let $f(n)=n^q$ and $r=a/b^q=b^{p-q}$. The level cost is
+$$
+a^i\left(\frac{n}{b^i}\right)^q=n^q r^i.
+$$
+There are $L=\log_b n$ internal levels and $a^L=n^p$ leaves.
+
+*Case 1: $q<p$.* Then $r>1$ and the level costs increase geometrically. The internal sum is
+$$
+n^q\frac{r^L-1}{r-1}=\Theta(n^q r^L)=\Theta(n^q n^{p-q})=\Theta(n^p),
+$$
+and the leaves contribute $n^p$, so the total is $\Theta(n^p)$.
+
+*Case 2: $q=p$.* Then $r=1$ and every internal level costs $n^p$. There are $L=\Theta(\log n)$ levels, and the leaves cost $n^p$, so the total is $\Theta(n^p\log n)$.
+
+*Case 3: $q>p$.* Then $r<1$ and the level costs decrease geometrically. The internal sum is
+$$
+n^q\frac{1-r^L}{1-r}=\Theta(n^q),
+$$
+and the leaves cost $n^p=o(n^q)$, so the total is $\Theta(n^q)=\Theta(f(n))$. The ratio $a f(n/b)/f(n)=a/b^q=r<1$ verifies regularity.
+
+For a general $f$ that is bounded between powers in the three cases, the same geometric comparison applies level by level; the regularity condition is what makes the case-3 comparison uniform rather than merely pointwise. The full statement for non-polynomial $f$ follows by bounding each level cost between constant multiples of the corresponding power and summing the geometric series.
+:::
+:::
+
+The theorem is a sufficient condition. It does not apply when $f$ oscillates so that no single power bounds it, when the regularity condition fails, or when the recurrence is not of the form $aT(n/b)+f(n)$. The extended case for $f(n)=n^p\log^k n$ gives $T(n)=\Theta(n^p\log^{k+1}n)$; the recursion-tree proof is the same summation with a logarithmic factor, and the case $k=1$ is
+$$
+\sum_{i=0}^{L-1}n^p(\log n-i\log b)+n^p
+=n^p\left(L\log n-\log b\,\frac{L(L-1)}2+1\right)=\Theta(n^p\log^2 n).
+$$
+
+::: {.example #ex-master title="The standard parameters"}
+Merge sort: $a=2,b=2,f(n)=n$, $p=1$, case 2 gives $\Theta(n\log n)$. Binary search: $a=1,b=2,f(n)=1$, $p=0$, case 2 gives $\Theta(\log n)$. Karatsuba: $a=3,b=2,f(n)=n$, $p=\log_2 3\approx1.585$, case 1 gives $\Theta(n^{1.585})$. Strassen: $a=7,b=2,f(n)=n^2$, $p=\log_2 7\approx2.807$, case 1 gives $\Theta(n^{2.807})$. A recurrence with $a=2,b=2,f(n)=n^{1.5}$ has $p=1$ and $q=1.5>p$, so case 3 gives $\Theta(n^{1.5})$.
+:::
+
+:::: {.diagram #fig-tree module="dsa/analysis/recursion-tree" title="Recursion-tree levels, per-level cost and master-theorem classification" height="680"}
+Choose a preset recurrence and a tree depth $L$ with $n=b^L$. The stepper expands one level at a time; the bars show the total cost at each depth, the table gives node counts, subproblem sizes and cumulative cost, and the readouts report $p=\log_b a$, the master case and the whole-tree total. The default is merge sort at $n=8$.
+
+::: {.fallback}
+Default merge sort, $a=2$, $b=2$, $f(n)=n$, $n=2^3=8$: four levels with costs $8,8,8,8$ and total $32$. The master parameters are $p=\log_2 2=1$ and $q=1$, so case 2 applies and $T(n)=\Theta(n\log n)$. For binary search at $n=16$: five levels of cost $1$, total $5$, case 2, $T(n)=\Theta(\log n)$. For Karatsuba at $n=8$: level costs $8,12,18,27$, total $65$, case 1, $T(n)=\Theta(n^{\log_2 3})$.
+:::
+::::
+
+## Beyond the master theorem {#beyond}
+
+The master theorem covers balanced splits with a polynomial driving function. Three common cases lie outside it.
+
+First, a recurrence that decreases the argument by a constant, such as $T(n)=T(n-1)+n$, is solved by unrolling to a sum, not by the master theorem. Second, unequal splits such as $T(n)=T(n/3)+T(2n/3)+n$ have no single $b$; the recursion tree still works, but the depth and level costs differ, and the Akra–Bazzi theorem gives the general asymptotic solution. Third, a driving function that oscillates can satisfy $f=\Theta(n^p)$ while failing the regularity condition; the recursion-tree comparison then needs a direct argument.
+
+::: {.theorem #thm-akra title="Akra–Bazzi (statement)"}
+For $T(n)=\sum_{i=1}^{k}a_iT(b_i n)+f(n)$ with $a_i>0$, $0<b_i<1$ and $\sum_i a_i b_i^{s}=1$ defining the exponent $s$, under mild regularity conditions on $f$,
+$$
+T(n)=\Theta\!\left(n^s\left(1+\int_1^n\frac{f(u)}{u^{s+1}}\,du\right)\right).
+$$
+The theorem is cited to Akra and Bazzi (1998), listed under References; it reduces to the master theorem when all $b_i=1/b$ and $a_i=a/k$ with $k a_i=a$.
+:::
+
+The integral form explains the three master cases: for $f(u)=u^q$, the integral is $\Theta(n^{q-s})$ when $q>s$, $\Theta(\log n)$ when $q=s$, and $\Theta(1)$ when $q<s$. The master theorem's $p$ is the Akra–Bazzi $s$ for equal splits.
+
+## Implementation {#implementation}
+
+The block evaluates the recurrences exactly for powers of $b$, compares the values with the closed forms, and classifies the master cases. It uses integer arithmetic for the polynomial recurrences; the logarithmic case is evaluated with exact integer logarithms for powers of two.
+
+```python
+import math
+
+
+def recurrence(a, b, q, n):
+    """T(1)=1, T(n)=a*T(n/b)+n**q, for n a power of b."""
+    if n == 1:
+        return 1
+    if n % b != 0:
+        raise ValueError("n must be a power of b")
+    return a * recurrence(a, b, q, n // b) + n ** q
+
+
+def recurrence_log(a, b, q, n):
+    """T(1)=1, T(n)=a*T(n/b)+n**q*log2(n), for n a power of b."""
+    if n == 1:
+        return 1
+    if n % b != 0:
+        raise ValueError("n must be a power of b")
+    return a * recurrence_log(a, b, q, n // b) + (n ** q) * (n.bit_length() - 1)
+
+
+def master_case(a, b, q):
+    p = math.log(a, b)
+    if q < p - 1e-12:
+        return 1
+    if abs(q - p) <= 1e-12:
+        return 2
+    return 3
+
+
+assert recurrence(2, 2, 1, 8) == 32
+assert recurrence(1, 2, 0, 16) == 5
+assert recurrence(3, 2, 1, 8) == 65
+assert recurrence(7, 2, 2, 8) == 715
+assert recurrence_log(2, 2, 1, 8) == 56
+assert recurrence(4, 2, 1, 8) == 120
+
+# Merge sort closed form for powers of two.
+for k in range(0, 11):
+    n = 2 ** k
+    assert recurrence(2, 2, 1, n) == n * k + n
+
+# Binary search: log2(n) + 1.
+for k in range(0, 11):
+    n = 2 ** k
+    assert recurrence(1, 2, 0, n) == k + 1
+
+# Linear decrease: T(n) = T(n-1) + n = n(n+1)/2.
+def linear_decrease(n):
+    total = 1
+    for k in range(2, n + 1):
+        total += k
+    return total
+
+
+for n in range(1, 100):
+    assert linear_decrease(n) == n * (n + 1) // 2
+assert linear_decrease(5) == 15
+
+# Master classification of the standard instances.
+assert master_case(2, 2, 1) == 2
+assert master_case(1, 2, 0) == 2
+assert master_case(3, 2, 1) == 1
+assert master_case(7, 2, 2) == 1
+assert master_case(2, 2, 1.5) == 3
+
+# The geometric ratio r = a / b^q determines which term dominates.
+def ratio(a, b, q):
+    return a / (b ** q)
+
+
+assert ratio(2, 2, 1) == 1.0
+assert ratio(2, 2, 0.5) > 1.0       # case 1: leaves dominate
+assert ratio(2, 2, 1.5) < 1.0       # case 3: root dominates
+assert abs(ratio(3, 2, 1) - 1.5) < 1e-12
+assert abs(ratio(7, 2, 2) - 1.75) < 1e-12
+
+# Strassen's exact values at powers of two.
+strassen = [1]
+for k in range(1, 6):
+    n = 2 ** k
+    strassen.append(7 * strassen[-1] + n * n)
+assert strassen == [1, 11, 93, 715, 5261, 37851]
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Floors and ceilings ignored.** $T(n)=T(\lfloor n/2\rfloor)+1$ is not exactly $\log_2 n+1$ for non-powers of two; the difference is at most a constant, so the $\Theta$ class is unchanged, but an exact count must use floors.
+:::
+
+::: {.pitfall}
+**Wrong base case.** A recurrence stated with $T(0)=0$ or $T(2)=c$ shifts the solution by a constant and can change an exact formula; the asymptotic class is usually unchanged, but the constants in a tight bound are not.
+:::
+
+::: {.pitfall}
+**Master theorem without regularity.** Case 3 requires $a f(n/b)\le k f(n)$ for some $k<1$. A driving function whose ratio approaches $1$ does not satisfy the hypothesis, even if it is $\Omega(n^{p+\varepsilon})$.
+:::
+
+::: {.pitfall}
+**Recurrence not of the master form.** $T(n)=T(n-1)+n$ and $T(n)=T(n/3)+T(2n/3)+n$ are not $aT(n/b)+f(n)$ with a single $b$. Unroll or use Akra–Bazzi; applying the master theorem by guessing a $b$ gives a wrong answer.
+:::
+
+::: {.pitfall}
+**Constants absorbed into a false equality.** The master theorem gives $\Theta$, not an exact count. Merge sort's exact value at $n=8$ is $32$, while $n\log n=24$; the extra $n$ is part of the $\Theta(n\log n)$ class.
+:::
+
+::: {.pitfall}
+**Assuming $n$ is a power of $b$.** The recursion-tree formula uses $n=b^L$. For other $n$, the tree is unbalanced at the bottom; the level sum still bounds the cost between constants when $f$ is monotone.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Substitution.** Solve $T(1)=2$, $T(n)=2T(n/2)+3n$ for $n=2^k$.
+
+::: {.solution title="Solution"}
+Guess $T(n)=3n\log_2 n+2n$. Base: $3\cdot1\cdot0+2=2$. Induction: $2(3(n/2)\log(n/2)+n)+3n=3n(\log n-1)+2n+3n=3n\log n+2n$. The $\Theta$ class is $n\log n$.
+:::
+
+**Problem 2 — Master cases.** Classify $T(n)=4T(n/2)+n$, $T(n)=4T(n/2)+n^2$ and $T(n)=4T(n/2)+n^3$.
+
+::: {.solution title="Solution"}
+$p=\log_2 4=2$. First: $q=1<2$, case 1, $\Theta(n^2)$. Second: $q=2=p$, case 2, $\Theta(n^2\log n)$. Third: $q=3>2$, case 3, $\Theta(n^3)$, and regularity holds because $4/2^3=1/2<1$.
+:::
+
+**Problem 3 — Recursion tree.** Give the level costs of $T(n)=3T(n/2)+n^2$ at $n=8$ and the total.
+
+::: {.solution title="Solution"}
+Level 0: $1\cdot8^2=64$. Level 1: $3\cdot4^2=48$. Level 2: $9\cdot2^2=36$. Level 3: $27\cdot1=27$. Total $64+48+36+27=175$. The ratio is $3/4<1$, so the root dominates and the class is $\Theta(n^2)$.
+:::
+
+**Problem 4 — Beyond the theorem.** Solve $T(n)=T(n-1)+2n$ with $T(1)=1$.
+
+::: {.solution title="Solution"}
+Unroll: $T(n)=1+2\sum_{k=2}^{n}k=1+n(n+1)-2=n^2+n-1$. Check $n=3$: $T(1)=1$, $T(2)=1+4=5$, $T(3)=5+6=11=9+3-1$. The growth is $\Theta(n^2)$; the master theorem does not apply.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Recurrence | $T(n)=aT(n/b)+f(n)$, $T(1)=\Theta(1)$; state the domain (powers of $b$). |
+| Merge sort | $T(n)=2T(n/2)+n=n\log n+n$ for powers of two; $\Theta(n\log n)$. |
+| Binary search | $T(n)=T(n/2)+1=\log_2 n+1$; $\Theta(\log n)$. |
+| Recursion tree | Level $i$ has $a^i$ nodes of size $n/b^i$, cost $a^i f(n/b^i)$; $a^L$ leaves. |
+| Master $p$ | $p=\log_b a$; compare $f$ with $n^p$. |
+| Case 1 | $f=O(n^{p-\varepsilon})$: leaves dominate, $\Theta(n^p)$. |
+| Case 2 | $f=\Theta(n^p)$: all levels balance, $\Theta(n^p\log n)$. |
+| Case 3 | $f=\Omega(n^{p+\varepsilon})$ plus regularity: root dominates, $\Theta(f(n))$. |
+| Not covered | $T(n)=T(n-1)+n$; unequal splits; oscillating $f$. |
+| Akra–Bazzi | Integral form for unequal splits; master is the equal-split case. |
+
+::: {.quiz title="Check: merge sort"}
+```json
+{
+  "question": "For T(n) = 2T(n/2) + n with T(1) = 1, what is T(8)?",
+  "options": [
+    {"text": "32", "correct": true, "why": "8·log₂8 + 8 = 24 + 8 = 32; the levels cost 8 + 8 + 8 + 8."},
+    {"text": "24", "correct": false, "why": "24 is n log n without the leaf level's n."},
+    {"text": "64", "correct": false, "why": "That would be 2n log n, double-counting."}
+  ],
+  "hint": "Sum the four levels, including the leaves."
+}
+```
+:::
+
+::: {.quiz title="Check: master cases"}
+```json
+{
+  "question": "T(n) = 7T(n/2) + n². Which master case applies?",
+  "options": [
+    {"text": "Case 1, with p = log₂7 ≈ 2.807 and q = 2 < p", "correct": true, "why": "The leaves dominate; the solution is Θ(n^log₂7)."},
+    {"text": "Case 2, because q = 2", "correct": false, "why": "Case 2 needs q = p; here p ≈ 2.807."},
+    {"text": "Case 3, because n² is a square", "correct": false, "why": "Case 3 needs q > p, which fails."}
+  ],
+  "hint": "Compare the exponent of f with log_b a."
+}
+```
+:::
+
+::: {.quiz title="Check: regularity"}
+```json
+{
+  "question": "Why does case 3 require the regularity condition?",
+  "options": [
+    {"text": "It makes the root's cost dominate every level uniformly", "correct": true, "why": "The geometric sum needs a ratio bounded below 1 for all sufficiently large n."},
+    {"text": "It proves f is polynomial", "correct": false, "why": "The condition does not restrict f to polynomials."},
+    {"text": "It is needed only for b = 2", "correct": false, "why": "It is independent of the base."}
+  ],
+  "hint": "The recursion tree sums a geometric series whose ratio is a·f(n/b)/f(n)."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Merge-sort recurrence and solution?", "back": "T(n) = 2T(n/2) + n with T(1) = 1 gives n log₂n + n for powers of two."},
+    {"front": "Binary-search recurrence and solution?", "back": "T(n) = T(n/2) + 1 gives log₂n + 1, in Θ(log n)."},
+    {"front": "Level cost in a recursion tree?", "back": "aⁱ·f(n/bⁱ), with aⁱ nodes at depth i."},
+    {"front": "What is p in the master theorem?", "back": "p = log_b a, the exponent of the leaf count."},
+    {"front": "Master case 1?", "back": "f = O(n^{p−ε}): leaves dominate, T = Θ(n^p)."},
+    {"front": "Master case 2?", "back": "f = Θ(n^p): every level balances, T = Θ(n^p log n)."},
+    {"front": "Master case 3?", "back": "f = Ω(n^{p+ε}) plus regularity: root dominates, T = Θ(f)."},
+    {"front": "Why doesn't the master theorem solve T(n) = T(n−1) + n?", "back": "The subproblem size decreases by 1, not by a factor b."}
+  ]
+}
+```
+:::
+
+## References
+
+- M. M. Akra, F. Bazzi. “On the solution of linear recurrence equations”. *Computational Optimization and Applications* 10(2), 195–210, 1998. DOI: [10.1023/a:1018373005182](https://doi.org/10.1023/a:1018373005182).

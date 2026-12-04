@@ -1,0 +1,354 @@
+---
+title: "Built-in Collections and Their Costs"
+subtitle: "The documented cost of list, tuple, dict, set and deque operations, with amortised append derived by doubling and front operations proved linear."
+description: "Operation costs for Python's built-in containers, the amortised argument for list append, the linear cost of front insertion, and the hashability requirement."
+toc: true
+toc-depth: 2
+---
+
+Every implementation in this track is built on `list`, `tuple`, `dict`, `set` or `collections.deque`. Choosing between them requires more than knowing that one is "fast": it requires the cost of each operation under a stated model, and the distinction between a worst-case bound, an average-case bound over hash values, and an amortised bound over a sequence of operations. This page states those costs, derives the amortised bound for `list.append`, proves why `insert(0, x)` and `pop(0)` are linear, and explains why dictionaries and sets require hashable keys. The object and aliasing model is assumed from [Objects, References and the Data Model](data-model.qmd); the general amortised method is developed in [Amortised Analysis](../analysis/amortized-analysis.qmd).
+
+## The containers {#containers}
+
+::: {.definition #def-list title="List and tuple"}
+A `list` is a mutable sequence backed by a contiguous array of references. Its length is stored separately from its allocated capacity. A `tuple` is an immutable sequence of references with a fixed length. Indexing `x[i]` reads the reference at offset $i$ in $O(1)$ under the word-RAM model, where reading or writing one word costs one unit.
+:::
+
+::: {.definition #def-hashcoll title="Dict and set"}
+A `dict` is a mutable mapping from hashable keys to values; a `set` is a mutable collection of distinct hashable elements. Both use a hash table: a key's hash selects a bucket, and collisions are resolved by probing or chaining. A `frozenset` is an immutable set. A `Counter` is a `dict` subclass for multiplicities, and a `defaultdict` is a `dict` subclass that supplies a default value for missing keys.
+:::
+
+::: {.definition #def-deque title="Deque"}
+A `collections.deque` is a double-ended queue backed by a fixed-size array of blocks with a head index. Appending or removing at either end updates an index and, when a block boundary is crossed, allocates or releases one block; it does not shift the stored elements.
+:::
+
+The documented costs are summarised below. "Average" for a hash table means averaged over the hash values under the assumption that they are uniformly distributed; it is not a worst-case guarantee. "Amortised" means averaged over a worst-case sequence of operations, with no distributional assumption. Worst-case hash-table operations are $O(n)$ because an adversary can force every key into one bucket.
+
+::: {.ui-scroll}
+| Operation | `list` | `tuple` | `dict` | `set` | `deque` |
+|:--|:--|:--|:--|:--|:--|
+| Index `x[i]` | $O(1)$ | $O(1)$ | — | — | $O(1)$ near an end, $O(n)$ in the middle |
+| `len(x)` | $O(1)$ | $O(1)$ | $O(1)$ | $O(1)$ | $O(1)$ |
+| `x in y` | $O(n)$ | $O(n)$ | $O(1)$ average, $O(n)$ worst | $O(1)$ average, $O(n)$ worst | $O(n)$ |
+| Append at end | amortised $O(1)$ | — | — | — | $O(1)$ |
+| Pop at end | $O(1)$ | — | — | — | $O(1)$ |
+| Insert/pop at front | $O(n)$ | — | — | — | $O(1)$ |
+| Insert/pop in middle | $O(n)$ | — | — | — | $O(n)$ |
+| Iteration | $O(n)$ | $O(n)$ | $O(n)$ | $O(n)$ | $O(n)$ |
+| Copy / slice of length $k$ | $O(k)$ | $O(k)$ | $O(k)$ | $O(k)$ | $O(k)$ |
+| `x[k] = v` | $O(1)$ | — | $O(1)$ average | — | $O(1)$ near an end |
+| Delete `del x[i]` | $O(n)$ | — | $O(1)$ average | $O(1)$ average | $O(n)$ |
+:::
+
+`list.sort` is $O(n\log n)$ comparisons and is stable; `sorted` builds a new list. `heapq` is not a container but a set of functions on a list: `heappush` and `heappop` are $O(\log n)$, `heapify` is $O(n)$, and `nsmallest`/`nlargest` are $O(n\log k)$ for $k$ results. These facts are named for later use; the heap page derives them.
+
+## Sequence costs {#sequences}
+
+Indexing a list is constant time because the reference at offset $i$ is at a fixed address; no traversal is needed. Membership `x in seq` is linear because the only general way to decide equality is to compare candidate elements one by one, and equality can be an arbitrary user-defined method. Slicing `seq[lo:hi]` copies $k=hi-lo$ references, so it is $O(k)$, not $O(1)$: a slice is a new list (or tuple) and the copy is observable through identity.
+
+::: {.proposition #prop-front title="Front operations are linear"}
+For a list of length $n$, `pop(0)` moves $n-1$ references, and `insert(0, x)` moves $n$ references when the list has spare capacity and $n$ plus a reallocation copy otherwise. Any implementation that keeps the elements contiguous must move every element after the insertion or removal point, so the operation is $\Omega(n)$ in the worst case.
+
+::: {.proof}
+The array stores references at offsets $0,\dots,n-1$. Removing offset $0$ leaves a hole that must be filled by shifting the reference at offset $i+1$ to offset $i$ for every $i=0,\dots,n-2$; that is $n-1$ writes. Inserting at offset $0$ shifts every existing reference one position to the right, $n$ writes, and may first copy the whole array to a larger allocation. The information-theoretic argument is the same: the new array differs in all $n$ positions from the old one, and a contiguous representation has no way to record a rotation without touching them.
+:::
+:::
+
+::: {.proposition #prop-deque title="Deque operations at the ends"}
+`append`, `appendleft`, `pop` and `popleft` on a `deque` perform $O(1)$ element moves. Indexed access at offset $i$ costs $O(1)$ when $i$ is within the first or last block and $O(n)$ in the worst case, because the deque must walk its block table.
+
+::: {.proof}
+The deque stores the logical sequence as a circular array of blocks plus a head index and a length. Appending at the right writes at position `(head + len) mod capacity`; appending at the left decrements the head modulo capacity. Neither operation shifts an existing element. When the block table is full, a new table of blocks is allocated and the block pointers are copied, which is $O(\text{number of blocks})$ and occurs only after $\Theta(\text{block size})$ operations; the element moves at the ends remain constant. Indexing offset $i$ must locate the block containing $i$ by walking the block table, which is $O(n/\text{block size})$ in the worst case.
+:::
+:::
+
+## Amortised append {#append}
+
+::: {.theorem #thm-append title="Doubling append is amortised O(1)"}
+Consider a dynamic array that starts empty, stores references contiguously, and on an append with `size == capacity` allocates capacity $2c$ when $c>0$ (and $1$ when $c=0$), copies the $c$ stored references, then writes the new reference. For $m$ appends, the total number of reference writes is at most $3m-1$, so the amortised cost per append is at most $3=O(1)$. The number of reallocations is at most $1+\lceil\log_2 m\rceil$.
+
+::: {.proof}
+Reallocations occur only when the size is a power of two (including size $0$). If the last reallocation copies $2^{k-1}$ references, then $m\le 2^k$, and the total copied over all reallocations is
+$$
+0+1+2+\cdots+2^{k-1}=2^k-1\le 2m-1.
+$$
+The $m$ appends themselves write one reference each, so the total is at most $m+(2m-1)=3m-1$. Dividing by $m$ gives the amortised bound. After $r$ reallocations the capacity is at least $2^{r-1}$ (the first allocation has capacity $1$), and capacity must reach $m$, so $2^{r-1}\le m$ and $r\le 1+\log_2 m$; since $r$ is an integer, $r\le 1+\lceil\log_2 m\rceil$.
+:::
+:::
+
+The bound is tight up to constants: at $m=2^k$ the copied total is $m-1$ and the actual total is $2m-1$, so the average is slightly below $2$, not $1$. A single append can still cost $\Theta(m)$ when it triggers the last copy; the amortised bound is a statement about the sequence, not about every operation. The potential-function proof and the credit interpretation are in [Amortised Analysis](../analysis/amortized-analysis.qmd).
+
+## Front operations {#front}
+
+`insert(0, x)` and `pop(0)` are the standard way to turn a list into a queue, and the standard way to make an $O(n)$ loop. A workload of $n$ appends followed by $n$ `popleft` operations costs $\Theta(n^2)$ on a list: the appends cost $O(n)$ amortised total, but the $n$ removals move $n-1,n-2,\dots,0$ references, a total of $n(n-1)/2$. On a deque the same workload costs $\Theta(n)$ because each end operation is constant.
+
+::: {.example #ex-eight title="Eight operations, exact counts"}
+For the doubling model of [](#thm-append), eight appends have actual costs $1,2,3,1,5,1,1,1$: the resizes occur before appends $1,2,3,5$ and copy $0,1,2,4$ references. The total is $15$, the copied total is $7$, and the largest single append costs $5$. If the same eight elements are then removed from the front with `pop(0)`, the shifts are $7+6+\cdots+1+0=28$, so the list workload costs $15+28=43$ element moves. A deque performs eight appends and eight `popleft`s for $16$ moves. The sequence $1,2,3,1,5,1,1,1$ also shows why a per-operation worst-case bound is loose: the fifth append is five times the first.
+:::
+
+:::: {.diagram #fig-cost module="dsa/python-foundations/collection-costs" title="Element moves for list and deque workloads" height="640"}
+Choose a container and a workload, and move the $n$ slider or use the preset buttons. The plot compares the list model and the deque model on linear or log-log axes; the readouts give the moves at the current $n$ and the fitted exponents. The strip below the plot lists the reallocations of the list append model, with the capacity after each resize and the number of copied references.
+
+::: {.fallback}
+Default list, queue workload, $n=256$: the list performs $511$ append writes (including $255$ copied references) and $256\cdot255/2=32640$ shifts during the `popleft` phase, for $33151$ element moves; the deque performs $512$ moves. The fitted list exponent is $1.860$ over the displayed range $1$ to $256$, and the deque exponent is $1$. For $n=8$ appends, the list costs $15$ moves and a deque costs $8$; the queue workload at $n=8$ costs $43$ on the list and $16$ on the deque.
+:::
+::::
+
+## Hash-based collections {#hash}
+
+A dictionary or set stores an entry in the bucket selected by `hash(key)`. Under simple uniform hashing, the expected number of probes for a lookup is $O(1+\alpha)$, where $\alpha$ is the load factor (entries divided by buckets); the hash-table page derives the chaining and open-addressing bounds. The guarantee in Python's documentation is average $O(1)$ for `dict` and `set` operations and worst-case $O(n)$; the worst case is real, not merely theoretical, because a deterministic hash function can be attacked.
+
+::: {.theorem #thm-hashable title="Keys must be hashable"}
+A `dict` key or `set` element must be hashable: its hash must be stable for the time it is stored, and equal keys must have equal hashes. Lists, dictionaries and sets are unhashable because they are mutable; tuples and frozensets are hashable exactly when all their elements are hashable.
+
+::: {.proof}
+If the hash changes after insertion, a later chained lookup starts at a different bucket and cannot find the entry; open addressing starts its probe sequence there instead, so it has no guarantee either. If equal keys have different hashes, a chained lookup for one examines the wrong bucket and cannot find the other by [](data-model.qmd#thm-eq-hash). A mutable container cannot guarantee a stable hash because its contents can change, so Python marks it unhashable. A tuple's hash combines the hashes of its elements in a fixed order; if an element is unhashable, the combination is undefined, so the tuple is unhashable too.
+:::
+:::
+
+CPython's `dict` preserves insertion order as a language guarantee since Python 3.7. Iteration follows that order, and deleting and reinserting a key moves it to the end. A `set` has no order guarantee; iteration order can change with insertions and is not a specification. `Counter` and `defaultdict` inherit the average costs of `dict` and add work proportional to the number of keys touched.
+
+## CPython storage {#storage}
+
+CPython over-allocates list storage so that most appends do not reallocate. The growth policy is an implementation detail and its factor is not quoted here; the observable fact is that the value returned by `sys.getsizeof` changes far fewer times than the number of appends. The doubling model above is the standard analysis model, not a claim about CPython's exact factor.
+
+::: {.proposition #prop-getsizeof title="Allocation changes are sparse"}
+Let $s_0,s_1,\dots,s_{m-1}$ be the values of `sys.getsizeof` after each of $m$ appends to an initially empty list. The number of indices $i$ with $s_i\neq s_{i-1}$ is at most the number of reallocations, and every reallocation increases capacity, so this number is at most $m-1$. In CPython it is much smaller than $m$ for large $m$ because capacity grows geometrically.
+
+::: {.proof}
+`sys.getsizeof` reports the allocated size of the list object, which changes only when the list is resized. Between resizes the capacity is constant, so consecutive values are equal. Each resize allocates a strictly larger capacity (until the maximum size), hence there are at most $m-1$ changes among $m$ appends. The geometric policy makes the number of resizes logarithmic in $m$, but the exact policy is implementation-specific and is not used in any asymptotic claim on this page.
+:::
+:::
+
+::: {.example #ex-storage title="Qualitative measurement"}
+For $m=1000$ appends to an empty list, a CPython session records the sequence of `sys.getsizeof` values. The sequence contains repeated values; the number of changes is far below $1000$ (the page's Python block asserts only `changes < m` and `changes > 1`, not a fixed count). The important invariant is monotonicity: the allocated size never decreases during appends, and each change is a reallocation, not a per-append cost.
+:::
+
+## Implementation {#implementation}
+
+The block implements the doubling model with counters, compares it with the queue workload on a deque model, asserts the exact eight-operation figures, and checks the documented behaviours of the built-ins. The `sys.getsizeof` check is qualitative: it counts changes and asserts only a bound that does not depend on CPython's growth factor.
+
+```python
+import sys
+from collections import Counter, defaultdict, deque
+
+
+class DynamicArrayModel:
+    """A doubling array that counts reference writes, not wall-clock time."""
+
+    def __init__(self):
+        self.capacity = 0
+        self.items = []
+        self.writes = 0
+        self.copies = 0
+        self.reallocations = 0
+        self.costs = []
+
+    def append(self, value):
+        copied = 0
+        if len(self.items) == self.capacity:
+            self.capacity = 1 if self.capacity == 0 else 2 * self.capacity
+            copied = len(self.items)
+            self.copies += copied
+            self.reallocations += 1
+        self.items.append(value)
+        self.writes += 1 + copied
+        self.costs.append(1 + copied)
+
+
+model = DynamicArrayModel()
+for k in range(8):
+    model.append(k)
+assert model.costs == [1, 2, 3, 1, 5, 1, 1, 1]
+assert model.writes == 15 and model.copies == 7
+assert model.reallocations == 4 and model.capacity == 8
+assert model.writes <= 3 * 8 - 1
+
+# Queue workload: eight appends then eight removals from the front.
+assert model.writes == 15
+shifts = sum(range(8))
+assert shifts == 28
+assert model.writes + shifts == 43
+
+dq = deque(range(8))
+moves = 0
+for _ in range(8):
+    dq.popleft()
+    moves += 1
+assert moves == 8
+assert list(dq) == []
+dq.appendleft(1)
+dq.append(2)
+assert list(dq) == [1, 2]
+
+# CPython's list allocation changes far fewer times than the number of appends.
+sizes = []
+lst = []
+for k in range(1000):
+    lst.append(k)
+    sizes.append(sys.getsizeof(lst))
+changes = sum(1 for i in range(1, len(sizes)) if sizes[i] != sizes[i - 1])
+assert 1 <= changes < len(sizes)
+assert all(sizes[i] >= sizes[i - 1] for i in range(1, len(sizes)))
+assert len(set(sizes)) < len(sizes)
+
+# Dict insertion order and set deduplication.
+d = {}
+for key in ["b", "a", "c"]:
+    d[key] = len(d)
+assert list(d) == ["b", "a", "c"]
+assert list(d.values()) == [0, 1, 2]
+s = {3, 1, 3, 2, 1}
+assert s == {1, 2, 3} and len(s) == 3
+
+# Tuple hashing is defined only when every element is hashable.
+assert isinstance(hash((1, 2, "x")), int)
+try:
+    hash((1, [2]))
+except TypeError:
+    pass
+else:
+    raise AssertionError("a tuple containing a list must be unhashable")
+
+# Counter and defaultdict.
+counts = Counter("abracadabra")
+assert counts["a"] == 5 and counts["b"] == 2
+index = defaultdict(list)
+for position, word in enumerate(["x", "y", "x"]):
+    index[word].append(position)
+assert dict(index) == {"x": [0, 2], "y": [1]}
+assert index["missing"] == []
+
+# Front insertion on a list is linear: the model moves all existing references.
+def insert_front_moves(n):
+    return n * (n - 1) // 2
+
+
+assert insert_front_moves(8) == 28
+assert insert_front_moves(100) == 4950
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Queue built on a list.** `queue.pop(0)` in a loop over $n$ elements moves $n(n-1)/2$ references. Use `collections.deque`, whose `popleft` is constant at the left end.
+:::
+
+::: {.pitfall}
+**Unhashable key.** A list, dict or set cannot be a dictionary key. A tuple containing a list is unhashable as well; convert the inner sequence to a tuple or use a different key.
+:::
+
+::: {.pitfall}
+**Mutating a key after insertion.** A custom object whose hash depends on a mutable field becomes unfindable after the field changes. Keep hash-relevant fields immutable, or remove and reinsert the key under its new hash.
+:::
+
+::: {.pitfall}
+**Iteration while mutating.** Adding or removing dictionary keys during iteration raises `RuntimeError` because the table's size changes. Iterate over a copy (`list(d.items())`) or collect the changes and apply them after the loop.
+:::
+
+::: {.pitfall}
+**Assuming set order.** Set iteration order is unspecified and can change when elements are added. Sorting the result is the only portable way to obtain a deterministic order.
+:::
+
+::: {.pitfall}
+**Slicing is a copy.** `seq[:]` allocates a new container and is $O(n)$; it is not a constant-time view. `memoryview` and NumPy slices are different objects with different semantics.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Amortised append.** A doubling array starts empty and performs $m=10$ appends. Give the actual cost of each append, the total, and the amortised cost per append. Compare with the bound of [](#thm-append).
+
+::: {.solution title="Solution"}
+Resizes occur before appends $1,2,3,5,9$, copying $0,1,2,4,8$ references. Costs: $1,2,3,1,5,1,1,1,9,1$; total $25$. The bound is $3m-1=29$, so the total is within it. The average is $2.5$, and the maximum single cost is $9$.
+:::
+
+**Problem 2 — Queue cost.** For $n=6$, compare the number of element moves for the sequence "six appends then six popleft" on a list model and on a deque.
+
+::: {.solution title="Solution"}
+List: append costs for six elements are $1,2,3,1,5,1$, total $13$; the removals shift $5+4+3+2+1+0=15$, so $28$ moves. Deque: six appends plus six `popleft`s, $12$ moves. The list is quadratic in general; the deque is linear.
+:::
+
+**Problem 3 — Hash contract.** Explain why `d = {[1]: "x"}` fails and why `d = {(1, [2]): "x"}` fails, while `d = {(1, 2): "x"}` succeeds.
+
+::: {.solution title="Solution"}
+A list is mutable and unhashable, so it cannot be a key. A tuple is hashable only if every element is hashable; the inner list makes `(1, [2])` unhashable. `(1, 2)` contains two immutable integers, so its hash is defined and stable, and the dictionary insertion succeeds.
+:::
+
+**Problem 4 — `getsizeof`.** Why does a single `sys.getsizeof` value not determine the number of elements in a list?
+
+::: {.solution title="Solution"}
+`sys.getsizeof` reports allocated capacity, not length. A list with length $5$ and capacity $8$ and a list with length $6$ and capacity $8$ can report the same size, and a list with length $9$ reports a larger capacity. The value changes only at reallocations, which occur at capacity boundaries.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| List index | $O(1)$: contiguous references and an offset. |
+| List append | Amortised $O(1)$; a doubling model copies at most $2m-1$ references over $m$ appends. |
+| List front | `insert(0)`/`pop(0)` move $\Theta(n)$ references. |
+| Tuple | Immutable sequence; $O(1)$ index, $O(k)$ slice; hashable iff every element is. |
+| Dict/set | Average $O(1)$ lookup and update, worst $O(n)$; keys must be hashable. |
+| Dict order | Insertion order is guaranteed; deletion and reinsertion moves a key to the end. |
+| Deque | $O(1)$ at both ends; $O(n)$ indexed access in the middle. |
+| `getsizeof` | Reports capacity, changes only at reallocations, not per element. |
+| Heapq | `heappush`/`heappop` $O(\log n)$, `heapify` $O(n)$; a list used as a heap. |
+
+::: {.quiz title="Check: append"}
+```json
+{
+  "question": "Eight appends to an empty doubling array: what is the total number of reference writes?",
+  "options": [
+    {"text": "15", "correct": true, "why": "The appends write 8 references and the resizes copy 0+1+2+4 = 7, for 15."},
+    {"text": "8", "correct": false, "why": "This counts only the new references, not the copies during reallocation."},
+    {"text": "28", "correct": false, "why": "28 is the number of shifts for eight front removals, not eight appends."}
+  ],
+  "hint": "Resizes occur before appends 1, 2, 3 and 5."
+}
+```
+:::
+
+::: {.quiz title="Check: front operations"}
+```json
+{
+  "question": "Why is `list.pop(0)` linear while `deque.popleft()` is constant?",
+  "options": [
+    {"text": "A list is contiguous, so removing the first element shifts all later references; a deque updates a head index.", "correct": true, "why": "The contiguous representation has no gap at the front, while the deque's ring buffer does."},
+    {"text": "A list stores larger objects than a deque", "correct": false, "why": "Both store references; object size is irrelevant to the shift count."},
+    {"text": "A deque sorts its elements", "correct": false, "why": "A deque preserves order and does not sort."}
+  ],
+  "hint": "Consider the physical layout, not the element type."
+}
+```
+:::
+
+::: {.quiz title="Check: hashability"}
+```json
+{
+  "question": "Which object can be a dictionary key?",
+  "options": [
+    {"text": "`(1, 2)`", "correct": true, "why": "A tuple of immutable, hashable elements has a stable hash."},
+    {"text": "`[1, 2]`", "correct": false, "why": "Lists are mutable and unhashable."},
+    {"text": "`(1, [2])`", "correct": false, "why": "The tuple is unhashable because it contains a list."}
+  ],
+  "hint": "Hashability is recursive for tuples."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Cost of list indexing?", "back": "O(1): contiguous references plus an offset."},
+    {"front": "Cost of list append?", "back": "Amortised O(1); a resize can copy the whole array, but resizes are geometric."},
+    {"front": "Cost of `pop(0)` on a list of length n?", "back": "Θ(n): n − 1 references shift left."},
+    {"front": "Why is a deque constant at both ends?", "back": "It stores blocks with a head index; end operations update indices instead of shifting elements."},
+    {"front": "Average versus amortised?", "back": "Average is over hash values or inputs; amortised is over a worst-case operation sequence."},
+    {"front": "What does `getsizeof` measure for a list?", "back": "Allocated capacity in bytes, not the number of elements."},
+    {"front": "Does `dict` preserve insertion order?", "back": "Yes, as a language guarantee since Python 3.7."},
+    {"front": "When is a tuple hashable?", "back": "Exactly when every element is hashable."}
+  ]
+}
+```
+:::

@@ -309,6 +309,7 @@ figure.quarto-float, #quarto-document-content figure.figure {
   .ls-meta-label { min-width: 100%; }
   .ls-pn { grid-template-columns: minmax(0, 1fr); }
   .ls-pn-link.is-next { grid-column: 1; text-align: left; }
+  .ls-connections .ls-chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 }
 
 /* Concept tags (catalog `tags`), e.g. "Python": a mono label with a leading glyph, neutral in both schemes. */

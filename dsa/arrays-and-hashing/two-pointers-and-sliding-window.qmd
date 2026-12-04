@@ -1,0 +1,445 @@
+---
+title: "Two Pointers and Sliding Window"
+subtitle: "Monotone predicates, the pair-sum and window invariants, proved linear-time scans, and the inputs on which the technique fails."
+description: "Correctness proofs for pair sum on sorted arrays, longest substring without repeats and minimum covering window; the amortised pointer argument; fixed versus variable windows; failure cases."
+toc: true
+toc-depth: 2
+---
+
+Two pointers replace a quadratic enumeration of intervals with a single scan in which each pointer moves in one direction. The replacement is valid only when the predicate is monotone: when a window fails, every larger window containing it must also fail (or every smaller one must succeed). This page states that condition, proves the three standard algorithms under it, derives the $O(n)$ bound from the total pointer movement, and gives inputs where the monotonicity fails. The cost model is the word-RAM; $n$ is the sequence length and windows are half-open $[l,r)$. String characters are compared in $O(1)$.
+
+## Definitions {#definitions}
+
+::: {.definition #def-window title="Window and feasible window"}
+A **window** of a sequence $a$ is a contiguous range $[l,r)$ with $0\le l\le r\le n$; its length is $r-l$ and its content is $a[l:r]$. A predicate $F(l,r)$ on windows is **feasible** when it is true.
+
+$F$ is **monotone increasing in the window** if $F(l,r)$ and $l'\le l\le r\le r'$ imply $F(l',r')$: enlarging a feasible window keeps it feasible. It is **monotone decreasing** if shrinking a feasible window keeps it feasible.
+:::
+
+::: {.definition #def-twoptr title="Two-pointer scan"}
+A **two-pointer scan** maintains indices $l\le r$ and repeatedly performs one of: advance $r$ by one (expand), advance $l$ by one (shrink), or stop. The algorithm is correct for a predicate $F$ if the maintained window and the discarded windows together cover every candidate solution, and it is linear if each index advances at most $n$ times.
+:::
+
+## Pair sum on a sorted array {#pair-sum}
+
+::: {.theorem #thm-pair title="Pair sum in a sorted array"}
+Let $a_0\le a_1\le\cdots\le a_{n-1}$ and let $t$ be a target. The procedure below returns indices $i<j$ with $a_i+a_j=t$, or reports that none exist, using at most $n-1$ comparisons.
+
+```text
+l = 0; r = n - 1
+while l < r:
+    s = a[l] + a[r]
+    if s == t: return (l, r)
+    if s < t: l = l + 1
+    else: r = r - 1
+return none
+```
+
+::: {.proof title="Proof by the eliminated-pair invariant"}
+The invariant is: if a solution exists, a solution exists inside $[l,r]$.
+
+*Initialisation:* $[l,r]=[0,n-1]$ is the whole array.
+
+*Maintenance:* suppose $s=a_l+a_r<t$. For every $j\le r$, sortedness gives $a_l+a_j\le a_l+a_r<t$, so no pair with first index $l$ sums to $t$; every solution in $[l,r]$ must have first index $>l$, hence lies in $[l+1,r]$. If $s>t$, for every $i\ge l$, $a_i+a_r\ge a_l+a_r>t$, so no solution uses $r$; every solution lies in $[l,r-1]$. If $s=t$ the pair is returned.
+
+*Termination:* each iteration increments $l$ or decrements $r$, so at most $n-1$ iterations occur; if the loop ends with $l\ge r$ no pair remains, and by the invariant none existed.
+:::
+:::
+
+The sortedness hypothesis is essential. On $a=(3,2,1)$ and $t=3$, the scan computes $a_0+a_2=4>3$, moves $r$ to $1$, computes $5>3$, moves $r$ to $0$, and stops; the valid pair $(1,2)$ with $a_1+a_2=3$ was eliminated. Sorting first costs $\Theta(n\log n)$, which is worse than the $\Theta(n^2)$ scan only for small $n$; for one query, sorting is not worthwhile unless the array is already sorted.
+
+## Longest substring without repeats {#longest-unique}
+
+::: {.theorem #thm-unique title="Longest distinct window"}
+For a string $s$ of length $n$, the following scan returns the length and position of a longest substring with pairwise distinct characters in $O(n)$ time with a hash set.
+
+```text
+seen = empty set; l = 0; best = 0
+for r = 0 to n - 1:
+    while s[r] in seen: remove s[l]; l = l + 1
+    add s[r] to seen
+    best = max(best, r - l + 1)
+return best
+```
+
+::: {.proof title="Proof of the invariant and maximality"}
+The invariant at the start of iteration $r$ is that $s[l:r]$ has distinct characters. When $s[r]$ is already present, it occurs at some position $p\in[l,r)$; removing characters from the left until $l=p+1$ restores distinctness, and the loop stops at the first such $p$ (the previous occurrence). Adding $s[r]$ then keeps the window distinct.
+
+For the fixed right end $r$, a distinct window ending at $r$ cannot start at or before $p$, because it would contain both occurrences of $s[r]$. The smallest admissible start is $p+1$, which is exactly the value the loop reaches; it gives the longest distinct window ending at $r$. Every distinct window has some right end $r$, so taking the maximum over $r$ gives the global longest. Each index enters and leaves the set once, so the loop runs in $O(n)$ expected time.
+:::
+:::
+
+The set operations are expected $O(1)$; with a deterministic balanced tree the bound becomes $O(n\log n)$. A common variant stores the last position of each character and sets $l=\max(l,\text{last}[s_r]+1)$ directly; it is the same argument with the while loop replaced by one lookup.
+
+## Minimum covering window {#min-window}
+
+::: {.theorem #thm-min-window title="Minimum window covering a multiset"}
+Let $t$ be a pattern and let $\operatorname{need}(c)$ be the multiplicity of character $c$ in $t$. The scan below returns a shortest substring $s[l:r]$ containing every character $c$ at least $\operatorname{need}(c)$ times, or reports that none exists, in $O(n+\lvert t\rvert)$ expected time.
+
+```text
+need = counts of t; have = empty counts; missing = len(t); l = 0
+for r = 0 to n - 1:
+    add s[r] to have; if have[s[r]] <= need[s[r]]: missing -= 1
+    while missing == 0:
+        record window [l, r+1) if shorter than best
+        remove s[l] from have; if have[s[l]] < need[s[l]]: missing += 1
+        l = l + 1
+return best
+```
+
+::: {.proof title="Proof"}
+Call a window **covering** if every character $c$ occurs at least $\operatorname{need}(c)$ times in it. The counter `missing` equals $\sum_c\max(0,\operatorname{need}(c)-\operatorname{have}(c))$: adding a character that is still needed decreases it, and removing one below its requirement increases it. Hence `missing == 0` exactly when the window is covering.
+
+For a fixed right end $r$, covering is monotone under extension on the left: if $[l,r]$ covers, every $[l',r]$ with $l'\le l$ also covers. The inner loop removes from the left while the window covers, so it stops at the smallest $l$ for which $[l,r]$ covers; that is the shortest covering window ending at $r$. Every covering window has some right end, so the recorded minimum over all $r$ is global. Each index is added once and removed at most once; the counters are $O(1)$ per step, giving $O(n+\lvert t\rvert)$.
+:::
+:::
+
+Covering a multiset is a counting predicate, not a sum predicate: the proof uses only that counts increase when characters are added, so it remains valid for arbitrary characters and does not depend on any order among them.
+
+## Fixed windows and the amortised bound {#amortised}
+
+::: {.proposition #prop-fixed title="Fixed-size window sums"}
+For an array $a$ and a width $k$, the sums of all windows $[i,i+k)$ can be computed in $O(n)$ time by
+$$
+S_{i+1}=S_i-a_i+a_{i+k},
+$$
+starting from $S_0=\sum_{j<k}a_j$. Each step uses one subtraction and one addition, so the total is $2(n-k)$ arithmetic operations and no window is re-summed.
+
+::: {.proof title="Derivation"}
+The window $[i+1,i+k+1)$ is obtained from $[i,i+k)$ by removing $a_i$ and adding $a_{i+k}$. Expanding the definition,
+$$
+S_{i+1}=\sum_{j=i+1}^{i+k}a_j=\sum_{j=i}^{i+k-1}a_j-a_i+a_{i+k}=S_i-a_i+a_{i+k}.
+$$
+The initial sum costs $k-1$ additions; the remaining $n-k$ windows cost two operations each.
+:::
+:::
+
+::: {.theorem #thm-linear title="Linear time from monotone pointer movement"}
+In a two-pointer scan in which $l$ and $r$ never decrease and each is bounded by $n$, the total number of iterations is at most $2n$. If each iteration performs $O(1)$ work plus expected $O(1)$ hash operations, the scan is $O(n)$ expected time and $O(n)$ space in the worst case for the auxiliary map or set.
+
+::: {.proof title="Proof"}
+Initially $l=r=0$. Each iteration advances exactly one of $l,r$ by one, and neither ever moves backwards. The pair $(l,r)$ therefore takes at most $2n+1$ distinct values before reaching $l=r=n$, so the number of iterations is at most $2n$. Summing the per-iteration cost gives the bound.
+:::
+:::
+
+The bound counts pointer moves, not comparisons of window contents. The longest-distinct and minimum-window scans do $O(1)$ dictionary work per move; an implementation that copies the window or recomputes its sum would add a factor of $n$.
+
+## Worked example {#example}
+
+**Pair sum.** On $a=(1,2,3,4,6)$ with $t=8$: $l=0,r=4$ gives $1+6=7<8$, so $l=1$; then $2+6=8$ and the pair is $(1,4)$.
+
+**Longest distinct.** On `abcabcbb`: the window grows to `abc` (length 3); at the second `a`, $l$ advances past the first `a`; the window becomes `bca`, then `cab`, then `abc`; at the second `b`, $l$ advances past the first `b`; the window is `cb`, then `b`; the best length is $3$ (`abc`).
+
+**Minimum cover.** On `ADOBECODEBANC` with pattern `ABC`, the first cover is `ADOBEC` (length 6), then shrinking gives `DOBEC`; the scan later reaches `BANC` (length 4), which is minimal. The answer is `BANC`.
+
+**Fixed window.** On $a=(2,1,5,1,3,2)$ with $k=3$: the initial sum is $8$; sliding gives $1+5+1=7$, $5+1+3=9$, $1+3+2=6$; the maximum is $9$ starting at index $2$.
+
+## Diagrams {#diagrams}
+
+:::: {.diagram #fig-window module="dsa/arrays-and-hashing/window-stepper" title="Pair sum, longest distinct window and minimum covering window" height="620"}
+The default mode is pair sum on $(1,2,3,4,6)$ with target $8$. Blue marks the current window or the right pointer, amber the left pointer, and green the best result found. Switching mode changes the sequence and the maintained quantity.
+
+::: {.fallback}
+Pair-sum default: $a=(1,2,3,4,6)$, $t=8$, result $(1,4)$ with $2+6=8$. Longest-distinct preset `abcabcbb` gives length $3$ (`abc`). Minimum-cover preset `ADOBECODEBANC` with `ABC` gives `BANC`, length $4$.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+from collections import Counter, defaultdict
+import random
+
+
+def pair_sum_sorted(a: list[int], target: int) -> tuple[int, int] | None:
+    """Return (i, j), i < j, with a[i] + a[j] == target, or None."""
+    l, r = 0, len(a) - 1
+    while l < r:
+        total = a[l] + a[r]
+        if total == target:
+            return (l, r)
+        if total < target:
+            l += 1
+        else:
+            r -= 1
+    return None
+
+
+def longest_unique(s: str) -> tuple[int, str]:
+    """Length and text of a longest substring with distinct characters."""
+    seen: set[str] = set()
+    l = 0
+    best = 0
+    best_start = 0
+    for r, ch in enumerate(s):
+        while ch in seen:
+            seen.remove(s[l])
+            l += 1
+        seen.add(ch)
+        if r - l + 1 > best:
+            best = r - l + 1
+            best_start = l
+    return best, s[best_start:best_start + best]
+
+
+def min_window(s: str, t: str) -> str | None:
+    """Shortest substring of s covering every character of t with its multiplicity."""
+    if not t:
+        return ""
+    need = Counter(t)
+    have: Counter[str] = Counter()
+    missing = len(t)
+    l = 0
+    best: tuple[int, int] | None = None
+    for r, ch in enumerate(s):
+        if ch in need:
+            have[ch] += 1
+            if have[ch] <= need[ch]:
+                missing -= 1
+        while missing == 0:
+            if best is None or r - l + 1 < best[1] - best[0]:
+                best = (l, r + 1)
+            left = s[l]
+            if left in need:
+                have[left] -= 1
+                if have[left] < need[left]:
+                    missing += 1
+            l += 1
+    return None if best is None else s[best[0]:best[1]]
+
+
+def max_fixed_sum(a: list[int], k: int) -> int | None:
+    """Maximum sum of a window of width k, or None when k is out of range."""
+    if k <= 0 or k > len(a):
+        return None
+    current = sum(a[:k])
+    best = current
+    for i in range(k, len(a)):
+        current += a[i] - a[i - k]
+        if current > best:
+            best = current
+    return best
+
+
+# --- exact worked values ---------------------------------------------------------------
+assert pair_sum_sorted([1, 2, 3, 4, 6], 8) == (1, 4)
+assert pair_sum_sorted([1, 2, 3], 7) is None
+assert longest_unique("abcabcbb") == (3, "abc")
+assert longest_unique("bbbbb") == (1, "b")
+assert longest_unique("") == (0, "")
+assert min_window("ADOBECODEBANC", "ABC") == "BANC"
+assert min_window("a", "aa") is None
+assert min_window("abc", "") == ""
+assert max_fixed_sum([2, 1, 5, 1, 3, 2], 3) == 9
+assert max_fixed_sum([1, 2], 3) is None
+
+# --- pair sum against a quadratic oracle ------------------------------------------------
+rng = random.Random(11)
+for _ in range(200):
+    n = rng.randint(0, 12)
+    a = sorted(rng.randint(-9, 9) for _ in range(n))
+    target = rng.randint(-12, 12)
+    got = pair_sum_sorted(a, target)
+    brute = None
+    for i in range(n):
+        for j in range(i + 1, n):
+            if a[i] + a[j] == target:
+                brute = (i, j)
+                break
+        if brute:
+            break
+    if brute is None:
+        assert got is None
+    else:
+        assert got is not None and a[got[0]] + a[got[1]] == target
+
+# --- longest distinct against a cubic oracle --------------------------------------------
+def brute_longest(s: str) -> int:
+    best = 0
+    for i in range(len(s)):
+        seen: set[str] = set()
+        for j in range(i, len(s)):
+            if s[j] in seen:
+                break
+            seen.add(s[j])
+            best = max(best, j - i + 1)
+    return best
+
+
+for _ in range(200):
+    n = rng.randint(0, 16)
+    s = "".join(rng.choice("abcd") for _ in range(n))
+    length, text = longest_unique(s)
+    assert length == brute_longest(s)
+    assert len(set(text)) == len(text) == length
+
+# --- minimum window against a quadratic oracle ------------------------------------------
+def brute_min_window(s: str, t: str) -> str | None:
+    if not t:
+        return ""
+    need = Counter(t)
+    best = None
+    for i in range(len(s)):
+        for j in range(i + 1, len(s) + 1):
+            have = Counter(s[i:j])
+            if all(have[c] >= need[c] for c in need):
+                if best is None or j - i < len(best):
+                    best = s[i:j]
+    return best
+
+
+for _ in range(120):
+    n = rng.randint(0, 10)
+    s = "".join(rng.choice("abc") for _ in range(n))
+    t = "".join(rng.choice("ab") for _ in range(rng.randint(0, 3)))
+    got = min_window(s, t)
+    want = brute_min_window(s, t)
+    assert (got is None) == (want is None)
+    if got is not None:
+        assert len(got) == len(want)
+
+# --- fixed window against a direct sum ---------------------------------------------------
+for _ in range(150):
+    n = rng.randint(1, 12)
+    a = [rng.randint(-9, 9) for _ in range(n)]
+    k = rng.randint(1, n)
+    want = max(sum(a[i:i + k]) for i in range(n - k + 1))
+    assert max_fixed_sum(a, k) == want
+
+# --- pointer-movement bound --------------------------------------------------------------
+def longest_unique_moves(s: str) -> int:
+    seen: set[str] = set()
+    l = 0
+    moves = 0
+    for ch in s:
+        while ch in seen:
+            seen.remove(s[l])
+            l += 1
+            moves += 1
+        seen.add(ch)
+        moves += 1
+    return moves
+
+
+for _ in range(100):
+    s = "".join(rng.choice("abcde") for _ in range(rng.randint(0, 20)))
+    assert longest_unique_moves(s) <= 2 * len(s)
+```
+
+## Complexity and comparison {#costs}
+
+| Problem | Sorted input | Time | Extra space | Key condition |
+|:--|:--|:--|:--|:--|
+| Pair sum | required | $O(n)$ after sorting | $O(1)$ | sortedness |
+| Longest distinct window | not needed | $O(n)$ expected | $O(\lvert\Sigma\rvert)$ | distinctness is monotone under shrinking |
+| Minimum covering window | not needed | $O(n+\lvert t\rvert)$ expected | $O(\lvert\Sigma\rvert)$ | counts only increase on extension |
+| Fixed window sum | not needed | $O(n)$ | $O(1)$ | fixed width |
+| Brute force pair sum | any | $O(n^2)$ | $O(1)$ | none |
+| Brute force minimum window | any | $O(n^2)$ windows plus counting | $O(\lvert\Sigma\rvert)$ | none |
+
+The linear claims are all of the form “each index moves once”. They do not follow from the window being small at any single step.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Unsorted pair sum.** [](#thm-pair) depends on sortedness at both ends. On $(3,2,1)$ with target $3$ the scan eliminates index $1$ before it can pair with index $2$. Sort first, or use a hash set of complements.
+:::
+
+::: {.pitfall}
+**Negative values in a sum window.** A scan that maintains “window sum $\le k$” and shrinks whenever the sum exceeds $k$ is invalid with negative entries. On $a=(2,-3,2)$ and $k=1$, the full array sums to $1$ and is the longest valid window, but the scan discards the first element when it sees $2>1$ and never considers the full range. The running sum can decrease when the window grows, so the predicate is not monotone.
+:::
+
+::: {.pitfall}
+**Shrinking only once.** The minimum-window algorithm must keep shrinking while the window covers. A single `if` instead of `while` records a non-minimal window and can leave `missing` at zero for a window that is no longer minimal. The proof's “smallest $l$ for this $r$” depends on exhausting the shrink loop.
+:::
+
+::: {.pitfall}
+**Window width larger than the input.** With $k>n$ the fixed-window loop has no valid window; returning `0` as a maximum is wrong when all values are negative. Return `None` or raise, and state the convention.
+:::
+
+::: {.pitfall}
+**Counting characters instead of multiplicities.** For a pattern with repeated characters, a set of required characters is insufficient: `t = "aab"` needs two `a`s. The `need`/`have` counters, not a set, are what make [](#thm-min-window) correct.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Pair sum trace.** Run [](#thm-pair) on $a=(-3,-1,2,4,7)$ with target $6$. Give every comparison and the final pair.
+
+::: {.solution title="Solution"}
+$l=0,r=4$: $-3+7=4<6$, so $l=1$. $l=1,r=4$: $-1+7=6$; the pair is $(1,4)$ after two comparisons.
+:::
+
+**Problem 2 — Longest distinct with a repeat.** For `abba`, give the window after each character and the best length.
+
+::: {.solution title="Solution"}
+`a` → `a` (1); `ab` (2); the second `b` is a repeat, so remove `a` and then `b`, leaving `b`; `abb` → window `bb` is invalid, so remove the first `b`, leaving `b`, then add `a` giving `ba` (2). Best length $2$; one longest substring is `ab` or `ba`.
+:::
+
+**Problem 3 — Minimum cover with multiplicities.** For $s=$ `aaflonb`, $t=$ `aab`, find the minimum window.
+
+::: {.solution title="Solution"}
+The window must contain two `a`s and one `b`. The first cover is `aaflonb` (two initial `a`s plus the final `b`); shrinking from the left removes the first `a`, leaving only one `a`, so the window is minimal at length $7$: the whole string. A set-based check would accept `aflonb` with one `a`, which is wrong.
+:::
+
+**Problem 4 — Fixed-window arithmetic.** For $a=(4,-1,3,2,-2)$ and $k=2$, list the window sums and the maximum.
+
+::: {.solution title="Solution"}
+Windows: $4-1=3$, $-1+3=2$, $3+2=5$, $2-2=0$. The recurrence gives $3\to3-4+3=2\to2-(-1)+2=5\to5-3+(-2)=0$. The maximum is $5$ at index $2$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Two-pointer condition | the predicate is monotone in the window, so discarded windows cannot contain a solution. |
+| Pair sum | sorted array; $a_l+a_r<t$ discards $l$, $>t$ discards $r$; at most $n-1$ comparisons. |
+| Longest distinct | maintain a set; move $l$ past the previous occurrence of $s_r$; each index enters and leaves once. |
+| Minimum cover | `need`/`have` multiplicities and a `missing` counter; shrink while `missing == 0`. |
+| Fixed window | $S_{i+1}=S_i-a_i+a_{i+k}$; $2(n-k)$ arithmetic operations. |
+| Linear bound | each pointer advances at most $n$, so at most $2n$ iterations. |
+| Failure | unsorted pair sum; negative values for sum windows; non-monotone predicates generally. |
+
+::: {.quiz title="Check: pair sum"}
+```json
+{
+  "question": "In a sorted array, a[l] + a[r] < target. Which index can be eliminated?",
+  "options": [
+    {"text": "l, because every pair with first index l is too small", "correct": true, "why": "For all j ≤ r, a[l] + a[j] ≤ a[l] + a[r] < target."},
+    {"text": "r, because the largest remaining value is too small", "correct": false, "why": "r pairs with the largest values; it is l that cannot reach the target."},
+    {"text": "Both l and r", "correct": false, "why": "Only the left endpoint is ruled out by this comparison; r may still pair with a larger left value."}
+  ],
+  "hint": "Use sortedness to compare every partner of a[l] with a[r]."
+}
+```
+:::
+
+::: {.quiz title="Check: monotonicity"}
+```json
+{
+  "question": "Why does the minimum covering window shrink while the window covers?",
+  "options": [
+    {"text": "Covering is monotone under extension: removing from the left can only lose characters", "correct": true, "why": "While the counts still meet the requirement, the window remains covering, so a shorter window is available."},
+    {"text": "The window sum must stay below a threshold", "correct": false, "why": "Covering is a multiplicity predicate, not a sum bound."},
+    {"text": "The right pointer has reached the end", "correct": false, "why": "Shrinking happens at every right end where the window covers, not only at the end."}
+  ],
+  "hint": "If a window covers, does a larger window that contains it also cover?"
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "When is a two-pointer scan valid?", "back": "When the window predicate is monotone, so a discarded window cannot hide a solution."},
+    {"front": "Pair-sum elimination rule?", "back": "Sorted: sum < target discards l; sum > target discards r."},
+    {"front": "Longest distinct invariant?", "back": "s[l:r] has distinct characters; on a repeat, move l past the previous occurrence."},
+    {"front": "Minimum-cover counter?", "back": "missing = number of required character occurrences not yet satisfied; shrink while it is zero."},
+    {"front": "Fixed-window recurrence?", "back": "S(i+1) = S(i) − a[i] + a[i+k]."},
+    {"front": "Why O(n) for two pointers?", "back": "l and r never decrease and are bounded by n, so at most 2n moves."},
+    {"front": "A failure with negatives?", "back": "Longest window with sum ≤ k on (2,−3,2), k = 1: shrinking at the first 2 loses the full valid window."},
+    {"front": "Why multiplicities in min window?", "back": "A pattern such as aab needs two a's; a set would accept one."}
+  ]
+}
+```
+:::

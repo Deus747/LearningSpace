@@ -1,0 +1,408 @@
+---
+title: "Linked Lists"
+subtitle: "Singly, doubly and circular lists, sentinels, iterative reversal, Floyd's cycle detection and merging, with loop invariants and exact pointer costs."
+description: "Node-based lists specified by their invariants: reversal and merge proofs, the tortoise-and-hare meeting and cycle-start argument, and the memory-locality trade-off against arrays."
+toc: true
+toc-depth: 2
+---
+
+A linked list stores each element in a node that also holds a reference to the next node (and, in a doubly linked list, the previous one). The structure trades the array's address arithmetic for explicit links: inserting or deleting a node given its predecessor is $O(1)$, but reaching position $i$ costs $i$ link traversals, and the nodes need not be contiguous. This page proves the two pointer algorithms whose loop invariants are delicate — iterative reversal and Floyd's cycle detection — and derives the exact number of link updates. The cost model is the word-RAM with $O(1)$ per node access; $n$ is the number of nodes and lists are singly linked unless stated.
+
+## Definitions {#definitions}
+
+::: {.definition #def-node title="Singly linked list"}
+A **node** is a record with a `value` field and a `next` field that is either another node or `null`. A **singly linked list** is a pair $(head, n)$ where following `next` from $head$ visits exactly $n$ distinct nodes and then reaches `null`. The list is **circular** if the last node's `next` is an earlier node instead of `null`; the first node of the cycle is its **entry**, the number of nodes before it is $\mu$, and the number of nodes in it is $\lambda$.
+:::
+
+::: {.definition #def-doubly title="Doubly linked list and sentinels"}
+A **doubly linked list** adds a `prev` field with `prev.next == node` and `next.prev == node` for every adjacent pair. A **sentinel** is a distinguished node that is not an element: a header sentinel's `next` is the first element (or itself when empty), and a tail sentinel's `prev` is the last. Sentinels remove the empty-list and first/last special cases from insertion and deletion.
+:::
+
+::: {.definition #def-listcost title="Cost model for lists"}
+Reaching the node at position $i$ from the head costs $i+1$ node visits. Inserting or deleting a node when a reference to its predecessor is already held costs $O(1)$ pointer updates. A search by value costs the number of nodes visited until the match. A list of $n$ nodes uses $\Theta(n)$ node objects; each node has one value and one or two references in addition to the object header.
+:::
+
+## Reversal {#reversal}
+
+::: {.theorem #thm-reverse title="Iterative reversal"}
+The procedure below reverses a singly linked list in one pass, uses $O(1)$ extra words, and performs exactly one `next` rewrite per node.
+
+```text
+prev = null; curr = head
+while curr != null:
+    next = curr.next
+    curr.next = prev
+    prev = curr
+    curr = next
+head = prev
+```
+
+::: {.proof title="Proof by loop invariant"}
+The invariant at the top of each iteration is:
+
+1. `prev` heads the reversal of the nodes already processed, terminated by `null`;
+2. `curr` heads the unprocessed suffix, which is still in its original order;
+3. the two parts together contain every original node exactly once.
+
+*Initialisation:* no node is processed, `prev = null`, and `curr = head` heads the whole list.
+
+*Maintenance:* let `next` be `curr.next` before the rewrite. After `curr.next = prev`, `curr` becomes the new head of the reversed prefix and the suffix starts at `next`; advancing `prev = curr` and `curr = next` restores the invariant.
+
+*Termination:* `curr` reaches `null` after exactly $n$ iterations, so the processed prefix is the whole list and `prev` is its reversal. Each iteration reads and writes one `next` pointer, giving $n$ rewrites and $O(n)$ time.
+:::
+:::
+
+The order of the three assignments matters. Writing `curr.next = prev` before saving `next` loses the rest of the list; saving `next` first is the invariant's maintenance step. A recursive reversal has the same pointer updates but uses $\Theta(n)$ stack frames and fails on lists longer than the recursion limit.
+
+## Cycle detection {#cycles}
+
+::: {.theorem #thm-floyd title="Tortoise and hare"}
+Run two pointers from the head, one advancing one node per step and the other two. If the list is acyclic the fast pointer reaches `null` in at most $\lceil n/2\rceil$ steps. If it contains a cycle, the pointers meet after at most $\mu+\lambda$ steps; after a meeting, resetting one pointer to the head and advancing both one step at a time makes them meet at the cycle entry after exactly $\mu$ further steps.
+
+::: {.proof title="Proof of the meeting and the entry"}
+Let $\mu$ be the number of nodes before the cycle and $\lambda$ the cycle length. Distance is measured from the head along `next`. For $t\ge\mu$ the slow pointer is at
+$$
+s(t)=\mu+\bigl((t-\mu)\bmod\lambda\bigr),
+$$
+and the fast pointer, which has taken $2t$ steps, is at
+$$
+f(t)=\mu+\bigl((2t-\mu)\bmod\lambda\bigr).
+$$
+Both are in the cycle, so they coincide exactly when $t\equiv 2t\pmod\lambda$, i.e. $t\equiv0\pmod\lambda$. Once the slow pointer has entered the cycle, the difference $f(t)-s(t)$ changes by $1$ modulo $\lambda$ per step, so a multiple of $\lambda$ is reached within $\lambda$ steps; the first meeting occurs at some $t=k\lambda$ with $t\ge\mu$, hence $t\le\mu+\lambda$.
+
+At that meeting the slow pointer is at distance
+$$
+s(k\lambda)=\mu+\bigl((k\lambda-\mu)\bmod\lambda\bigr)=\mu+\bigl((-\mu)\bmod\lambda\bigr)
+$$
+from the head. Reset one pointer to the head and keep the other at the meeting node. After $s<\mu$ common steps the reset pointer is still in the tail (distance $s<\mu$) while the other is in the cycle, so they cannot meet. After $\mu$ steps the reset pointer is at the entry. The meeting pointer has moved $\mu$ steps from a node at distance $\mu+((-\mu)\bmod\lambda)$; its new distance is
+$$
+2\mu+\bigl((-\mu)\bmod\lambda\bigr)\equiv\mu\pmod\lambda,
+$$
+so it is also at the entry. Hence the first common node after the reset is the entry, reached in exactly $\mu$ steps.
+
+If the list is acyclic, the fast pointer advances two nodes per step and reaches `null` after at most $\lceil n/2\rceil$ iterations; the loop condition checks `fast` and `fast.next` before dereferencing.
+:::
+:::
+
+The algorithm uses $O(1)$ extra words and $O(n)$ time. A hash set of visited nodes also finds the entry but uses $O(n)$ space and requires hashing node identity; Floyd's method is the constant-space alternative.
+
+## Merging sorted lists {#merge}
+
+::: {.theorem #thm-merge title="Merge of two sorted lists"}
+Given two singly linked lists whose values are non-decreasing, repeatedly appending the smaller head to the output produces a non-decreasing list containing every node of both inputs. The procedure performs at most $n+m-1$ comparisons of values and $O(1)$ pointer updates per output node.
+
+::: {.proof title="Proof by the output invariant"}
+At each step, let $A$ and $B$ be the unprocessed suffixes. The invariant is that the output is sorted and every emitted value is at most every value remaining in $A\cup B$; initially the output is empty and the claim is vacuous.
+
+If $A$ is empty or $B$ is non-empty and $B.value<A.value$, the smallest remaining value is $B.value$ (because each list is sorted, so $B.value$ is the minimum of $B$ and $A.value$ is the minimum of $A$). Emitting it preserves the invariant. The symmetric case is identical. When one list is exhausted, the other is already sorted, so appending it preserves sortedness. Each comparison removes one node from an input, so there are at most $n+m-1$ comparisons.
+:::
+:::
+
+::: {.proposition #proposition-listops title="Operation costs"}
+For a singly linked list of $n$ nodes with head and tail references: access at index $i$ is $\Theta(i)$; search by value is $O(n)$; insertion or deletion at the head is $O(1)$; insertion or deletion after a known node is $O(1)$; appending at the tail is $O(1)$; deleting the tail without a predecessor reference is $\Theta(n)$. A doubly linked list makes tail deletion $O(1)$ but doubles the link storage.
+:::
+
+## Worked example {#example}
+
+**Reversal.** On $1\to2\to3\to4$: initially `prev=null, curr=1`. Step 1 saves `next=2`, sets $1\to\text{null}$, `prev=1, curr=2`. Step 2 saves `next=3`, sets $2\to1$, `prev=2, curr=3`. Step 3 sets $3\to2$, `prev=3, curr=4`. Step 4 sets $4\to3$, `prev=4, curr=null`. The result is $4\to3\to2\to1$ after four rewrites.
+
+**Floyd.** Take the six nodes with values $1,\dots,6$ and let node $6$ point back to node $3$ (0-based index $2$). Then $\mu=2$ and $\lambda=4$. The pointers:
+$$
+\begin{array}{c|cccccc}
+t & 0&1&2&3&4\\
+\hline
+\text{slow}&0&1&2&3&4\\
+\text{fast}&0&2&4&2&4
+\end{array}
+$$
+They meet at node $4$ after $t=4$ steps. Reset one pointer to node $0$ and keep the other at $4$: after one step they are at $1$ and $5$; after two steps both are at $2$, the entry. The cycle length is measured by walking from $2$: $2\to3\to4\to5\to2$, four nodes.
+
+**Merge.** Merging $(1,3,5)$ and $(2,3,6)$: compare $1<2$ take $1$; $3>2$ take $2$; $3\le3$ take the first $3$ (stability); $5>3$ take the second $3$; $5<6$ take $5$; then drain $6$. The output is $(1,2,3,3,5,6)$.
+
+:::: {.diagram #fig-pointers module="dsa/linear-structures/list-pointer" title="Pointer surgery for reversal, insertion and deletion" height="560"}
+The default reverses $1,2,3,4$. Blue marks `curr`, amber `prev`, and every node prints its `next` id, so the invariant “prev heads the reversed prefix, curr heads the untouched suffix” is visible at each step.
+
+::: {.fallback}
+Reversing $1,2,3,4$ rewrites four pointers and ends with head node $3$ (value $4$), order $4,3,2,1$. Inserting $15$ at index $1$ of $10,20,30$ splices between the first and second nodes; deleting index $0$ of $10,20,30$ leaves $20,30$.
+:::
+::::
+
+:::: {.diagram #fig-floyd module="dsa/linear-structures/floyd-cycle" title="Tortoise and hare on a rho-shaped list" height="520"}
+The default is six nodes with node $6$ pointing to index $2$: $\mu=2$, $\lambda=4$. Blue is the slow pointer, amber the fast pointer, purple the closing edge. The meeting and the reset argument are announced in the status line.
+
+::: {.fallback}
+Default: slow and fast meet at node $4$ after 4 steps; the reset-to-head phase gives $\mu=2$ and $\lambda=4$, so the cycle starts at index $2$ and contains four nodes.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+from __future__ import annotations
+
+
+class Node:
+    """Singly linked node with __slots__ to avoid a per-node __dict__."""
+
+    __slots__ = ("value", "next")
+
+    def __init__(self, value: int, next: Node | None = None) -> None:
+        self.value = value
+        self.next = next
+
+
+def from_list(values: list[int]) -> Node | None:
+    """Build a singly linked list in order and return its head."""
+    head: Node | None = None
+    for value in reversed(values):
+        head = Node(value, head)
+    return head
+
+
+def to_list(head: Node | None, limit: int = 1000) -> list[int]:
+    """Read at most limit values; a cycle is truncated rather than followed forever."""
+    out: list[int] = []
+    node = head
+    while node is not None and len(out) < limit:
+        out.append(node.value)
+        node = node.next
+    return out
+
+
+def reverse_list(head: Node | None) -> Node | None:
+    """Iteratively reverse a singly linked list; return the new head."""
+    prev: Node | None = None
+    curr = head
+    while curr is not None:
+        nxt = curr.next
+        curr.next = prev
+        prev = curr
+        curr = nxt
+    return prev
+
+
+def merge_sorted(a: Node | None, b: Node | None) -> Node | None:
+    """Merge two non-decreasing lists; ties take from a (stable)."""
+    dummy = Node(0)
+    tail = dummy
+    while a is not None and b is not None:
+        if a.value <= b.value:
+            tail.next = a
+            a = a.next
+        else:
+            tail.next = b
+            b = b.next
+        tail = tail.next
+    tail.next = a if a is not None else b
+    return dummy.next
+
+
+def floyd(head: Node | None) -> tuple[int, int] | None:
+    """Return (mu, lambda) for the cycle, or None when the list is acyclic."""
+    slow = fast = head
+    while fast is not None and fast.next is not None:
+        slow = slow.next
+        fast = fast.next.next
+        if slow is fast:
+            mu = 0
+            p, q = head, slow
+            while p is not q:
+                p = p.next
+                q = q.next
+                mu += 1
+            lam = 1
+            q = p.next
+            while q is not p:
+                q = q.next
+                lam += 1
+            return mu, lam
+    return None
+
+
+def length(head: Node | None) -> int:
+    """Number of nodes before null; assumes acyclic."""
+    n = 0
+    node = head
+    while node is not None:
+        n += 1
+        node = node.next
+    return n
+
+
+def check_acyclic(head: Node | None) -> None:
+    """Assert that the list terminates and that every link is a Node or None."""
+    seen: set[int] = set()
+    node = head
+    while node is not None:
+        assert id(node) not in seen
+        seen.add(id(node))
+        assert isinstance(node, Node)
+        node = node.next
+
+
+# --- reversal against a list oracle -----------------------------------------------------
+for n in range(0, 30):
+    values = list(range(n))
+    head = from_list(values)
+    assert to_list(reverse_list(head)) == values[::-1]
+    assert to_list(reverse_list(None)) == []
+
+head = from_list([1, 2, 3, 4])
+assert to_list(head) == [1, 2, 3, 4]
+assert to_list(reverse_list(head)) == [4, 3, 2, 1]
+assert not hasattr(head, "__dict__")                 # __slots__ is in force
+
+# --- merge against sorted() -------------------------------------------------------------
+for a_values in ([], [1], [1, 3, 5], [-3, 0, 0, 9]):
+    for b_values in ([], [2], [1, 3, 5], [-5, 4, 10]):
+        merged = to_list(merge_sorted(from_list(a_values), from_list(b_values)))
+        assert merged == sorted(a_values + b_values)
+
+# --- Floyd for every rho shape ----------------------------------------------------------
+for n in range(1, 15):
+    for entry in range(n):
+        values = list(range(n))
+        nodes = [Node(v) for v in values]
+        for i in range(n - 1):
+            nodes[i].next = nodes[i + 1]
+        nodes[-1].next = nodes[entry]
+        got = floyd(nodes[0])
+        assert got == (entry, n - entry)
+        if entry == 0:
+            assert got == (0, n)
+
+acyclic = from_list(list(range(20)))
+assert floyd(acyclic) is None
+assert length(acyclic) == 20
+assert floyd(None) is None
+check_acyclic(acyclic)
+
+# --- a merge must not share nodes with its inputs ---------------------------------------
+left = from_list([1, 3])
+right = from_list([2, 4])
+merged = merge_sorted(left, right)
+assert to_list(merged) == [1, 2, 3, 4]
+assert length(merged) == 4
+check_acyclic(merged)
+```
+
+## Complexity and comparison {#costs}
+
+| Operation | Singly linked | Doubly linked | Dynamic array |
+|:--|:--|:--|:--|
+| Access index $i$ | $\Theta(i)$ | $\Theta(\min(i,n-i))$ | $O(1)$ |
+| Search by value | $O(n)$ | $O(n)$ | $O(n)$ |
+| Insert/delete at head | $O(1)$ | $O(1)$ | $\Theta(n)$ for insert, $O(1)$ amortised for end pop |
+| Insert/delete after a known node | $O(1)$ | $O(1)$ | $\Theta(n-i)$ |
+| Append at tail | $O(1)$ with tail reference | $O(1)$ | $O(1)$ amortised |
+| Delete tail | $\Theta(n)$ | $O(1)$ with tail | $O(1)$ |
+| Extra memory | one link per node | two links per node | contiguous block, capacity slack |
+| Locality | nodes may be scattered | nodes may be scattered | consecutive cells |
+
+The locality row is qualitative: array traversal reads consecutive addresses, while list traversal follows pointers to nodes that the allocator may place anywhere. That can make the array faster per visited element even when both are $O(n)$, but the size of the effect depends on the allocator, the cache and the workload; this page makes no timing claim.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Losing the suffix during reversal.** `curr.next = prev` must be preceded by `nxt = curr.next`. Reversing the order of those two statements breaks the only link to the rest of the list and truncates it to one node.
+:::
+
+::: {.pitfall}
+**Dereferencing `fast.next` before checking `fast`.** The loop condition must test both `fast is not None` and `fast.next is not None`; checking only the second raises `AttributeError` on an even-length acyclic list.
+:::
+
+::: {.pitfall}
+**Tail pointer after deletion.** Deleting the last node of a singly linked list requires its predecessor, which costs $\Theta(n)$ unless a doubly linked list or a tail predecessor is maintained. Updating `head` without updating `tail` leaves an append that writes into a detached node.
+:::
+
+::: {.pitfall}
+**Circular list traversal.** Any traversal that assumes `null` termination loops forever on a cycle. Either use Floyd's test first, bound the number of steps by the known node count, or keep an explicit size. The `to_list` helper above uses a limit for exactly this reason.
+:::
+
+::: {.pitfall}
+**Sentinel counted as an element.** A header sentinel is not part of the logical list; `len` must not count it, and iteration must start at `header.next`. Mixing sentinel and non-sentinel code paths is a common source of off-by-one errors at the head.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Reversal by hand.** Give the state `(prev, curr, next)` after each iteration for the list $7\to8\to9$.
+
+::: {.solution title="Solution"}
+Start `(null, 7, –)`. Iteration 1: `next=8`, set $7\to\text{null}$, state `(7,8,8)`. Iteration 2: `next=9`, set $8\to7$, state `(8,9,9)`. Iteration 3: `next=null`, set $9\to8$, state `(9,null,null)`. The new head is $9$, order $9\to8\to7$.
+:::
+
+**Problem 2 — Meeting point.** A list has $\mu=3$, $\lambda=5$. At which step do the pointers first meet, and which node is the meeting node relative to the entry?
+
+::: {.solution title="Solution"}
+The first meeting is at the smallest multiple of $5$ that is at least $3$, namely $t=5$. The meeting node is at distance $\mu+((-\mu)\bmod\lambda)=3+2=5$ from the head, i.e. two nodes after the entry (entry is distance $3$; cycle positions $3,4,5,6,7$; distance $5$ is cycle offset $2$).
+:::
+
+**Problem 3 — Merge comparisons.** How many value comparisons does merging lists of lengths $n$ and $m$ perform in the worst case, and when is the bound attained?
+
+::: {.solution title="Solution"}
+At most $n+m-1$: each comparison emits one node, and after $n+m-1$ emissions one list is exhausted. The bound is attained when the values interleave so that neither list is exhausted until the last comparison, for example $(1,3,5,\dots)$ and $(2,4,6,\dots)$ with lengths differing by at most one.
+:::
+
+**Problem 4 — Why a sentinel.** Show how a header sentinel removes the empty-list case from insertion at the head.
+
+::: {.solution title="Solution"}
+With a header $h$ whose `next` is the first element or `h` itself when empty, insertion at the head is always `new.next = h.next; h.next = new`. For an empty list `h.next == h`, so the same two assignments create a one-node circular link through the header and the new node becomes the first element. Without a sentinel, the empty case needs a separate branch that assigns `head = new`.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Node | value plus `next` (and `prev` in a doubly linked list). |
+| Access | $\Theta(i)$ from the head; insertion after a known node is $O(1)$. |
+| Reversal | save `next`, rewrite `curr.next`, advance; $n$ rewrites, $O(1)$ extra space. |
+| Floyd meeting | after at most $\mu+\lambda$ steps; first meeting at a multiple of $\lambda$. |
+| Floyd entry | reset one pointer to head and advance both one step; meet after $\mu$ steps. |
+| Merge | take the smaller head; at most $n+m-1$ comparisons; stable on ties with `<=`. |
+| Sentinels | remove empty-list and head/tail special cases at the cost of one dummy node. |
+| Locality | arrays are contiguous; list nodes may be scattered, a qualitative constant-factor effect. |
+
+::: {.quiz title="Check: reversal"}
+```json
+{
+  "question": "In iterative reversal, what must be saved before `curr.next = prev`?",
+  "options": [
+    {"text": "curr.next, the rest of the list", "correct": true, "why": "Overwriting curr.next destroys the only forward link to the unprocessed suffix."},
+    {"text": "prev.next", "correct": false, "why": "prev is the already-reversed prefix; its next is not needed to continue."},
+    {"text": "head", "correct": false, "why": "The head is not modified until the end, and saving it does not preserve the suffix."}
+  ],
+  "hint": "Which link is about to be overwritten?"
+}
+```
+:::
+
+::: {.quiz title="Check: Floyd"}
+```json
+{
+  "question": "After the pointers meet, why does resetting one to the head find the cycle entry in μ steps?",
+  "options": [
+    {"text": "The meeting node is μ steps short of the entry modulo λ, so both advance to the same node", "correct": true, "why": "The meeting distance is μ + ((−μ) mod λ); adding μ gives μ modulo λ, the entry."},
+    {"text": "Because the fast pointer has taken exactly twice as many steps", "correct": false, "why": "That explains the meeting condition, not the reset argument."},
+    {"text": "Because the slow pointer is always at the entry when they meet", "correct": false, "why": "The meeting can occur anywhere in the cycle; only the distance relation is fixed."}
+  ],
+  "hint": "Write the meeting distance as μ + ((−μ) mod λ)."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Singly linked node?", "back": "A value and a reference to the next node, or null."},
+    {"front": "Reversal invariant?", "back": "prev heads the reversed prefix, curr heads the untouched suffix, and together they contain every node."},
+    {"front": "Reversal cost?", "back": "n next-pointer rewrites, O(n) time, O(1) extra words."},
+    {"front": "Floyd meeting time?", "back": "At most μ + λ steps; the first meeting time is a multiple of λ."},
+    {"front": "Locating the cycle entry?", "back": "Reset one pointer to the head and advance both one step; after μ steps both are at the entry."},
+    {"front": "Merge bound?", "back": "At most n + m − 1 comparisons; take the smaller head each time."},
+    {"front": "Singly linked tail deletion?", "back": "Θ(n) without a predecessor reference; O(1) in a doubly linked list."},
+    {"front": "Sentinel purpose?", "back": "Remove empty-list and first/last special cases from insertion and deletion."}
+  ]
+}
+```
+:::

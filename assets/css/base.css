@@ -148,6 +148,16 @@ body {
 
 #quarto-document-content pre code { font-family: inherit; font-size: inherit; background: transparent; border: 0; padding: 0; color: inherit; }
 
+/* Plain-text blocks (```text: pseudocode, traces) are bare <pre class="text">, not wrapped in .sourceCode, so they need the code box and a readable colour themselves. */
+#quarto-document-content pre:not(.sourceCode) {
+  margin: 1.4rem 0;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-code-bg);
+  box-shadow: var(--ls-shadow-sm);
+  color: var(--ls-text);
+}
+
 #quarto-document-content div.sourceCode { position: relative; }
 
 #quarto-document-content .code-copy-button {

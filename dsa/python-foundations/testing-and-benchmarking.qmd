@@ -1,0 +1,357 @@
+---
+title: "Assertions, Testing and Benchmarking"
+subtitle: "Assertion-based tests, oracle comparison, invariant checking, operation counters, and least-squares estimation of growth exponents in log-log space."
+description: "A testing and measurement methodology for data structures: deterministic oracles, seeded random tests, invariant checkers, counters instead of wall-clock claims, and the log-log slope estimator with its limits."
+toc: true
+toc-depth: 2
+---
+
+A claim about an implementation is useful only when it is checked. The checks in this track are deterministic: an oracle computes the expected answer, an invariant asserts a structural property after every operation, and a counter records comparisons, moves or probes. Wall-clock measurement is mentioned only to explain why it is not the basis of any complexity claim. This page defines the testing vocabulary, proves the oracle and slope-estimator results, and builds a small harness that tests an implementation, checks an invariant and fits an exponent. The cost model and asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](../analysis/asymptotic-notation.qmd); the object and container costs are assumed from [Built-in Collections and Their Costs](builtin-collections.qmd).
+
+## Tests and oracles {#tests}
+
+::: {.definition #def-test title="Test, oracle and invariant"}
+A **test** is a program that compares an observed value with an expected value and fails when they differ. An **oracle** is a function that computes the expected value independently of the implementation under test, such as a brute-force algorithm, a built-in operation, or a specification written directly. An **invariant** is a predicate on the data structure's state that must hold before and after every public operation; an **invariant checker** evaluates it and raises on violation.
+:::
+
+::: {.theorem #thm-oracle title="Oracle disagreement implies a defect"}
+Let $I$ be an implementation and $O$ an oracle for the same specification. If there is an input $x$ in the test set for which $I(x)\neq O(x)$, the test fails. Passing every test in a finite set does not prove agreement on inputs outside the set.
+
+::: {.proof}
+The test evaluates both functions on $x$ and compares the results. If they differ, the comparison is false and the test reports failure. The converse is not a proof: a finite set of inputs can miss a counterexample, so passing the set establishes only the absence of disagreement on that set. This is the standard gap between testing and verification; randomised testing reduces the chance of missing a defect but does not eliminate it.
+:::
+:::
+
+A useful test suite combines four kinds of input: the empty structure, a singleton, a structure with duplicates, and a seeded random sample of moderate size. The deterministic seed makes a failure reproducible: the same seed and the same generator produce the same sequence on every run. An oracle that shares code with the implementation is weak, because a defect in the shared code appears in both results; the oracle should use a different method, such as `sorted` for a hand-written sort or brute force for a combinatorial algorithm.
+
+::: {.definition #def-unittest title="`unittest` structure"}
+A `unittest.TestCase` is a class whose `test_*` methods are tests. `setUp` runs before each test and `tearDown` after it; `assertEqual`, `assertTrue`, `assertRaises` and `subTest` report failures with context. A test runner discovers the class, runs each method in a fresh instance, and reports the number of tests and failures.
+:::
+
+`assert` is the primitive: it raises `AssertionError` when its condition is false. The interpreter removes `assert` statements when run with `-O`, so assertions are for tests and internal invariants, not for validating untrusted input. Input validation uses explicit `if ...: raise ValueError(...)`.
+
+## Randomised testing and invariants {#random}
+
+::: {.definition #def-seeded title="Seeded randomised test"}
+A **seeded randomised test** constructs inputs with a pseudorandom generator initialised to a fixed seed. The sequence of inputs is a deterministic function of the seed and the generator's algorithm, so a failing case can be replayed exactly. The test compares the implementation with an oracle on each input and checks the invariant after every operation.
+:::
+
+The invariant is often stronger than the oracle for intermediate states. A sorting algorithm can produce the correct final array while corrupting an auxiliary structure; a balanced tree can return the right search result while violating its height bound. The checker is called after every insertion, deletion or rotation, not only at the end. A checker that only inspects the final state can miss a transient violation that a later operation repairs by accident.
+
+## Measuring cost {#measuring}
+
+::: {.definition #def-counter title="Operation count"}
+An **operation count** is an integer counter incremented at the exact point where an algorithm performs a modelled operation: a key comparison, a reference move, a hash probe, a node visit or a recursive call. The count is a deterministic function of the input under the stated cost model, unlike elapsed time.
+:::
+
+`timeit` measures elapsed wall-clock time by running a statement repeatedly. The result depends on the interpreter, the machine, the operating system scheduler, CPU frequency scaling and cache state; it is a measurement, not a proof of an asymptotic bound. `tracemalloc` measures allocations made by Python's memory allocator between `start` and `stop`; it reports the current and peak traced size, not the process's resident set, and it does not see allocations made outside the tracing hooks. Both tools are useful for engineering, but a complexity claim in this track is supported by a counter and a derivation.
+
+The counter must model the operation that dominates the cost. Counting Python bytecodes or loop iterations can be misleading when one iteration performs a library call whose cost is itself proportional to the input. Counting comparisons is the right model for comparison sorts and search; counting reference moves is the right model for array insertion; counting probes is the right model for hash tables.
+
+## Fitting an exponent {#fit}
+
+::: {.theorem #thm-fit title="Least-squares slope in log-log space"}
+Let $(n_i,T_i)$ be positive measurements and set $x_i=\ln n_i$, $y_i=\ln T_i$. The least-squares slope is
+$$
+\hat{k}=\frac{\sum_i (x_i-\bar x)(y_i-\bar y)}{\sum_i (x_i-\bar x)^2}.
+$$
+If $T_i=c\,n_i^k$ exactly for all $i$, then $\hat{k}=k$ and the fitted intercept is $\ln c$. If $T_i=c\,n_i^k\,(1+o(1))$ and the measurements span a range in which the correction is negligible, the slope approximates $k$.
+
+::: {.proof}
+For the exact power law, $y_i=\ln c+k x_i$, so $y_i-\bar y=k(x_i-\bar x)$. Substituting into the numerator gives $k\sum_i(x_i-\bar x)^2$, and dividing by the denominator gives $\hat k=k$. The intercept is $\bar y-\hat k\bar x=\ln c$. For the asymptotic form, write $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero as the range grows and the correction becomes negligible.
+:::
+:::
+
+::: {.theorem #thm-lower-order title="A lower-order positive term biases the slope downward"}
+Let $T(n)=c n^k+d n^{k-1}$ with $c,d>0$ and $k>0$. On a finite interval $[n_1,n_2]$, the secant slope of $\ln T$ against $\ln n$ is strictly less than $k$.
+
+::: {.proof}
+Write $\ln T(n)=k\ln n+\ln c+\ln(1+(d/c)n^{-1})$. The correction $\phi(n)=\ln(1+(d/c)n^{-1})$ is strictly decreasing in $n$, because its derivative is negative. For $n_2>n_1$,
+$$
+\frac{\ln T(n_2)-\ln T(n_1)}{\ln n_2-\ln n_1}
+= k+\frac{\phi(n_2)-\phi(n_1)}{\ln n_2-\ln n_1}<k .
+$$
+The least-squares slope is a weighted average of secant slopes over the same monotone correction, so it is also below $k$. A positive lower-order term therefore makes a finite-range fit underestimate the exponent; a negative lower-order term biases it upward.
+:::
+:::
+
+The estimator has four practical limits. First, a constant factor disappears in the slope, so the fit cannot compare implementations that differ only by a constant. Second, a logarithmic factor is invisible asymptotically: $\log n$ grows more slowly than any positive power, so a fit over a finite range can assign it a small positive exponent that shrinks as the range grows. Third, the range matters: a fit over $n=8$ to $64$ can differ substantially from a fit over $n=2^{10}$ to $2^{20}$. Fourth, the fit is only as good as the counts: if the counter omits a dominant operation, the fitted exponent describes the wrong cost.
+
+::: {.example #ex-fit-exact title="An exact power law and a biased finite-range fit"}
+For $T(n)=3n^2$, the counts at $n=1,2,4,8$ are $3,12,48,192$. Every doubling ratio is $4=2^2$, and the log-log slope is exactly $2$ because $\ln T=\ln3+2\ln n$. For $T(n)=n^2+n$, the counts at $n=1,2,4$ are $2,6,20$; the pairwise log-log slopes are
+$$
+\log_2\frac{6}{2}=\log_2 3\approx1.585,\qquad
+\log_2\frac{20}{6}=\log_2\frac{10}{3}\approx1.737,
+$$
+both below $2$. The positive lower-order term biases the slope downward on this finite range, as [](#thm-lower-order) predicts.
+:::
+
+:::: {.diagram #fig-scaling module="dsa/python-foundations/counter-scaling" title="Operation counts and fitted exponent as n grows" height="560"}
+Choose a count model and the largest $n$. The plot shows the counts, on linear or log-log axes, and the readouts give the least-squares exponent, $R^2$ and the count at the largest size. The models are exact formulas: a linear scan costs $n$, all unordered pairs cost $n(n-1)/2$, binary search costs $\lceil\log_2(n+1)\rceil$, and a hash probe costs $1$.
+
+::: {.fallback}
+Default linear model with largest $n=512$: the counts are $8,16,32,64,128,256,512$; the fitted exponent is $1.000$ with $R^2=1.00000$, and the count at $n=512$ is $512$. The quadratic model at the same size has count $130816$ and fitted exponent $2.028$ (the negative lower-order term biases it above $2$); the binary-search model has count $10$ and fitted exponent $0.217$; the constant model has exponent $0$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block builds a tiny harness with a `unittest` case, a seeded oracle comparison, an invariant checker, an instrumented insertion sort and a least-squares fit. It asserts the exact linear and constant exponents and a tolerance for the quadratic and binary-search counts; the tolerances are stated in the assertions.
+
+```python
+import io
+import math
+import random
+import timeit
+import tracemalloc
+import unittest
+
+
+def linear_count(n):
+    return n
+
+
+def quadratic_count(n):
+    return n * (n - 1) // 2
+
+
+def constant_count(n):
+    return 1
+
+
+def binary_count(n):
+    return math.ceil(math.log2(n + 1))
+
+
+def fit_exponent(points):
+    """Least-squares slope of log(y) against log(x); points are (x, y) with x, y > 0."""
+    xs = [math.log(x) for x, _ in points]
+    ys = [math.log(y) for _, y in points]
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    numerator = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    denominator = sum((x - mx) ** 2 for x in xs)
+    assert denominator > 0
+    return numerator / denominator
+
+
+ns = [16, 32, 64, 128, 256, 512]
+linear_fit = fit_exponent([(n, linear_count(n)) for n in ns])
+constant_fit = fit_exponent([(n, constant_count(n)) for n in ns])
+quadratic_fit = fit_exponent([(n, quadratic_count(n)) for n in ns])
+binary_fit = fit_exponent([(n, binary_count(n)) for n in ns])
+
+assert abs(linear_fit - 1.0) < 1e-12
+assert abs(constant_fit - 0.0) < 1e-12
+assert 2.0 < quadratic_fit < 2.1          # the negative lower-order term biases the slope above 2
+assert 0.0 < binary_fit < 0.25
+
+# Ratios for the doubling test.
+linear_ratios = [linear_count(2 * n) / linear_count(n) for n in ns[:-1]]
+assert linear_ratios == [2.0] * (len(ns) - 1)
+constant_ratios = [constant_count(2 * n) / constant_count(n) for n in ns[:-1]]
+assert constant_ratios == [1.0] * (len(ns) - 1)
+binary_ratios = [binary_count(2 * n) / binary_count(n) for n in ns[:-1]]
+assert all(1.0 < ratio < 1.3 for ratio in binary_ratios)
+
+# An invariant checker and an oracle-checked insertion sort.
+def is_sorted(values):
+    return all(values[i] <= values[i + 1] for i in range(len(values) - 1))
+
+
+def insertion_sort(values):
+    result = list(values)
+    comparisons = 0
+    for i in range(1, len(result)):
+        key = result[i]
+        j = i - 1
+        while j >= 0:
+            comparisons += 1
+            if result[j] <= key:
+                break
+            result[j + 1] = result[j]
+            j -= 1
+        result[j + 1] = key
+        assert is_sorted(result[:i + 1])
+    assert is_sorted(result)
+    return result, comparisons
+
+
+random.seed(2024)
+for n in [0, 1, 2, 5, 20, 100]:
+    for _ in range(5):
+        data = [random.randint(-10, 10) for _ in range(n)]
+        got, comparisons = insertion_sort(data)
+        assert got == sorted(data)
+        assert is_sorted(got)
+        assert comparisons <= n * (n - 1) // 2
+
+# unittest structure: the runner reports every case, and each case runs in a fresh instance.
+class TestCounts(unittest.TestCase):
+    def setUp(self):
+        self.ns = [1, 2, 4, 8, 16]
+
+    def test_linear(self):
+        for n in self.ns:
+            self.assertEqual(linear_count(n), n)
+
+    def test_constant(self):
+        for n in self.ns:
+            self.assertEqual(constant_count(n), 1)
+
+    def test_binary_range(self):
+        for n in self.ns:
+            value = binary_count(n)
+            self.assertGreaterEqual(value, 1)
+            self.assertLessEqual(value, n)
+
+    def test_raises(self):
+        with self.assertRaises(ValueError):
+            raise ValueError("expected")
+
+
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestCounts)
+stream = io.StringIO()
+result = unittest.TextTestRunner(stream=stream, verbosity=0).run(suite)
+assert result.testsRun == 4
+assert result.wasSuccessful()
+assert not result.failures and not result.errors
+
+# timeit returns a duration; no complexity claim is based on its value.
+duration = timeit.timeit("sum(range(100))", number=10)
+assert isinstance(duration, float)
+
+# tracemalloc reports traced Python allocations, with peak >= current.
+tracemalloc.start()
+data = [bytearray(1000) for _ in range(50)]
+current, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+assert current > 0 and peak >= current
+assert len(data) == 50
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Oracle shares the bug.** A test that compares an implementation with a second copy of the same algorithm proves nothing about the shared logic. Use a built-in, a brute force with a different structure, or a direct specification.
+:::
+
+::: {.pitfall}
+**Unseeded randomness.** A test that draws from `random.random()` without a fixed seed fails unreproducibly. Seed the generator and record the seed in the failure message.
+:::
+
+::: {.pitfall}
+**Floating-point equality.** Comparing computed floats with `==` fails for values that are mathematically equal but rounded differently. Use an absolute or relative tolerance and state it.
+:::
+
+::: {.pitfall}
+**Assertions removed under `-O`.** `python -O` strips `assert` statements. A validation routine written only with `assert` silently accepts invalid input in optimised mode; raise an exception explicitly.
+:::
+
+::: {.pitfall}
+**Timing used as a complexity proof.** A single `timeit` run includes interpreter startup, cache effects and scheduling noise. A ratio of two noisy times is not evidence for an exponent; use counters or many repetitions with an explicit statistical treatment.
+:::
+
+::: {.pitfall}
+**Fit over too narrow a range.** A logarithmic function can look linear with a small exponent over one decade, and a quadratic with a small constant can look linear at small $n$. State the range and do not extrapolate beyond it.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Oracle and invariant.** A stack implementation returns the correct `pop` values but leaves a stale element in its backing list. Which check catches the defect, and which does not?
+
+::: {.solution title="Solution"}
+An oracle that compares the sequence of popped values does not catch the stale element, because the observable pop sequence is correct. An invariant checker that asserts the backing list length equals the logical size, or that no live slot exists above the top index, catches it after the operation. The two checks are complementary.
+:::
+
+**Problem 2 — Fit.** Measurements are $T(1)=1$, $T(2)=4$, $T(4)=16$, $T(8)=64$. Give the fitted exponent and explain why it is exact.
+
+::: {.solution title="Solution"}
+$T(n)=n^2$ exactly, so $\ln T=2\ln n$; [](#thm-fit) gives $\hat k=2$. The points lie on a line of slope $2$ in log-log space, and the residuals are zero.
+:::
+
+**Problem 3 — Bias.** For $T(n)=n^2+n$, is the fitted exponent above or below $2$ on a finite range? Justify with [](#thm-lower-order).
+
+::: {.solution title="Solution"}
+The lower-order term $+n$ is positive, so the correction $\ln(1+1/n)$ is decreasing and the secant slope is below $2$; the fitted exponent is below $2$ and approaches $2$ as the range grows. The exact fit over $16$ to $512$ is below $2$, not above.
+:::
+
+**Problem 4 — `timeit` and `tracemalloc`.** What does each measure, and why can neither replace an operation counter for a complexity claim?
+
+::: {.solution title="Solution"}
+`timeit` measures elapsed wall-clock time for repeated execution; `tracemalloc` measures Python allocation sizes between start and stop. Both depend on the interpreter, machine and workload, and neither counts the modelled operation that the asymptotic analysis bounds. A counter is deterministic and tied to the cost model, so it can be compared with a derived bound exactly.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Oracle | Independent expected-value function; disagreement is a defect. |
+| Invariant | Predicate checked after every operation, including intermediate states. |
+| Seeded test | Fixed seed makes the input sequence reproducible. |
+| Counter | Deterministic count of the modelled operation; the basis of cost claims. |
+| `timeit` | Wall-clock duration; noisy, not a complexity proof. |
+| `tracemalloc` | Traced Python allocations, current and peak; not resident memory. |
+| Log-log slope | Least-squares slope of $\ln T$ against $\ln n$; exact $k$ for $T=cn^k$. |
+| Bias | A positive lower-order term lowers the finite-range slope below $k$. |
+| Limits | Constants invisible; log factors look like small powers; range and counter choice matter. |
+| `assert` | Removed under `-O`; use exceptions for input validation. |
+
+::: {.quiz title="Check: oracle"}
+```json
+{
+  "question": "What makes a good oracle for a hand-written sort?",
+  "options": [
+    {"text": "Python's `sorted`, which uses a different implementation", "correct": true, "why": "An independent implementation gives a genuine comparison."},
+    {"text": "A second copy of the same hand-written sort", "correct": false, "why": "Shared code shares defects, so disagreement is unlikely."},
+    {"text": "The input itself", "correct": false, "why": "The input is not sorted in general."}
+  ],
+  "hint": "The oracle should not share the implementation's logic."
+}
+```
+:::
+
+::: {.quiz title="Check: log-log fit"}
+```json
+{
+  "question": "If T(n) = 5n³ exactly, what is the fitted log-log slope?",
+  "options": [
+    {"text": "3", "correct": true, "why": "log T = log 5 + 3 log n, so the slope is the exponent."},
+    {"text": "5", "correct": false, "why": "5 is the constant factor, which becomes the intercept."},
+    {"text": "log 3", "correct": false, "why": "The exponent is 3, not its logarithm."}
+  ],
+  "hint": "Take logarithms of both sides."
+}
+```
+:::
+
+::: {.quiz title="Check: measurement"}
+```json
+{
+  "question": "Why is a counter preferred to wall-clock time for a complexity claim?",
+  "options": [
+    {"text": "The count is deterministic and tied to the cost model", "correct": true, "why": "It can be compared exactly with a derived bound."},
+    {"text": "Counters are always faster to run", "correct": false, "why": "Speed of measurement is irrelevant to the claim."},
+    {"text": "Wall-clock time cannot be measured accurately enough", "correct": false, "why": "Time can be measured; it is noisy and machine-dependent, not a model count."}
+  ],
+  "hint": "The claim is about operations, not seconds."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "What is a test oracle?", "back": "An independent function that computes the expected result."},
+    {"front": "Why seed a randomised test?", "back": "A fixed seed makes the input sequence and any failure reproducible."},
+    {"front": "What does an invariant checker add over an oracle?", "back": "It checks structural properties after every operation, including intermediate states."},
+    {"front": "What does a counter measure?", "back": "The number of modelled operations: comparisons, moves, probes or calls."},
+    {"front": "What does `timeit` measure?", "back": "Elapsed wall-clock time for repeated execution; it is noisy and machine-dependent."},
+    {"front": "What does `tracemalloc` measure?", "back": "Traced Python allocations, current and peak, not process resident memory."},
+    {"front": "Formula for the log-log slope?", "back": "Σ(x−x̄)(y−ȳ) / Σ(x−x̄)² with x = ln n and y = ln T."},
+    {"front": "What biases a fitted exponent downward?", "back": "A positive lower-order term, such as +n in T(n) = cn² + n."}
+  ]
+}
+```
+:::

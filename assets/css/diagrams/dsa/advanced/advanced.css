@@ -1,0 +1,106 @@
+/* Layout only: colours come from the role-* classes and --lab-* tokens. */
+.dsa-adv-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+.dsa-adv-panel {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.dsa-adv-panel h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--lab-muted);
+}
+.dsa-adv-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+.dsa-adv-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dsa-adv-cell small {
+  color: var(--lab-muted);
+  font-size: 0.6rem;
+}
+.dsa-adv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+.dsa-adv-table th,
+.dsa-adv-table td {
+  padding: 0.22rem 0.35rem;
+  border-bottom: 1px solid var(--lab-border);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-adv-table th {
+  color: var(--lab-muted);
+  font-weight: 600;
+}
+.dsa-adv-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+  margin: 0.3rem 0;
+}
+.dsa-adv-note {
+  margin: 0.35rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.75rem;
+}
+.dsa-adv-formula {
+  margin: 0.4rem 0 0;
+  font-family: var(--ls-mono);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.dsa-adv-node {
+  min-width: 2rem;
+  min-height: 1.8rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  text-align: center;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-adv-bar {
+  display: grid;
+  grid-template-columns: 5.8rem minmax(0, 1fr) 3.6rem;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.22rem 0;
+  font-size: 0.78rem;
+}
+.dsa-adv-bar i {
+  display: block;
+  min-width: 2px;
+  height: 0.68rem;
+  border-radius: 999px;
+  background: var(--lab-active-fill);
+  border: 1px solid var(--lab-active);
+}

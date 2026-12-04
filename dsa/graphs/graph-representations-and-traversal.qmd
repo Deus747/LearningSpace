@@ -1,0 +1,474 @@
+---
+title: "Representations, BFS and DFS"
+subtitle: "Adjacency lists, matrices and edge lists; breadth-first shortest-hop distances; depth-first discovery and finish times, the parenthesis theorem and edge classification."
+description: "Graph representations with their costs, BFS and DFS correctness proofs, connected components and bipartite testing."
+toc: true
+toc-depth: 2
+---
+
+A graph is a set of vertices together with a set of pairs of vertices. Almost every graph algorithm begins by choosing a representation, and the representation fixes the cost of the two primitive operations: enumerate the neighbours of a vertex, and test whether two vertices are adjacent. This page derives those costs, proves that breadth-first search computes shortest-hop distances, and proves the parenthesis theorem that organises depth-first search. It assumes arrays, queues and stacks from [Arrays and Strings](../arrays-and-hashing/arrays-and-strings.qmd) and [Stacks, Queues and Deques](../linear-structures/stacks-queues-deques.qmd), and the asymptotic vocabulary of [Asymptotic Notation and Cost Models](../analysis/asymptotic-notation.qmd). Costs are stated in the word-RAM model: indexing, arithmetic and following one pointer take constant time.
+
+## Graphs and representations {#representations}
+
+::: {.definition #def-graph title="Directed and undirected graph"}
+A *directed graph* is a pair $G=(V,E)$ with a finite vertex set $V$ and an edge set $E\subseteq V\times V$. An *undirected graph* replaces each ordered pair by an unordered pair $\{u,v\}$; a loop $\{v,v\}$ is allowed only when stated. For $n=\lvert V\rvert$ and $m=\lvert E\rvert$, the *out-degree* of $u$ in a directed graph is $\deg^+(u)=\lvert\{v:(u,v)\in E\}\rvert$; the *in-degree* is $\deg^-(u)=\lvert\{v:(v,u)\in E\}\rvert$. In an undirected graph both coincide and are written $\deg(u)$.
+:::
+
+::: {.definition #def-walk title="Walk, path, cycle, connectivity"}
+A *walk* of length $k$ from $v_0$ to $v_k$ is a sequence $v_0,e_1,v_1,\dots,e_k,v_k$ in which each $e_i$ joins $v_{i-1}$ to $v_i$. A *path* is a walk with distinct vertices; a *cycle* is a walk of length at least one with distinct vertices except that $v_0=v_k$. In a simple undirected graph the minimum cycle length is three; a directed graph can have the two-cycle $u\to v\to u$. An undirected graph is *connected* when every pair of vertices is joined by a path; a *connected component* is a maximal connected vertex set. A directed graph is *strongly connected* when every ordered pair is joined by a directed path; its strongly connected components are treated in [Strongly Connected Components](strongly-connected-components.qmd).
+:::
+
+The three standard representations store the same relation differently.
+
+| Representation | Space | Neighbours of $u$ | Test $(u,v)\in E$ | Build from an edge list |
+|:--|:--|:--|:--|:--|
+| Adjacency list | $\Theta(n+m)$ | $\Theta(\deg(u))$ | $O(\deg(u))$ | $O(n+m)$ |
+| Adjacency matrix | $\Theta(n^2)$ | $\Theta(n)$ | $O(1)$ | $O(n^2+m)$ |
+| Edge list | $\Theta(m)$ | $\Theta(m)$ | $O(m)$ | $O(1)$ |
+
+The adjacency list is an array of $n$ sequences; for a directed graph the list of $u$ contains each $v$ with $(u,v)\in E$, and an undirected edge $\{u,v\}$ is stored in both lists. Its space is $\Theta(n+m)$ because the $n$ list headers and the $2m$ (or $m$) entries are all that is stored. The adjacency matrix is an $n\times n$ Boolean or weight array $A$ with $A_{u,v}=1$ exactly when $(u,v)\in E$; it answers an adjacency test in one index operation but spends $\Theta(n^2)$ space even when $m\ll n^2$. The edge list is the input format of Kruskal's algorithm and of many file formats; it is the wrong representation for traversal because finding the neighbours of one vertex scans every edge.
+
+::: {.definition #def-adjacency title="Adjacency-list graph"}
+For a directed graph, the adjacency list is a map $\mathrm{adj}:V\to 2^{V}$ with $v\in\mathrm{adj}(u)\iff(u,v)\in E$; for an undirected graph the condition is $\{u,v\}\in E$. A weighted graph stores with each entry $v\in\mathrm{adj}(u)$ a weight $w(u,v)\in\mathbb{R}$.
+:::
+
+The order of the entries inside each adjacency list is not part of the graph. It affects the order in which a traversal visits vertices but not the set of distances or the partition into components; the proofs below therefore quantify over all orders and the implementations sort each list to make the traces reproducible.
+
+## Breadth-first search {#bfs}
+
+Breadth-first search explores from a source $s$ in layers: it visits every vertex at hop distance $1$, then every vertex at hop distance $2$, and so on. It uses a FIFO queue and marks a vertex when it is enqueued, not when it is dequeued, so that no vertex enters the queue twice.
+
+::: {.algorithm #alg-bfs title="Breadth-first search"}
+```text
+BFS(adj, s):
+  dist[v] <- infinity, parent[v] <- nil for every v
+  dist[s] <- 0
+  Q <- empty queue; enqueue(Q, s)
+  while Q is not empty:
+    u <- dequeue(Q)
+    for each v in adj[u]:
+      if dist[v] = infinity:
+        dist[v] <- dist[u] + 1
+        parent[v] <- u
+        enqueue(Q, v)
+  return dist, parent
+```
+:::
+
+::: {.theorem #thm-bfs title="BFS computes shortest-hop distances"}
+When [](#alg-bfs) terminates, for every vertex $v$ reachable from $s$, $\mathrm{dist}[v]$ is the minimum number of edges on a path from $s$ to $v$; for every unreachable $v$, $\mathrm{dist}[v]=\infty$. The parent pointers form a shortest-path tree on the reachable vertices.
+
+::: {.proof title="Proof by queue invariant"}
+Let $\delta(v)$ be the minimum number of edges on a path from $s$ to $v$. The queue invariant maintained at the top of every iteration is:
+
+1. every queued vertex $v$ has $\mathrm{dist}[v]=\delta(v)$;
+2. the queued distances are nondecreasing from front to back, and differ by at most one;
+3. every vertex with $\delta(v)<\mathrm{dist}[\text{front}]$ has already been dequeued.
+
+*Initialisation.* The queue contains only $s$, with $\mathrm{dist}[s]=0=\delta(s)$.
+
+*Maintenance.* Let $u$ be dequeued. For each unvisited neighbour $v$, the algorithm sets $\mathrm{dist}[v]=\mathrm{dist}[u]+1$. Since $u$ is adjacent to $v$, $\delta(v)\le\delta(u)+1=\mathrm{dist}[u]+1$. Suppose $\delta(v)<\mathrm{dist}[u]+1$. Then a shortest path to $v$ has a last edge $(x,v)$ with $\delta(x)=\delta(v)-1<\delta(u)$. By the invariant, $x$ was dequeued before $u$, so when $x$ was processed $v$ was either undiscovered — and would have been given distance $\delta(x)+1=\delta(v)$ — or already discovered with a distance no larger. In either case $\mathrm{dist}[v]\le\delta(v)$, contradicting $\mathrm{dist}[v]=\infty$ before this step. Hence $\mathrm{dist}[v]=\delta(v)$. New vertices are appended with distance $\mathrm{dist}[u]+1$, preserving the nondecreasing order; vertices at the old front distance are exhausted before the new layer is dequeued, preserving the difference of at most one.
+
+*Termination.* The queue empties after every reachable vertex has been dequeued once. A vertex is enqueued only when first discovered, so each reachable vertex is dequeued exactly once and receives the distance of its discovering layer. Every unreachable vertex keeps $\infty$ because an edge from a reachable vertex would have discovered it.
+:::
+:::
+
+The running time is $\Theta(n+m)$ with an adjacency list: every vertex enters and leaves the queue once, and every adjacency entry is examined once when its source is dequeued. With an adjacency matrix the inner loop scans $n$ entries per dequeued vertex, giving $O(n^2)$.
+
+::: {.corollary #cor-bfs-tree title="BFS tree distances"}
+The parent pointers of [](#alg-bfs) satisfy $\mathrm{dist}[v]=\mathrm{dist}[\mathrm{parent}[v]]+1$ for every reachable $v\ne s$, and following parent pointers from $v$ reaches $s$ in exactly $\mathrm{dist}[v]$ steps.
+:::
+
+## Depth-first search {#dfs}
+
+Depth-first search follows one edge as far as possible before retreating. It timestamps each vertex twice: a discovery time when the vertex is first entered and a finish time when all of its descendants have been explored. The timestamps are integers $0,1,\dots,2n-1$; the global clock increases by one at each event.
+
+::: {.algorithm #alg-dfs title="Depth-first search with timestamps"}
+```text
+DFS(adj):
+  colour[v] <- white, parent[v] <- nil for every v
+  time <- 0
+  for each root r in V:
+    if colour[r] = white: VISIT(r)
+
+VISIT(u):
+  colour[u] <- grey; disc[u] <- time; time <- time + 1
+  for each v in adj[u]:
+    if colour[v] = white:
+      parent[v] <- u; VISIT(v)
+    else if colour[v] = grey:
+      classify (u,v) as a back edge
+  colour[u] <- black; fin[u] <- time; time <- time + 1
+```
+:::
+
+The three colours encode the recursion state: white vertices have not been discovered, grey vertices are on the current recursion stack, and black vertices are finished. An edge $(u,v)$ is a *tree edge* when $v$ was white at inspection, a *back edge* when $v$ is grey, a *forward edge* when $v$ is black and was discovered after $u$, and a *cross edge* when $v$ is black and was discovered before $u$. In an undirected graph every non-tree edge is a back edge: a forward or cross edge would have been seen from the other endpoint first, and that endpoint would then have discovered the current vertex as a tree edge.
+
+::: {.theorem #thm-parenthesis title="Parenthesis theorem"}
+For any two vertices $u,v$ in a depth-first forest, the intervals $[d(u),f(u)]$ and $[d(v),f(v)]$ are either disjoint or nested. Moreover $v$ is a descendant of $u$ in the DFS forest if and only if $d(u)<d(v)<f(v)<f(u)$.
+
+::: {.proof title="Proof by the recursion structure"}
+Exactly one of the following holds at the moment $u$ is discovered: $v$ is still white, $v$ is grey, or $v$ is black.
+
+*Case 1: $v$ is white.* Either the search from $u$ discovers $v$ before $u$ finishes, in which case $v$ is a descendant and its whole interval lies inside $[d(u),f(u)]$, or it does not, in which case $u$ finishes while $v$ is still white and $f(u)<d(v)$, so the intervals are disjoint. These are the only possibilities: discovery of $v$ cannot happen between $f(u)$ and $d(v)$ because the clock is monotone, and if it happens during the subtree of $u$ it is a descendant.
+
+*Case 2: $v$ is grey.* Then $v$ is an ancestor of $u$ on the recursion stack, so $[d(u),f(u)]$ lies inside $[d(v),f(v)]$.
+
+*Case 3: $v$ is black.* Then $v$ was discovered and finished before $u$ was discovered, so $f(v)<d(u)$ and the intervals are disjoint.
+
+The four inequalities are strict because the clock increments at every event. The descendant claim is exactly Case 1 applied to the ancestor relationship: if $v$ is a descendant of $u$, the search from $u$ cannot finish before the search from $v$ returns, so the interval of $v$ is inside that of $u$; conversely, nested intervals force the later-discovered vertex to be reached from the earlier one along the recursion stack.
+:::
+:::
+
+::: {.corollary #cor-white-path title="The white-path theorem"}
+$v$ is a descendant of $u$ in the DFS forest if and only if at the time $u$ is discovered there is a path from $u$ to $v$ consisting entirely of white vertices.
+
+::: {.proof title="Proof"}
+If $v$ is a descendant, the tree path from $u$ to $v$ consists of vertices discovered after $u$ and before $v$ finishes, hence white at time $d(u)$. Conversely, let $u=w_0,\dots,w_k=v$ be a white path at time $d(u)$. The first vertex $w_i$ that is not discovered as a descendant of $u$ would have to be discovered from an edge whose source is a descendant of $u$ — because $w_{i-1}$ is one — so it too becomes a descendant. Induction on $i$ gives $v$ as a descendant.
+:::
+:::
+
+::: {.theorem #thm-edge-class title="Edge classification and cycles"}
+A directed graph contains a directed cycle if and only if a depth-first search finds a back edge. In an undirected graph, a non-tree edge always joins a vertex to an ancestor, and the graph contains a cycle if and only if a back edge exists.
+
+::: {.proof title="Proof"}
+If $(u,v)$ is a back edge, $v$ is grey when the edge is inspected, so $v$ is an ancestor of $u$; the tree path from $v$ to $u$ together with $(u,v)$ is a cycle. Conversely, let $C$ be a cycle and let $u$ be the first vertex of $C$ discovered. At time $d(u)$ every other vertex of $C$ is white, so the white-path theorem makes the whole cycle lie in the subtree of $u$. The two cycle edges incident to $u$ lead to descendants; the edge that is inspected second, from a descendant back to $u$, finds $u$ grey and is a back edge. For an undirected graph, a non-tree edge $\{u,v\}$ inspected from $u$ when $v$ is black would have been inspected from $v$ earlier, when $u$ was white or grey; if white, $u$ would have become a child of $v$, contradiction, and if grey, the edge is a back edge. So no forward or cross edges occur.
+:::
+:::
+
+::: {.corollary #cor-dfs-cost title="DFS cost"}
+With an adjacency list, [](#alg-dfs) runs in $\Theta(n+m)$ time and uses $\Theta(n)$ additional space, including the recursion stack of depth at most $n$.
+:::
+
+The recursion depth can reach $n$; for a path graph on $10^6$ vertices a recursive implementation exceeds CPython's default recursion limit. [Graph Algorithms in Python](graphs-in-python.qmd) gives the iterative form with an explicit stack.
+
+## Connected components and bipartiteness {#components}
+
+A single traversal from $s$ reaches exactly the vertices in the connected component of $s$. Repeating the traversal from every still-unvisited vertex therefore labels all components in $\Theta(n+m)$ total time: each vertex and edge is examined once across all launches.
+
+::: {.proposition #prop-components title="Component labelling"}
+The procedure that runs BFS from each unvisited vertex and assigns the current component number to every vertex it reaches partitions $V$ into the connected components of the undirected graph.
+
+::: {.proof title="Proof"}
+Two vertices receive the same label exactly when one is reached from the other, which is the definition of connectivity. A vertex is never relabelled because the outer loop skips visited vertices. Every vertex is labelled because its own launch labels it if no earlier launch did.
+:::
+:::
+
+A graph is *bipartite* when its vertex set can be split into two parts with every edge crossing the split. BFS decides this in one pass by colouring each newly discovered vertex with the opposite colour of its discoverer. If an edge joins two vertices of the same colour, the graph is not bipartite; otherwise the colouring is a valid bipartition.
+
+::: {.theorem #thm-bipartite title="BFS two-colouring decides bipartiteness"}
+An undirected graph is bipartite if and only if the BFS two-colouring finds no edge whose endpoints have the same colour.
+
+::: {.proof title="Proof"}
+If the colouring finishes without conflict, every edge joins opposite colours — tree edges by construction, non-tree edges by the absence of conflict — so the two colour classes are a bipartition.
+
+Conversely, suppose the graph is bipartite with parts $A,B$. Root a BFS at any vertex $s\in A$. Every edge joins a vertex of $A$ to a vertex of $B$, so along any path the part alternates. The BFS distance parity therefore equals the part: a vertex at even distance from $s$ lies in $A$, one at odd distance lies in $B$. The two-colouring assigns exactly this parity, so no edge can join equal colours.
+:::
+:::
+
+The conflict edge produced by a failed two-colouring closes an odd cycle: the tree paths from the two endpoints to their lowest common ancestor have lengths of the same parity, and the conflict edge adds one more, giving an odd total. Conversely an odd cycle cannot be two-coloured, so a conflict is inevitable. This is the standard odd-cycle characterisation of bipartite graphs.
+
+:::: {.diagram #fig-traversal module="dsa/graphs/bfs-dfs" title="BFS distances and DFS parenthesis intervals on one graph" height="760"}
+The same graph is traversed by BFS (queue, distances) and DFS (stack, discovery and finish times). The edge list is editable; presets restore the default. Roles: blue is the vertex being processed, amber a neighbour examined at the current step, green finished, purple in the frontier, grey undiscovered.
+
+::: {.fallback}
+For the default seven-vertex graph and BFS source 0, the distances are $0,1,1,2,2,3,4$ and the queue order is $0,1,2,3,4,5,6$. DFS from 0 gives discovery times $0,1,3,2,4,5,6$ and finish times $13,12,10,11,9,8,7$; the intervals nest or are disjoint, and the edges $0\text{–}2$ and $3\text{–}4$ are back edges.
+:::
+::::
+
+::: {.example #ex-traversal title="Timestamps on seven vertices"}
+Take $V=\{0,\dots,6\}$ and undirected edges $0\text{–}1,0\text{–}2,1\text{–}3,2\text{–}3,2\text{–}4,3\text{–}4,4\text{–}5,5\text{–}6$. BFS from 0 gives $\mathrm{dist}=(0,1,1,2,2,3,4)$: vertices 1 and 2 are one hop away, 3 and 4 two hops, 5 three, 6 four. DFS visits $0,1,3,2,4,5,6$ in that order. The discovery times are $0,1,3,2,4,5,6$ and the finish times $13,12,10,11,9,8,7$. Check the parenthesis theorem on vertices 3 and 2: the interval of 3 is $[2,11]$, that of 2 is $[3,10]$, and $[3,10]\subset[2,11]$, so 2 is a descendant of 3. Vertices 2 and 4 give $[3,10]$ containing $[4,9]$, and 1 and 4 give $[1,12]$ containing $[4,9]$; both are nested, and 4 is a descendant of 1. The two back edges are $0\text{–}2$ (2 is a descendant of 0; the edge returns to the grey ancestor 0) and $3\text{–}4$ (4 is a descendant of 3, and the edge returns to the grey ancestor 3).
+:::
+
+## Implementation {#implementation}
+
+The implementation stores an adjacency list as a list of sorted lists. Sorting makes the traversal deterministic; it does not change any distance or interval containment relation. `bfs` returns distances with `None` for unreachable vertices; `dfs_times` is recursive and returns discovery and finish arrays.
+
+```python
+from collections import deque
+import random
+
+
+def build_adjacency(n, edges, directed=False):
+    """Return adjacency lists for vertices 0..n-1; every list is sorted."""
+    adj = [[] for _ in range(n)]
+    for u, v in edges:
+        adj[u].append(v)
+        if not directed:
+            adj[v].append(u)
+    for row in adj:
+        row.sort()
+    return adj
+
+
+def bfs(n, edges, source):
+    """Shortest-hop distances and parents from source; None means unreachable."""
+    adj = build_adjacency(n, edges, directed=False)
+    dist = [None] * n
+    parent = [-1] * n
+    dist[source] = 0
+    q = deque([source])
+    while q:
+        u = q.popleft()
+        for v in adj[u]:
+            if dist[v] is None:
+                dist[v] = dist[u] + 1
+                parent[v] = u
+                q.append(v)
+    return dist, parent
+
+
+def dfs_times(n, edges):
+    """Discovery and finish times of a recursive DFS; adjacency is sorted."""
+    adj = build_adjacency(n, edges, directed=False)
+    colour = [0] * n
+    disc = [-1] * n
+    fin = [-1] * n
+    parent = [-1] * n
+    clock = [0]
+    back_edges = []
+
+    def visit(u):
+        colour[u] = 1
+        disc[u] = clock[0]
+        clock[0] += 1
+        for v in adj[u]:
+            if v == parent[u]:
+                continue
+            if colour[v] == 0:
+                parent[v] = u
+                visit(v)
+            elif colour[v] == 1:
+                back_edges.append((u, v))
+        colour[u] = 2
+        fin[u] = clock[0]
+        clock[0] += 1
+
+    for root in range(n):
+        if colour[root] == 0:
+            visit(root)
+    return disc, fin, parent, back_edges
+
+
+def components(n, edges):
+    """Number the connected components of an undirected graph."""
+    adj = build_adjacency(n, edges)
+    label = [-1] * n
+    count = 0
+    for s in range(n):
+        if label[s] != -1:
+            continue
+        label[s] = count
+        q = deque([s])
+        while q:
+            u = q.popleft()
+            for v in adj[u]:
+                if label[v] == -1:
+                    label[v] = count
+                    q.append(v)
+        count += 1
+    return label, count
+
+
+def bipartite(n, edges):
+    """Return (ok, colour, conflict) for the BFS two-colouring."""
+    adj = build_adjacency(n, edges)
+    colour = [-1] * n
+    for s in range(n):
+        if colour[s] != -1:
+            continue
+        colour[s] = 0
+        q = deque([s])
+        while q:
+            u = q.popleft()
+            for v in adj[u]:
+                if colour[v] == -1:
+                    colour[v] = 1 - colour[u]
+                    q.append(v)
+                elif colour[v] == colour[u]:
+                    return False, colour, (u, v)
+    return True, colour, None
+
+
+EDGES = [(0, 1), (0, 2), (1, 3), (2, 3), (2, 4), (3, 4), (4, 5), (5, 6)]
+DIST, PARENT = bfs(7, EDGES, 0)
+assert DIST == [0, 1, 1, 2, 2, 3, 4]
+assert PARENT == [-1, 0, 0, 1, 2, 4, 5]
+DISC, FIN, _, BACK = dfs_times(7, EDGES)
+assert DISC == [0, 1, 3, 2, 4, 5, 6]
+assert FIN == [13, 12, 10, 11, 9, 8, 7]
+assert sorted(BACK) == [(2, 0), (4, 3)]
+
+# Parenthesis theorem: every pair of intervals is nested or disjoint.
+for u in range(7):
+    for v in range(7):
+        if u == v:
+            continue
+        nested = DISC[u] < DISC[v] < FIN[v] < FIN[u]
+        reverse = DISC[v] < DISC[u] < FIN[u] < FIN[v]
+        disjoint = FIN[u] < DISC[v] or FIN[v] < DISC[u]
+        assert nested or reverse or disjoint
+
+LABEL, COUNT = components(7, EDGES)
+assert COUNT == 1 and LABEL == [0] * 7
+LABEL2, COUNT2 = components(5, [(0, 1), (1, 2), (3, 4)])
+assert COUNT2 == 2 and LABEL2[:3] == [0, 0, 0] and LABEL2[3:] == [1, 1]
+
+OK, COLOUR, CONFLICT = bipartite(4, [(0, 1), (1, 2), (2, 3), (3, 0)])
+assert OK and CONFLICT is None and COLOUR == [0, 1, 0, 1]
+BAD, _, CONFLICT = bipartite(3, [(0, 1), (1, 2), (2, 0)])
+assert not BAD and CONFLICT == (1, 2)
+
+# Randomised check: BFS equals repeated edge relaxation on unit weights.
+rng = random.Random(7)
+for _ in range(60):
+    n = 7
+    edges = []
+    for u in range(n):
+        for v in range(u + 1, n):
+            if rng.random() < 0.28:
+                edges.append((u, v))
+    dist, _ = bfs(n, edges, 0)
+    ref = [None] * n
+    ref[0] = 0
+    changed = True
+    while changed:
+        changed = False
+        for u, v in edges:
+            for a, b in ((u, v), (v, u)):
+                if ref[a] is not None and (ref[b] is None or ref[a] + 1 < ref[b]):
+                    ref[b] = ref[a] + 1
+                    changed = True
+    assert dist == ref
+
+# A path graph is bipartite; adding the closing edge makes it an odd cycle.
+assert bipartite(5, [(0, 1), (1, 2), (2, 3), (3, 4)])[0]
+assert not bipartite(5, [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)])[0]
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Adjacency list | Adjacency matrix | Edge list |
+|:--|:--|:--|:--|
+| Space | $\Theta(n+m)$ | $\Theta(n^2)$ | $\Theta(m)$ |
+| Neighbours of $u$ | $\Theta(\deg(u))$ | $\Theta(n)$ | $\Theta(m)$ |
+| Test $(u,v)\in E$ | $O(\deg(u))$ | $O(1)$ | $O(m)$ |
+| BFS / DFS | $\Theta(n+m)$ | $O(n^2)$ | $O(nm)$ |
+| Count connected components | $\Theta(n+m)$ | $O(n^2)$ | $O(nm)$ |
+| Bipartite test | $\Theta(n+m)$ | $O(n^2)$ | $O(nm)$ |
+
+The adjacency list is the default for traversal, topological ordering and shortest paths on sparse graphs. The matrix is preferable when the graph is dense ($m=\Theta(n^2)$) or when adjacency tests dominate, as in Floyd–Warshall, whose $\Theta(n^3)$ loop reads the matrix directly. The edge list is preferable when the algorithm sorts edges, as Kruskal's does.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Marking on dequeue instead of enqueue.** If BFS marks a vertex only when it leaves the queue, a vertex with several discoverers can enter the queue multiple times. On the complete bipartite graph $K_{3,3}$ the queue grows past $n$ entries and the distance updates are repeated; the cost is no longer $\Theta(n+m)$ and the parent tree can acquire a cycle.
+:::
+
+::: {.pitfall}
+**Using the recursion limit as a design.** A recursive DFS on a path of $10^5$ vertices exceeds CPython's default recursion limit (1000 in current CPython; query `sys.getrecursionlimit()` rather than assuming). The iterative version with an explicit stack is required for untrusted input sizes.
+:::
+
+::: {.pitfall}
+**Bipartite testing on a disconnected graph.** A single BFS from vertex 0 colours one component and reports success, leaving the other components uncoloured. The test must launch from every unvisited vertex; the implementation above does.
+:::
+
+::: {.pitfall}
+**Comparing parent pointers in an undirected graph.** An undirected edge to the parent is not a back edge, but a parallel edge to the parent is. Skipping every edge whose target equals `parent[u]` hides a genuine two-edge cycle; the implementation should skip only the particular tree edge, for example by edge identifier.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — BFS tree on a grid.** A $4\times4$ grid has vertices $(r,c)$ for $0\le r,c<4$, with edges between horizontally and vertically adjacent cells. Give the BFS distance from $(0,0)$ to every cell and the number of shortest paths to $(3,3)$.
+
+::: {.solution title="Solution"}
+The distance is $r+c$ by induction: every move changes exactly one coordinate by one, so at least $r+c$ moves are needed, and $r$ down moves followed by $c$ right moves achieve it. To reach $(3,3)$ in six moves, exactly three must be down and three right, in any order. The number of orders is $\binom{6}{3}=20$. BFS assigns distance 6 to $(3,3)$; the count of shortest paths is not computed by BFS itself and needs a separate relaxation `ways[v] += ways[u]` over tree and cross edges of the same layer.
+:::
+
+**Problem 2 — Parenthesis intervals.** A DFS on a graph produces discovery times $d=(0,1,2,3)$ and finish times $f=(7,6,5,4)$. Is this possible? If so, what is the DFS tree?
+
+::: {.solution title="Solution"}
+The intervals are $[0,7]$, $[1,6]$, $[2,5]$, $[3,4]$, strictly nested. The parenthesis theorem then forces each later vertex to be a descendant of every earlier one, so the DFS tree is the path $0\to1\to2\to3$, with finish times in reverse order. This is exactly the timestamp pattern of a four-vertex path.
+:::
+
+**Problem 3 — Edge classification.** In a directed graph, an edge $(u,v)$ is inspected and $v$ is black with $d(v)<d(u)$. Which edge type is it, and what does it imply about reachability?
+
+::: {.solution title="Solution"}
+It is a cross edge. $v$ was discovered before $u$ and finished before $u$ was discovered, so the two DFS subtrees are disjoint; $v$ is not an ancestor of $u$ and $u$ is not an ancestor of $v$. A cross edge can point from a later subtree to an earlier one; it cannot create a cycle by itself, because a cycle requires a back edge to a grey ancestor.
+:::
+
+**Problem 4 — Representation choice.** A graph has $n=10^5$ vertices and $m=2\cdot10^5$ edges. Which representation supports BFS in time proportional to the input size, and what is the memory cost of the alternative?
+
+::: {.solution title="Solution"}
+The adjacency list uses $\Theta(n+m)=3\cdot10^5$ entries and gives BFS $\Theta(n+m)$. The adjacency matrix stores $10^{10}$ entries; even one bit per entry is $1.25$ GB, and a byte per entry is $10$ GB. The matrix is not viable at this density.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Representations | List: $\Theta(n+m)$ space, $\Theta(\deg u)$ neighbours; matrix: $\Theta(n^2)$ space, $O(1)$ adjacency test; edge list: $\Theta(m)$ space, $O(m)$ neighbours. |
+| BFS | FIFO queue, mark on enqueue; $\mathrm{dist}[v]$ is the minimum hop count; $\Theta(n+m)$ on a list. |
+| DFS | LIFO recursion, discovery/finish clock; $\Theta(n+m)$; recursion depth up to $n$. |
+| Parenthesis theorem | Intervals $[d(u),f(u)]$ are disjoint or nested; $v$ is a descendant of $u$ iff $d(u)<d(v)<f(v)<f(u)$. |
+| Edge types | Tree, back, forward, cross; a directed cycle exists iff a back edge exists. |
+| Components | One traversal per unvisited vertex; total $\Theta(n+m)$. |
+| Bipartite | BFS two-colouring; conflict edge iff an odd cycle exists. |
+
+::: {.quiz title="Check: BFS distances"}
+```json
+{
+  "question": "BFS from s discovers v at distance 3. Which statement is guaranteed?",
+  "options": [
+    {"text": "Every path from s to v has at least 3 edges", "correct": true, "why": "BFS distances are minimum hop counts, proved by the queue invariant."},
+    {"text": "Every path from s to v has exactly 3 edges", "correct": false, "why": "A longer path can exist; only the shortest length is fixed."},
+    {"text": "v has exactly one shortest path from s", "correct": false, "why": "Several parents in the same layer can give several shortest paths; BFS records one."}
+  ],
+  "hint": "The theorem bounds the minimum, not every path."
+}
+```
+:::
+
+::: {.quiz title="Check: parenthesis theorem"}
+```json
+{
+  "question": "DFS gives d(u)=2, f(u)=9, d(v)=4, f(v)=6. What follows?",
+  "options": [
+    {"text": "v is a descendant of u", "correct": true, "why": "The interval of v is strictly inside that of u, which is exactly the descendant case."},
+    {"text": "u is a descendant of v", "correct": false, "why": "That would require d(v) < d(u) < f(u) < f(v)."},
+    {"text": "The intervals are disjoint", "correct": false, "why": "They overlap; the theorem says they must then nest."}
+  ],
+  "hint": "Compare the four endpoints."
+}
+```
+:::
+
+::: {.quiz title="Check: edge types"}
+```json
+{
+  "question": "During DFS of a directed graph, an edge reaches a grey vertex. What type is it?",
+  "options": [
+    {"text": "Back edge", "correct": true, "why": "Grey means the target is on the current recursion stack, hence an ancestor."},
+    {"text": "Cross edge", "correct": false, "why": "A cross edge reaches a black vertex from an earlier subtree."},
+    {"text": "Tree edge", "correct": false, "why": "A tree edge reaches a white, undiscovered vertex."}
+  ],
+  "hint": "Grey vertices are exactly the recursion stack."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Space of an adjacency list?", "back": "Θ(n + m): n list headers plus one entry per directed edge (two per undirected edge)."},
+    {"front": "Space of an adjacency matrix?", "back": "Θ(n²), independent of the number of edges."},
+    {"front": "BFS queue invariant?", "back": "Queued distances are nondecreasing, differ by at most one, and equal the true shortest-hop distances."},
+    {"front": "Parenthesis theorem?", "back": "DFS intervals are disjoint or nested; v is a descendant of u iff d(u) < d(v) < f(v) < f(u)."},
+    {"front": "Which edge type proves a directed cycle?", "back": "A back edge: it closes a tree path from an ancestor to a descendant."},
+    {"front": "How is bipartiteness decided?", "back": "BFS two-colouring; a conflict edge exists iff the graph has an odd cycle."},
+    {"front": "Total cost of labelling all components?", "back": "Θ(n + m) on an adjacency list: every vertex and edge is examined once across all launches."}
+  ]
+}
+```
+:::

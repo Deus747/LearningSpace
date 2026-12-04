@@ -1,0 +1,115 @@
+/* Layout only: colours come from the role-* classes and --lab-* tokens. */
+.dsa-lin-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+.dsa-lin-panel {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.dsa-lin-panel h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--lab-muted);
+}
+.dsa-lin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+.dsa-lin-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.28rem 0.45rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-lin-node b {
+  font-weight: 700;
+}
+.dsa-lin-node small {
+  color: var(--lab-muted);
+  font-size: 0.65rem;
+}
+.dsa-lin-arrow {
+  color: var(--lab-muted);
+  font-size: 0.85rem;
+}
+.dsa-lin-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.25rem;
+  min-height: 6rem;
+  justify-content: flex-start;
+}
+.dsa-lin-item {
+  padding: 0.22rem 0.5rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.82rem;
+}
+.dsa-lin-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+.dsa-lin-slot {
+  min-width: 2.3rem;
+  min-height: 2.1rem;
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  text-align: center;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-lin-slot small {
+  display: block;
+  color: var(--lab-muted);
+  font-size: 0.62rem;
+}
+.dsa-lin-note {
+  margin: 0.35rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.75rem;
+}
+.dsa-lin-formula {
+  margin: 0.4rem 0 0;
+  font-family: var(--ls-mono);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.dsa-lin-bar {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 3.4rem;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.22rem 0;
+  font-size: 0.78rem;
+}
+.dsa-lin-bar i {
+  display: block;
+  min-width: 2px;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--lab-active-fill);
+  border: 1px solid var(--lab-active);
+}
+.dsa-lin-bar span {
+  font-variant-numeric: tabular-nums;
+  color: var(--lab-muted);
+}

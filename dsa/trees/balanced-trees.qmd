@@ -1,0 +1,520 @@
+---
+title: "Balanced Search Trees (AVL, Red-Black)"
+subtitle: "AVL balance and rotations with the Fibonacci height bound, red-black properties with the 2 log2(n+1) height bound, and the B-tree motivation."
+description: "AVL and red-black trees derived from their invariants: rotation cases, insertion and deletion, full height-bound proofs, and an invariant-checked Python AVL implementation."
+toc: true
+toc-depth: 2
+---
+
+A plain binary search tree has logarithmic cost only if its height is logarithmic, and a sorted insertion order makes the height linear. Balanced search trees enforce a shape invariant that guarantees $h=O(\log n)$ after every update, at the price of extra work per insertion and deletion. This page treats the two classical binary schemes: AVL trees, which bound the height difference of every node's subtrees, and red-black trees, which colour nodes and bound the number of black nodes on every root-to-leaf path. Both height bounds are proved in full from their invariants. The B-tree is named as the external-memory alternative. The BST operations themselves are derived in [](binary-search-trees.qmd); the node layout and the recursion limit are handled in [](trees-in-python.qmd).
+
+## Definitions {#definitions}
+
+::: {.definition #def-avl title="AVL tree and balance factor"}
+An **AVL tree** is a binary search tree in which, for every node $x$,
+$$
+\operatorname{bf}(x)=\operatorname{height}(x.\text{left})-\operatorname{height}(x.\text{right})\in\{-1,0,1\},
+$$
+with the height of an empty subtree defined as $-1$ and the height of a leaf as $0$. The **balance factor** is the stored or recomputed difference; the **height** of a node is one plus the maximum height of its children.
+:::
+
+::: {.definition #def-rotations title="Single and double rotations"}
+A **right rotation** at a node $y$ with left child $x$ replaces $y$ by $x$, makes $x$'s right subtree the new left subtree of $y$, and makes $y$ the right child of $x$. A **left rotation** is the mirror image. A **double rotation** is a left rotation on a child followed by a right rotation on the parent (LR), or the mirror (RL). Rotations preserve the in-order sequence, hence the BST property.
+:::
+
+::: {.definition #def-red-black title="Red-black tree"}
+A **red-black tree** is a binary search tree whose nodes are coloured red or black and which satisfies five properties:
+
+1. every node is red or black;
+2. the root is black;
+3. every null leaf (the external node) is black;
+4. a red node has no red child;
+5. every path from a node to a null leaf contains the same number of black nodes.
+
+The common count in property 5 is the **black-height** $\operatorname{bh}(x)$ of the node.
+:::
+
+## AVL trees {#avl}
+
+The balance factor of a node changes by at most one when a key is inserted or removed, so a violation after an update is local to the path from the root to the changed node. A single or double rotation restores the balance at the lowest violated node, and the height of that subtree returns to its pre-insertion value, so no further ancestor needs a structural change on insertion. Deletion can require rotations at several ancestors.
+
+The four insertion cases are named by the relation of the inserted key to the lowest unbalanced node $z$ and its taller child $y$:
+
+| Case | Shape at $z$ | Repair |
+|:--|:--|:--|
+| LL | left child $y$, key in $y$'s left subtree | right rotation at $z$ |
+| LR | left child $y$, key in $y$'s right subtree | left rotation at $y$, then right at $z$ |
+| RR | right child $y$, key in $y$'s right subtree | left rotation at $z$ |
+| RL | right child $y$, key in $y$'s left subtree | right rotation at $y$, then left at $z$ |
+
+::: {.theorem #thm-avl-height title="AVL height bound"}
+An AVL tree with $n\ge1$ nodes and height $h$ satisfies
+$$
+h+1\le\log_\varphi(n+2),\qquad \varphi=\frac{1+\sqrt5}{2}.
+$$
+Equivalently $h\le1.44042\ldots\log_2(n+2)-1$. Because $1.44042\ldots<1.4405$, the unconditional rounded form $h<1.4405\log_2(n+2)$ holds for every $n$. The commonly quoted coefficient $1.44$ is smaller than $1/\log_2\varphi$; $h<1.44\log_2(n+2)$ follows from the exact bound only when $\log_2(n+2)<1/0.00042\ldots\approx2380$, which covers every machine-sized tree but is not an asymptotic statement.
+
+::: {.proof title="Minimal-node recurrence and the Fibonacci bound"}
+Let $N(h)$ be the minimum number of nodes in an AVL tree of height $h$. Then $N(0)=1$ and $N(1)=2$: a tree of height $1$ needs a root and at least one child. For $h\ge2$, the root has two subtrees whose heights differ by at most one; to minimise the node count, take heights $h-1$ and $h-2$ with the minimum counts:
+$$
+N(h)=N(h-1)+N(h-2)+1.
+$$
+With $F_0=0,F_1=1,F_{k}=F_{k-1}+F_{k-2}$, induction gives $N(h)=F_{h+3}-1$: the base $h=0$ is $F_3-1=2-1=1$, $h=1$ is $F_4-1=3-1=2$, and the recurrence matches $F_{h+3}-1=(F_{h+2}-1)+(F_{h+1}-1)+1$.
+
+We need a lower bound on $F_k$. Since $\varphi^2=\varphi+1$, induction gives $F_k\ge\varphi^{k-2}$ for every $k\ge2$: $F_2=1=\varphi^0$, $F_3=2>\varphi$, and
+$$
+F_{k+1}=F_k+F_{k-1}\ge\varphi^{k-2}+\varphi^{k-3}=\varphi^{k-3}(\varphi+1)=\varphi^{k-1}.
+$$
+Therefore, for an AVL tree of height $h$,
+$$
+n+1=N(h)+1=F_{h+3}\ge\varphi^{h+1}.
+$$
+Taking logarithms base $\varphi$ gives $h+1\le\log_\varphi(n+2)$, because $n+1\ge\varphi^{h+1}$ implies $n+2>\varphi^{h+1}$ and $\log_\varphi$ is increasing.
+
+Since $1/\log_2\varphi=\ln2/\ln\varphi=1.440420\ldots$, the exact bound is $h\le1.44042\log_2(n+2)-1$. Write $L=\log_2(n+2)$. Then $h<1.4405L$ holds unconditionally because $1.44042L-1<1.4405L$. The rounded coefficient $1.44$ is smaller than $1/\log_2\varphi$, so $h<1.44L$ follows from the exact bound only when
+$$
+1.44042L-1<1.44L\quad\Longleftrightarrow\quad0.00042L<1,
+$$
+that is, $L<2380$. In particular every tree with $n<2^{64}$ has $L<65$ and satisfies the familiar $1.44$ form; the $1.4405$ form is the one that needs no size qualification.
+:::
+:::
+
+The proof also shows that the worst-case AVL height grows like $\log_\varphi n\approx1.44\log_2 n$, about $44\%$ taller than a perfectly balanced tree. The minimal trees are the Fibonacci trees: at each height, one subtree is one level shorter than the other, and both are themselves minimal.
+
+### Insertion and deletion {#avl-updates}
+
+Insertion descends as in a BST, attaches a leaf, and walks back up updating heights. At the first node with balance factor $+2$ or $-2$, one of the four cases applies; the rotation restores the height of the subtree to what it was before the insertion, so the walk can stop. The rotation changes only a constant number of pointers, so the update cost is the $O(\log n)$ descent plus $O(1)$.
+
+Deletion is the BST three-case deletion followed by a walk to the root. Removing a node can lower the height of a subtree, which changes the balance factor of its parent by one; a rotation may restore the parent but lower the height of the rotated subtree, propagating the imbalance upward. In the worst case every ancestor on the path is rebalanced, so deletion costs $O(\log n)$ rotations and $O(\log n)$ time. The same four rotation cases apply, but the choice between a single and a double rotation depends on the balance factor of the taller child, which may be $0$ after a deletion.
+
+:::: {.diagram #fig-avl module="dsa/trees/avl-insert" title="AVL insertion with balance factors and rotations" height="720"}
+The default tree is built from $30,20,10,25$ and the key $28$ is inserted. Every node shows its balance factor; a frame is emitted after each rotation, so the LL, RR, LR and RL repairs can be compared. The presets isolate each rotation case and an insertion that needs no rotation. The tree and key are editable within the stated bounds.
+
+::: {.fallback}
+Inserting $28$ into the tree built from $30,20,10,25$ reaches the right child of $25$ and unbalances $30$ (left subtree $25\to28$ has height $2$, right subtree is empty). This is the LR case at $30$: rotate left at $25$, then right at $30$. The final tree has root $20$, left $10$, right $28$ with children $25$ and $30$; the in-order sequence is $10,20,25,28,30$ and the height is $2$.
+:::
+::::
+
+## Red-black trees {#red-black}
+
+Red-black trees trade the strict AVL balance for a colouring invariant. The black-height condition is the key: every root-to-null path has the same number of black nodes, and red nodes cannot be adjacent, so the longest path is at most twice the shortest.
+
+::: {.theorem #thm-rb-height title="Red-black height bound"}
+A red-black tree with $n$ internal nodes has height $h\le2\log_2(n+1)$.
+
+::: {.proof title="Black-height induction"}
+For a node $x$, let $\operatorname{bh}(x)$ be the number of black nodes on any path from $x$ to a null leaf, counting the null leaf but not $x$ (the definition is consistent by property 5), and let $n_x$ be the number of internal nodes in the subtree rooted at $x$. Claim: $n_x\ge2^{\operatorname{bh}(x)}-1$. For a null leaf, $\operatorname{bh}=0$ and the count is $0=2^0-1$. For an internal node $x$ with children $y$ and $z$, each child has black-height $\operatorname{bh}(x)$ if it is red and $\operatorname{bh}(x)-1$ if it is black; in either case $\operatorname{bh}(y),\operatorname{bh}(z)\ge\operatorname{bh}(x)-1$. By induction the two subtrees contain at least $2^{\operatorname{bh}(x)-1}-1$ nodes each, so
+$$
+n_x\ge1+2\left(2^{\operatorname{bh}(x)-1}-1\right)=2^{\operatorname{bh}(x)}-1.
+$$
+At the root, $n\ge2^{\operatorname{bh}(\text{root})}-1$, so $\operatorname{bh}(\text{root})\le\log_2(n+1)$.
+
+Along any root-to-leaf path, property 4 forbids two consecutive red nodes, and properties 2 and 3 make the endpoints black. Hence the number of red nodes on a path is at most the number of black nodes, and the total number of nodes on the path is at most twice the black count. The height $h$ (edges) is therefore at most $2\operatorname{bh}(\text{root})\le2\log_2(n+1)$.
+:::
+:::
+
+The bound is loose by a factor of two relative to AVL, but the update rules are simpler: insertion performs at most two rotations, and deletion at most three, both independent of $n$. The recolouring can propagate to the root, but each step is $O(1)$.
+
+### Insertion cases {#rb-insert}
+
+A new node is inserted red. If its parent is black, no property is violated. If the parent is red, the grandparent is black (property 4 before the insertion) and there are two cases according to the colour of the uncle:
+
+- **Red uncle.** Recolour the parent and uncle black and the grandparent red. The black-height of every path through the grandparent is unchanged, but the grandparent may now violate property 4 with its parent; the fix continues two levels up.
+- **Black uncle.** Recolour the parent black and the grandparent red, then rotate. If the new node and its parent are on the same side (LL or RR), one rotation at the grandparent suffices; if they are on opposite sides (LR or RL), rotate at the parent first, then at the grandparent.
+
+The rotations restore the black-height locally and terminate the fix. The root is coloured black at the end, which changes every path's black count by the same amount, so property 5 is preserved.
+
+:::: {.diagram #fig-rb module="dsa/trees/red-black" title="Red-black insertion: recolour and rotation cases" height="720"}
+The default tree is built from $10,20,30$ and the key $5$ is inserted; the parent and uncle are red, so the frame sequence shows the recolour and the root-blackening. The other presets show a right-right rotation and a right-left double rotation. Every node carries an R or B badge in addition to its colour; the readout names the action and the height.
+
+::: {.fallback}
+Starting from the tree with root $20$ black and children $10,30$ red, inserting $5$ attaches it as the left child of $10$. The parent $10$ and uncle $30$ are red, so both are recoloured black and the grandparent $20$ red; the root is then coloured black. The final tree has root $20$ black, children $10$ and $30$ black, and $5$ red, height $2$. Inserting $30$ into $10,20$ rotates left at $10$ and recolours; inserting $15$ into $10,20$ performs a right-left double rotation.
+:::
+::::
+
+### Deletion {#rb-delete}
+
+Deleting a red node removes no black count from any path and needs no repair. Deleting a black node with a red child replaces it by the red child and recolours that child black, restoring the black-height. Deleting a black leaf creates a **double-black** deficiency: one path has one fewer black node. The fix examines the sibling. A red sibling is rotated to become the grandparent of the deficient subtree; a black sibling with black children pushes the deficiency upward by recolouring the sibling red; a black sibling with a red child is rotated and recoloured to absorb the deficiency locally. Each case is a constant number of recolours and at most three rotations in total. The full case analysis is mechanical and is not reproduced here; the invariant to check after every case is that all five properties hold and the black-height is restored.
+
+## B-trees and external memory {#btree}
+
+The AVL and red-black trees assume that reading a node costs one unit. When the data live on disk or in a remote store, the cost model is block I/O: one block read costs thousands of times a memory access. A **B-tree** of order $t$ stores between $t-1$ and $2t-1$ keys in each node and gives every internal node between $t$ and $2t$ children, so a node fits one block and the height is $O(\log_t n)$. A search reads one block per level, so the block count is logarithmic in the base $t$, typically $t\ge100$, rather than in base $2$. The B-tree is the standard index structure of database systems; the external-memory model and its variants are surveyed by Vitter (2001), cited below. B-trees are not binary and are not implemented in this page's Python block, which stays in the word-RAM model.
+
+## Complexity and comparison {#complexity}
+
+| Structure | Height bound | Search | Insert | Delete | Extra space | Rotations per insert |
+|:--|:--|:--|:--|:--|:--|:--|
+| Unbalanced BST | $n-1$ worst | $O(h)$ | $O(h)$ | $O(h)$ | $O(1)$ per node | 0 |
+| AVL tree | $1.44042\log_2(n+2)-1$ | $O(\log n)$ | $O(\log n)$ | $O(\log n)$ | height/balance per node | at most 2 |
+| Red-black tree | $2\log_2(n+1)$ | $O(\log n)$ | $O(\log n)$ | $O(\log n)$ | one colour bit per node | at most 2 (insert) |
+| B-tree of order $t$ | $O(\log_t n)$ block reads | $O(\log_t n)$ | $O(\log_t n)$ | $O(\log_t n)$ | one block per node | split/merge |
+
+AVL trees are more rigidly balanced and therefore slightly shallower, at the cost of more frequent rotations on deletion. Red-black trees have cheaper updates and are the usual choice for an ordered map in a standard library. Both guarantee $O(\log n)$ search; the constant in the height bound matters less than the cache behaviour of the node layout, which is outside the comparison model.
+
+## Worked example {#worked-example}
+
+**AVL.** Insert $30,20,10,25,28,27$.
+
+- After $30,20,10$: the node $30$ has balance factor $+2$ with the key in the left-left case; a right rotation at $30$ makes $20$ the root with children $10$ and $30$.
+- Insert $25$: it becomes the left child of $30$; the balance factors of $20$ and $30$ stay in $\{-1,0,1\}$.
+- Insert $28$: it becomes the right child of $25$. The node $30$ now has balance factor $+2$ and its left child $25$ has balance factor $-1$, the LR case. Rotate left at $25$ (making $28$ the child of $20$ with left child $25$), then right at $30$ (making $28$ with children $25$ and $30$).
+- Insert $27$: it becomes the right child of $25$. The node $20$ now has balance factor $-2$ and the key lies in the left subtree of its right child $28$, the RL case: rotate right at $28$, then left at $20$. The root becomes $25$, with left subtree $20$ (left child $10$) and right subtree $28$ (children $27$ and $30$).
+
+The final in-order sequence is $10,20,25,27,28,30$ and the height is $2$.
+
+**Red-black.** Insert $10,20,30$ into an empty tree. $10$ is the black root, $20$ is a red right child, and $30$ is a red right child of $20$. The parent and child are both red on the right-right path, the uncle is null (black), so a left rotation at $10$ makes $20$ the root; $20$ is recoloured black and $10$ red, and $30$ stays red. The five properties hold.
+
+Then insert $5$ into the resulting tree: $5$ is attached as the left child of $10$. Its parent $10$ is red and its uncle $30$ is red, so $10$ and $30$ become black and the grandparent $20$ becomes red; since $20$ is the root, it is recoloured black. The final tree has black root $20$, black children $10$ and $30$, and red leaf $5$.
+
+## Implementation {#implementation}
+
+The AVL implementation stores a height at each node, rebalances on the way back up, and checks both the balance factors and the BST bounds. The randomized test compares a long sequence of insertions and deletions against a set.
+
+```python
+import math
+import random
+
+
+class Node:
+    __slots__ = ("key", "left", "right", "height")
+
+    def __init__(self, key):
+        self.key = key
+        self.left = None
+        self.right = None
+        self.height = 1
+
+
+def height(node):
+    return node.height if node is not None else 0
+
+
+def update(node):
+    node.height = 1 + max(height(node.left), height(node.right))
+
+
+def balance_factor(node):
+    return height(node.left) - height(node.right) if node is not None else 0
+
+
+def rotate_right(y):
+    x = y.left
+    y.left = x.right
+    x.right = y
+    update(y)
+    update(x)
+    return x
+
+
+def rotate_left(x):
+    y = x.right
+    x.right = y.left
+    y.left = x
+    update(x)
+    update(y)
+    return y
+
+
+def rebalance(node):
+    update(node)
+    bf = balance_factor(node)
+    if bf > 1:
+        if balance_factor(node.left) < 0:
+            node.left = rotate_left(node.left)
+        return rotate_right(node)
+    if bf < -1:
+        if balance_factor(node.right) > 0:
+            node.right = rotate_right(node.right)
+        return rotate_left(node)
+    return node
+
+
+class AVL:
+    def __init__(self):
+        self.root = None
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+    def insert(self, key):
+        def go(node):
+            if node is None:
+                return Node(key)
+            if key == node.key:
+                raise ValueError("duplicate key")
+            if key < node.key:
+                node.left = go(node.left)
+            else:
+                node.right = go(node.right)
+            return rebalance(node)
+        self.root = go(self.root)
+        self._size += 1
+
+    def delete(self, key):
+        def minimum(node):
+            while node.left is not None:
+                node = node.left
+            return node
+
+        def go(node, target):
+            if node is None:
+                return None, False
+            if target < node.key:
+                node.left, removed = go(node.left, target)
+            elif target > node.key:
+                node.right, removed = go(node.right, target)
+            else:
+                if node.left is None:
+                    return node.right, True
+                if node.right is None:
+                    return node.left, True
+                successor = minimum(node.right)
+                node.key = successor.key
+                node.right, _ = go(node.right, successor.key)
+                removed = True
+            return rebalance(node), removed
+
+        self.root, removed = go(self.root, key)
+        if removed:
+            self._size -= 1
+        return removed
+
+    def inorder(self):
+        out = []
+
+        def walk(node):
+            if node is None:
+                return
+            walk(node.left)
+            out.append(node.key)
+            walk(node.right)
+
+        walk(self.root)
+        return out
+
+    def height(self):
+        def go(node):
+            return -1 if node is None else node.height - 1
+        return go(self.root)
+
+    def check_invariants(self):
+        def check(node, low, high):
+            if node is None:
+                return 0, 0
+            if not (low < node.key < high):
+                raise AssertionError("BST bounds violated at " + str(node.key))
+            left, left_count = check(node.left, low, node.key)
+            right, right_count = check(node.right, node.key, high)
+            expected = 1 + max(left, right)
+            if node.height != expected:
+                raise AssertionError("stored height wrong at " + str(node.key))
+            if abs(left - right) > 1:
+                raise AssertionError("balance violated at " + str(node.key))
+            return expected, left_count + right_count + 1
+        height, count = check(self.root, float("-inf"), float("inf"))
+        assert count == self._size
+        assert self.inorder() == sorted(self.inorder())
+
+    def __contains__(self, key):
+        node = self.root
+        while node is not None:
+            if key == node.key:
+                return True
+            node = node.left if key < node.key else node.right
+        return False
+
+
+# --- worked AVL example -----------------------------------------------------------
+keys = [30, 20, 10, 25, 28, 27]
+tree = AVL()
+for key in keys:
+    tree.insert(key)
+tree.check_invariants()
+assert tree.inorder() == [10, 20, 25, 27, 28, 30]
+assert tree.height() == 2
+assert 27 in tree and 31 not in tree
+
+# The minimal-node counts from the proof.
+def minimal_nodes(h):
+    if h == 0:
+        return 1
+    if h == 1:
+        return 2
+    a, b = 1, 2
+    for _ in range(2, h + 1):
+        a, b = b, a + b + 1
+    return b
+
+assert [minimal_nodes(h) for h in range(8)] == [1, 2, 4, 7, 12, 20, 33, 54]
+for h in range(0, 40):
+    n = minimal_nodes(h)
+    assert h + 1 <= math.log(n + 2, (1 + math.sqrt(5)) / 2)
+
+# --- randomized insert/delete against a set --------------------------------------
+rng = random.Random(20240523)
+for _ in range(60):
+    tree = AVL()
+    alive = set()
+    for _ in range(160):
+        key = rng.randrange(0, 50)
+        if rng.random() < 0.6:
+            if key in alive:
+                try:
+                    tree.insert(key)
+                    raise AssertionError("duplicate insert must fail")
+                except ValueError:
+                    pass
+            else:
+                tree.insert(key)
+                alive.add(key)
+        else:
+            removable = key in alive
+            assert tree.delete(key) == removable
+            alive.discard(key)
+        assert len(tree) == len(alive)
+        assert tree.inorder() == sorted(alive)
+        tree.check_invariants()
+        n = len(alive)
+        if n > 0:
+            assert tree.height() < 1.44 * math.log2(n + 2)
+
+# --- degenerate insert orders still produce logarithmic height -------------------
+for n in (31, 63, 127):
+    tree = AVL()
+    for key in range(n):
+        tree.insert(key)
+    tree.check_invariants()
+    assert tree.inorder() == list(range(n))
+    assert tree.height() < 2 * math.log2(n + 2)
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Updating the height before the rotation.** A rotation reads the heights of the two nodes it moves. If the old root's height is updated after the new root is linked, the new root can inherit a stale height and every later balance factor is wrong. Update the lower node first, then the new root, as in `rotate_right` and `rotate_left`.
+:::
+
+::: {.pitfall}
+**Choosing the rotation from the balance factor alone.** A balance factor of $+2$ can be the LL or LR case depending on the balance factor of the left child. Rotating the wrong way leaves the tree unbalanced: insert $30,10,20$ and a single right rotation at $30$ would leave $20$ with balance factor $-1$ and $30$ still unbalanced; the correct repair is the LR double rotation.
+:::
+
+::: {.pitfall}
+**Stopping the AVL deletion walk too early.** Insertion stops after the first rotation because the subtree height is restored, but deletion can lower a subtree's height even after a rotation. A deletion that repairs the lowest imbalance and stops can leave an ancestor with balance factor $+2$; the walk must continue to the root.
+:::
+
+::: {.pitfall}
+**Recolouring without checking the uncle.** In a red-black insertion, recolouring the parent and grandparent when the uncle is black breaks property 5: the path through the uncle loses a black node while the other path gains one. The black-uncle case requires a rotation, not a recolour.
+:::
+
+::: {.pitfall}
+**Treating a red-black tree as a binary search tree with colours.** The five properties are the invariant, and deletion must restore the black-height, not merely the BST order. A deletion that splices a subtree without tracking the missing black node can leave a tree that passes a search test but violates property 5.
+:::
+
+::: {.pitfall}
+**Using AVL height as a universal constant.** The bound is $1.44042\log_2(n+2)-1$ for AVL and $2\log_2(n+1)$ for red-black; substituting the coefficient of one for the other, or using $\log_2 n$ without the additive term for small $n$, gives bounds that are false near $n=1$ and $n=2$.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Identify the case.** Insert $40$ into the AVL tree built from $10,20,30$. Which case is it, and what is the final root?
+
+::: {.solution title="Solution"}
+After $10,20,30$, the tree has root $20$ with children $10,30$. Inserting $40$ makes it the right child of $30$; the balance factor of $20$ becomes $-2$ and the taller child $30$ has balance factor $-1$, so this is the RR case. A left rotation at $20$ makes $30$ the root: $30$'s left child becomes $20$'s right child (null), and $20$ becomes the left child of $30$ with its left child $10$ and no right child; $40$ stays the right child of $30$. The result has root $30$, left subtree $20\to10$, right child $40$, and every balance factor is in $\{-1,0,1\}$.
+:::
+
+**Problem 2 — Minimal AVL nodes.** Compute the minimum number of nodes in an AVL tree of height $5$ and check the height bound.
+
+::: {.solution title="Solution"}
+The recurrence gives $1,2,4,7,12,20$ for heights $0,\dots,5$, so $N(5)=20$. The bound is $5+1\le\log_\varphi(22)$: $\log_\varphi 22=\ln22/\ln\varphi=3.091/0.4812=6.424$, and $6\le6.424$. The conventional form gives $1.44\log_2 22=6.42>5$.
+:::
+
+**Problem 3 — Red-black black-heights.** A red-black tree has black-height $3$ at the root. What is the minimum number of internal nodes, and what is the maximum height?
+
+::: {.solution title="Solution"}
+The subtree bound is $2^{\operatorname{bh}}-1=2^3-1=7$ internal nodes. The height is at most twice the black-height, so $h\le6$ edges. Both bounds are attained only by the extremal trees; a particular tree can have more nodes and a smaller height.
+:::
+
+**Problem 4 — Deletion propagation.** Explain why an AVL deletion may need rotations at several ancestors while an insertion needs at most one.
+
+::: {.solution title="Solution"}
+An insertion increases the height of the affected subtree by at most one; the first rotation at the lowest unbalanced node restores that subtree's height to its pre-insertion value, so the ancestors' balance factors are unchanged. A deletion can decrease the height of a subtree; a rotation may restore balance but still leave the rotated subtree one level shorter than before, so the parent's balance factor changes and the repair can propagate to the root. The worst case is $O(\log n)$ rotations, one per level.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| AVL invariant | Every balance factor is in $\{-1,0,1\}$. |
+| Rotations | LL/RR use one rotation; LR/RL use two; rotations preserve in-order. |
+| AVL height | $N(h)=N(h-1)+N(h-2)+1=F_{h+3}-1$, so $h+1\le\log_\varphi(n+2)$. |
+| AVL updates | Insertion: $O(\log n)$ search plus at most two rotations. Deletion: up to $O(\log n)$ rotations along the path. |
+| Red-black properties | Root black, null leaves black, no red-red edge, equal black-height on every path. |
+| Red-black height | $h\le2\log_2(n+1)$, proved by the $2^{\operatorname{bh}}-1$ subtree bound. |
+| RB insertion | Red uncle: recolour and propagate; black uncle: rotate (single or double). |
+| B-tree | Many keys per node, block I/O cost model, height $O(\log_t n)$; cited Vitter (2001). |
+
+::: {.quiz title="Check: AVL bound"}
+```json
+{
+  "question": "What is the minimum number of nodes in an AVL tree of height 3?",
+  "options": [
+    {"text": "7", "correct": true, "why": "N(0)=1, N(1)=2, N(2)=4, N(3)=7 = F_6 - 1."},
+    {"text": "8", "correct": false, "why": "Eight is a full tree of height 3, not the minimum."},
+    {"text": "6", "correct": false, "why": "The recurrence N(h)=N(h-1)+N(h-2)+1 gives 7."}
+  ],
+  "hint": "Apply the minimal-node recurrence."
+}
+```
+:::
+
+::: {.quiz title="Check: red-black height"}
+```json
+{
+  "question": "Why is a red-black tree's height at most twice its black-height?",
+  "options": [
+    {"text": "No two red nodes are adjacent, so at most half of any path's nodes are red", "correct": true, "why": "The endpoints are black and red nodes cannot be consecutive, so reds <= blacks on a path."},
+    {"text": "Every red node has two black children", "correct": false, "why": "A red node may have black null children; the property is no red child, not two black internal children."},
+    {"text": "The root is red", "correct": false, "why": "The root must be black."}
+  ],
+  "hint": "Count red and black nodes on a root-to-null path."
+}
+```
+:::
+
+::: {.quiz title="Check: rotation case"}
+```json
+{
+  "question": "A node has balance factor +2 and its left child has balance factor -1. Which repair applies?",
+  "options": [
+    {"text": "Left rotation at the left child, then right rotation at the node", "correct": true, "why": "The key lies in the left child's right subtree: the LR case."},
+    {"text": "Right rotation at the node", "correct": false, "why": "That handles LL, where the left child is left-heavy."},
+    {"text": "Left rotation at the node", "correct": false, "why": "The node is left-heavy; a left rotation would make it worse."}
+  ],
+  "hint": "The sign of the child's balance factor distinguishes LL from LR."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "AVL invariant?", "back": "Every node has balance factor height(left) - height(right) in {-1, 0, 1}."},
+    {"front": "Minimal AVL node count recurrence?", "back": "N(0)=1, N(1)=2, N(h)=N(h-1)+N(h-2)+1 = F_{h+3}-1."},
+    {"front": "AVL height bound?", "back": "h+1 <= log_phi(n+2), equivalently h <= 1.44042 log2(n+2) - 1."},
+    {"front": "Four AVL insertion cases?", "back": "LL (right rotation), RR (left), LR (left then right), RL (right then left)."},
+    {"front": "Why can AVL deletion need many rotations?", "back": "A rotation can still lower the subtree height, propagating the imbalance to ancestors."},
+    {"front": "Five red-black properties?", "back": "Colours red/black; black root; black null leaves; no red-red edge; equal black-height on every path."},
+    {"front": "Red-black height bound?", "back": "h <= 2 log2(n+1), from n >= 2^bh - 1 and h <= 2bh."},
+    {"front": "Red-black insertion with a red uncle?", "back": "Recolour parent and uncle black, grandparent red, and propagate the possible violation upward."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- L. J. Guibas, R. Sedgewick. “A dichromatic framework for balanced trees”. *19th Annual Symposium on Foundations of Computer Science*, 8–21, 1978. DOI: [10.1109/SFCS.1978.3](https://doi.org/10.1109/SFCS.1978.3).
+- R. Bayer, E. M. McCreight. “Organization and maintenance of large ordered indexes”. *Acta Informatica* 1, 173–189, 1972. DOI: [10.1007/BF00288683](https://doi.org/10.1007/BF00288683).
+- J. S. Vitter. “External memory algorithms and data structures: dealing with massive data”. *ACM Computing Surveys* 33(2), 209–271, 2001. DOI: [10.1145/384192.384193](https://doi.org/10.1145/384192.384193).

@@ -1,0 +1,212 @@
+/*
+ * Diagram styles: dsa/searching-and-sorting.
+ * Prefix: dsa-sort-. Colours come only from --lab-* and --ls-* tokens.
+ */
+
+.dsa-sort-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+  gap: 0.6rem 0.9rem;
+  margin: 0 0 0.6rem;
+}
+
+.dsa-sort-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.dsa-sort-field > span { color: var(--lab-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+.dsa-sort-input,
+.dsa-sort-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.dsa-sort-small { max-width: 9rem; }
+
+.dsa-sort-button {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.dsa-sort-button:hover { border-color: var(--lab-active); background: var(--lab-active-fill); }
+
+.dsa-sort-error {
+  min-height: 1.1rem;
+  margin: 0.3rem 0 0.4rem;
+  color: var(--lab-error);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.dsa-sort-error:empty { min-height: 0; margin: 0; }
+
+.dsa-sort-note {
+  margin: 0.2rem 0 0.7rem;
+  color: var(--lab-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.dsa-sort-stage { margin: 0.4rem 0 0.6rem; }
+
+.dsa-sort-rowwrap { width: 100%; overflow-x: auto; padding-top: 1.35rem; }
+
+.dsa-sort-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+  min-height: 3.4rem;
+  padding-bottom: 0.25rem;
+  width: max-content;
+  min-width: 100%;
+}
+
+.dsa-sort-empty {
+  margin: 0;
+  color: var(--lab-muted);
+  font-size: 0.86rem;
+  align-self: center;
+}
+
+.dsa-sort-cell {
+  position: relative;
+  flex: 0 0 auto;
+  width: 3.1rem;
+  min-height: 3.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05rem;
+  padding: 0.25rem 0.2rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+  color: var(--lab-fg);
+  box-sizing: border-box;
+}
+
+.dsa-sort-cell.role-inactive { border-style: dashed; opacity: 0.62; }
+.dsa-sort-cell.role-candidate { border-width: 2px; }
+.dsa-sort-cell.role-success { border-width: 2px; box-shadow: inset 0 0 0 1px var(--role-color); }
+.dsa-sort-cell.role-error { border-width: 2px; }
+
+.dsa-sort-value { font-size: 1.02rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dsa-sort-index { color: var(--lab-muted); font-size: 0.66rem; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dsa-sort-glyph { position: absolute; top: 0.05rem; right: 0.22rem; color: var(--role-color, var(--lab-muted)); font-size: 0.62rem; line-height: 1; }
+.dsa-sort-marker {
+  position: absolute;
+  top: -1.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--lab-active);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+
+.dsa-sort-marker:empty { display: none; }
+
+.dsa-sort-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+  align-items: flex-end;
+  margin-top: 0.2rem;
+}
+
+.dsa-sort-readouts .lab-readout { margin: 0.2rem 0; }
+
+.dsa-sort-stepper { margin-top: 0.4rem; }
+
+/* Counting and radix sort: bucket strips and output rows. */
+.dsa-count-block { margin: 0.35rem 0 0.7rem; }
+.dsa-count-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0 0 0.2rem;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dsa-count-row { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dsa-count-cell {
+  flex: 0 0 auto;
+  min-width: 2.3rem;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+  text-align: center;
+  line-height: 1.15;
+}
+.dsa-count-cell.role-inactive { border-style: dashed; opacity: 0.7; }
+.dsa-count-key { display: block; color: var(--lab-muted); font-size: 0.62rem; }
+.dsa-count-value { display: block; font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dsa-count-empty { border-style: dashed; opacity: 0.55; }
+
+/* Selection: groups of five and the three-way partition counts. */
+.dsa-select-groups { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.4rem 0 0.7rem; }
+.dsa-select-group { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+.dsa-select-group-label { flex: 0 0 2.2rem; color: var(--lab-muted); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+.dsa-select-median { font-size: 0.66rem; color: var(--lab-candidate); font-weight: 700; }
+.dsa-select-partition { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0.6rem; }
+.dsa-select-bucket { border: 1px solid var(--role-color, var(--lab-border)); border-radius: var(--lab-radius-sm); background: var(--role-fill, var(--lab-bg)); padding: 0.35rem 0.45rem; min-width: 0; }
+.dsa-select-bucket h5 { margin: 0 0 0.2rem; font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--lab-muted); }
+.dsa-select-bucket p { margin: 0; font-size: 0.82rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* Generic data table used by several sorting figures. */
+.dsa-sort-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsa-sort-table caption { caption-side: top; text-align: left; color: var(--lab-muted); font-size: 0.78rem; padding-bottom: 0.35rem; }
+.dsa-sort-table th,
+.dsa-sort-table td { border: 1px solid var(--lab-border); padding: 0.28rem 0.4rem; text-align: center; }
+.dsa-sort-table th { background: var(--lab-surface); color: var(--lab-fg); font-weight: 700; }
+.dsa-sort-table td.dsa-sort-num { font-variant-numeric: tabular-nums; }
+
+.dsa-sort-tablewrap { width: 100%; overflow-x: auto; }
+
+/* Side-by-side panels (sort race, recursion versus stack). */
+.dsa-sort-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.9rem; align-items: start; }
+.dsa-sort-side { min-width: 0; }
+.dsa-sort-side h4 { margin: 0 0 0.35rem; font-size: 0.8rem; color: var(--lab-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Decision tree and other inline SVG drawings. */
+.dsa-sort-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.dsa-sort-svg text { font-family: inherit; }
+.dsa-sort-svg .dsa-sort-node circle { fill: var(--lab-bg); stroke: var(--lab-border); stroke-width: 1.5; }
+.dsa-sort-svg .dsa-sort-node text { fill: var(--lab-fg); font-size: 11px; font-weight: 600; }
+.dsa-sort-svg .dsa-sort-node.role-active circle { fill: var(--lab-active-fill); stroke: var(--lab-active); }
+.dsa-sort-svg .dsa-sort-node.role-candidate circle { fill: var(--lab-candidate-fill); stroke: var(--lab-candidate); stroke-dasharray: 3 2; }
+.dsa-sort-svg .dsa-sort-node.role-success circle { fill: var(--lab-success-fill); stroke: var(--lab-success); }
+.dsa-sort-svg .dsa-sort-node.role-inactive circle { fill: var(--lab-inactive-fill); stroke: var(--lab-inactive); stroke-dasharray: 2 2; }
+.dsa-sort-svg .dsa-sort-edge { stroke: var(--lab-border); stroke-width: 1.4; fill: none; }
+.dsa-sort-svg .dsa-sort-edge.role-active { stroke: var(--lab-active); stroke-width: 2; }
+.dsa-sort-svg .dsa-sort-edge.role-inactive { stroke: var(--lab-inactive); stroke-dasharray: 3 3; }
+.dsa-sort-svg .dsa-sort-label { fill: var(--lab-muted); font-size: 10px; }
+.dsa-sort-svg .dsa-sort-label.role-success { fill: var(--lab-success); }
+.dsa-sort-svg .dsa-sort-label.role-active { fill: var(--lab-active); }

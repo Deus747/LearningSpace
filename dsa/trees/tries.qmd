@@ -1,0 +1,410 @@
+---
+title: "Tries"
+subtitle: "Character-indexed trees for sets of strings: O(L) operations, prefix counts, array versus dictionary children, and compressed radix tries."
+description: "Trie structure and operations with O(L) bounds, prefix-count subtrees, the compressed-trie node bound, alphabet trade-offs, applications and verified Python."
+toc: true
+toc-depth: 2
+---
+
+A trie stores a set of strings by sharing prefixes: the path from the root labelled with the characters of a word ends at a node marked terminal, and two words that share a prefix share the corresponding path. The structure turns a string operation into one traversal of its length, independent of how many words are stored. This page defines the trie and its operations, proves the $O(L)$ per-operation and $O(\sum L_i)$ space bounds, derives the prefix-count subtree rule, proves the $2n$ node bound for compressed radix tries, and compares array and dictionary representations of the children. It is a companion to [](binary-search-trees.qmd): a trie is a search tree indexed by characters rather than by a total order on whole keys.
+
+## Definitions {#definitions}
+
+::: {.definition #def-trie title="Trie over an alphabet"}
+Let $\Sigma$ be a finite alphabet. A **trie** is a rooted tree whose edges are labelled by characters of $\Sigma$; the children of a node have distinct labels. A node is **terminal** if it represents a stored word. The word represented by a node is the concatenation of the edge labels on the root-to-node path. The root represents the empty string and is terminal only if the empty string is stored.
+:::
+
+::: {.definition #def-trie-ops title="Insert, membership, prefix count and deletion"}
+- **Insert** $w$: follow the path labelled by the characters of $w$, creating missing nodes, and mark the final node terminal.
+- **Membership** $w$: follow the path; return true iff the final node exists and is terminal.
+- **Prefix count** $p$: follow the path of $p$; return the number of terminal nodes in the subtree rooted at the final node.
+- **Deletion** $w$: clear the terminal mark and remove nodes that become childless and nonterminal, walking back up the path.
+:::
+
+::: {.definition #def-compressed-trie title="Compressed radix trie"}
+A **compressed trie** (radix trie) contracts every non-branching, nonterminal path into a single edge labelled with the whole substring. Each internal node has at least two children, and each edge label is a nonempty string. Membership compares the edge label with the corresponding substring and follows the edge only if it matches.
+:::
+
+## Operations and costs {#operations}
+
+::: {.theorem #thm-trie-cost title="Trie operation costs"}
+For a word of length $L$ over an alphabet of size $k$, insert, membership and prefix lookup visit at most $L+1$ nodes and perform $O(L)$ work, assuming dictionary or array access to a child is $O(1)$. A trie storing words $w_1,\dots,w_n$ has at most $1+\sum_i\lvert w_i\rvert$ nodes, and its space is $O(\sum_i\lvert w_i\rvert)$ child slots in the worst case.
+
+::: {.proof title="Path length and node count"}
+Each character of the query advances one edge, so at most $L$ edges and $L+1$ nodes are visited. At each node the operation either finds the required child or stops; with a dictionary keyed by characters, the lookup is expected $O(1)$, and with an array indexed by the alphabet it is $O(1)$ worst case.
+
+The node bound follows by charging each new node to one character of one inserted word: an insertion creates at most one node per character, and no node is created twice. Thus the total number of nodes is at most one (the root) plus the total number of characters, $\sum_i\lvert w_i\rvert$. Each node stores at most one child pointer per character that actually occurs below it, so the number of stored edges is at most the number of non-root nodes, and the number of child slots is at most $k$ times the node count for an array representation.
+:::
+:::
+
+Membership is not the same as prefix existence: the word `ca` may be a prefix of stored words while not being stored itself. The terminal flag distinguishes the two, and the prefix query returns the subtree count rather than a boolean.
+
+::: {.proposition #prop-prefix-count title="Prefix count is a subtree count"}
+The number of stored words with prefix $p$ equals the number of terminal nodes in the subtree reached by following $p$ from the root.
+
+::: {.proof title="Proof"}
+A stored word $w$ has prefix $p$ exactly when the path of $w$ passes through the node reached by $p$, i.e. when $w$'s terminal node lies in that node's subtree. The terminal nodes of the subtree are in bijection with such words, because each stored word has exactly one terminal node. Counting them is therefore the prefix count.
+:::
+:::
+
+### Compressed tries {#compressed}
+
+Compression reduces the node count when the words have long unique suffixes. The price is that an edge label may be a string, so membership may compare several characters before deciding to descend, and a mismatch inside an edge can require splitting the edge and creating a new branching node.
+
+::: {.theorem #thm-compressed-bound title="Node bound for a compressed trie"}
+A compressed trie for $n$ nonempty strings over any alphabet has at most $2n$ nodes. If no stored string is a prefix of another, it has at most $2n-1$ nodes.
+
+::: {.proof title="Leaves and branching nodes"}
+In a compressed trie every internal non-root node has at least two children. Let $\ell$ be the number of leaves. A tree in which every internal node has at least two children has at most $\ell-1$ internal branching nodes: rooting the tree and contracting each maximal path between branching nodes gives a tree whose internal nodes have degree at least two, and the standard leaf count for such a tree is $\ell\ge b+1$ for $b$ branching nodes. Adding the root, the total is at most $1+(\ell-1)+\ell=2\ell$.
+
+Every leaf is a terminal node, and each stored string has exactly one terminal node, so $\ell\le n$. Hence the total is at most $2n$. If no string is a prefix of another, every terminal node is a leaf (a terminal internal node would be a prefix of some longer word), so the leaves are exactly the $n$ stored strings and the bound improves to $1+(n-1)+n=2n-1$.
+:::
+:::
+
+For the five-word example `car, cart, cat, dog, do`, the uncompressed trie has $9$ nodes; the compressed trie has $7$: the root, the node `ca`, the terminal `car`, the leaves `cart` and `cat`, the terminal `do`, and the leaf `dog`. The bound $2n-1=9$ is not tight here because several words share a long prefix.
+
+## Representations {#representations}
+
+The children of a node can be stored in an array of size $k$ or in a dictionary keyed by characters.
+
+| Representation | Child lookup | Space per node | Best when |
+|:--|:--|:--|:--|
+| Array of size $k$ | $O(1)$ worst case | $k$ slots | alphabet small and dense (DNA, lowercase ASCII) |
+| Dictionary / hash map | expected $O(1)$ | proportional to the number of children | alphabet large or sparse (Unicode) |
+| Sorted array + binary search | $O(\log k)$ | number of children | memory-constrained, static trie |
+| Compressed edge labels | $O(\lvert\text{label}\rvert)$ per edge | one string per edge | long unique suffixes, few branch points |
+
+An array of 26 pointers per node for a trie with $10^6$ nodes allocates $26\times10^6$ slots, most of them null; a dictionary stores only the edges that exist but pays hashing and pointer overhead per edge. The choice is a memory/latency trade-off, not an asymptotic one: both give $O(L)$ operations, with different constants and different worst cases (hashing has expected, not worst-case, constant lookup).
+
+## Applications {#applications}
+
+Prefix counting powers autocomplete: a query prefix reaches a subtree, and the subtree can be traversed to list completions or return a count. A trie also implements a dictionary with prefix queries, spell checking by walking until a missing edge, and the failure links of the Aho–Corasick multi-pattern matcher (named here, not derived). In a network router, a binary trie over address bits implements longest-prefix matching; the compressed variant is a radix tree. The same prefix-sharing idea underlies the suffix trie and suffix tree, which index all suffixes of a text.
+
+The space bound is the weakness: storing $n$ random strings of length $L$ costs about $nL$ nodes, while a hash set costs about $nL$ characters plus hashing overhead. A trie wins when many prefixes are shared or when prefix queries are required; a hash set wins for exact membership only.
+
+## Worked example {#worked-example}
+
+Insert `car`, `cart`, `cat`, `dog`, `do` into an empty trie.
+
+- `car` creates the path root → `c` → `a` → `r`, with `r` terminal.
+- `cart` follows `c`, `a`, `r` and adds `t` under `r`; `t` is terminal, and `car` remains terminal at `r`.
+- `cat` follows `c`, `a` and adds `t` under `a`; the new `t` is terminal. The existing `t` under `r` is a different node.
+- `dog` creates `d` → `o` → `g`, with `g` terminal.
+- `do` follows `d`, `o` and marks `o` terminal; it adds no node.
+
+The trie has $9$ nodes: root, `c`, `a`, `r`, `t` (under `r`), `t` (under `a`), `d`, `o`, `g`. It has $5$ terminal nodes and $8$ edges. The prefix `ca` reaches node `a`; its subtree contains the terminal nodes for `car`, `cart`, `cat`, so the prefix count is $3$. The prefix `car` reaches `r`; its subtree contains `car` and `cart`, so the count is $2$. The word `ca` reaches the same node as the prefix `ca` but is not terminal, so membership is false while the prefix count is $3$.
+
+The compressed trie contracts the path `c`-`a` into an edge labelled `ca` and the path `d`-`o` into `do`: it has $7$ nodes, as counted above.
+
+:::: {.diagram #fig-trie module="dsa/trees/trie-explorer" title="A trie built from a word list, with prefix counts" height="720"}
+The default word list is `car, cart, cat, dog, do`. Building the trie adds one word per frame and marks terminal nodes with an `end` badge; searching a word follows its characters and reports whether the final node is terminal; counting a prefix follows the prefix and reports the number of terminal nodes in the subtree. The word list is limited to eight words of eight letters, and the query is validated with a visible message.
+
+::: {.fallback}
+The default trie has $9$ nodes and $5$ terminal words. Searching `cart` follows `c, ca, car, cart` and succeeds; searching `ca` reaches a nonterminal node and fails membership; counting the prefix `ca` returns $3$ (`car`, `cart`, `cat`), and counting `do` returns $2$ (`do`, `dog`).
+:::
+::::
+
+## Implementation {#implementation}
+
+The implementation stores children in a dictionary and keeps a terminal flag. Deletion prunes childless nonterminal nodes on the way back up; the prefix count is a depth-first count of terminal nodes in the reached subtree.
+
+```python
+import random
+
+
+class TrieNode:
+    __slots__ = ("children", "terminal")
+
+    def __init__(self):
+        self.children = {}
+        self.terminal = False
+
+
+class Trie:
+    def __init__(self):
+        self.root = TrieNode()
+        self.size = 0
+
+    def insert(self, word):
+        """Insert a non-empty word; returns False if it was already present."""
+        if not word:
+            raise ValueError("empty words are not stored")
+        node = self.root
+        for ch in word:
+            node = node.children.setdefault(ch, TrieNode())
+        if node.terminal:
+            return False
+        node.terminal = True
+        self.size += 1
+        return True
+
+    def __contains__(self, word):
+        node = self.root
+        for ch in word:
+            if ch not in node.children:
+                return False
+            node = node.children[ch]
+        return node.terminal
+
+    def _follow(self, prefix):
+        node = self.root
+        for ch in prefix:
+            if ch not in node.children:
+                return None
+            node = node.children[ch]
+        return node
+
+    def count_prefix(self, prefix):
+        """Number of stored words that start with prefix."""
+        node = self._follow(prefix)
+        if node is None:
+            return 0
+
+        def count(current):
+            total = 1 if current.terminal else 0
+            for child in current.children.values():
+                total += count(child)
+            return total
+
+        return count(node)
+
+    def words_with_prefix(self, prefix):
+        node = self._follow(prefix)
+        if node is None:
+            return []
+        out = []
+
+        def collect(current, text):
+            if current.terminal:
+                out.append(text)
+            for ch, child in current.children.items():
+                collect(child, text + ch)
+
+        collect(node, prefix)
+        return sorted(out)
+
+    def delete(self, word):
+        """Delete word and prune childless nonterminal nodes; returns True if present."""
+        if not word:
+            return False
+
+        def go(node, depth):
+            if depth == len(word):
+                if not node.terminal:
+                    return False
+                node.terminal = False
+            else:
+                ch = word[depth]
+                child = node.children.get(ch)
+                if child is None:
+                    return False
+                if not go(child, depth + 1):
+                    return False
+                if not child.terminal and not child.children:
+                    del node.children[ch]
+            return True
+
+        removed = go(self.root, 0)
+        if removed:
+            self.size -= 1
+        return removed
+
+    def node_count(self):
+        def count(node):
+            return 1 + sum(count(child) for child in node.children.values())
+        return count(self.root)
+
+
+# --- worked example ---------------------------------------------------------------
+words = ["car", "cart", "cat", "dog", "do"]
+trie = Trie()
+for word in words:
+    assert trie.insert(word) is True
+assert trie.size == 5
+assert trie.node_count() == 9
+assert trie.count_prefix("ca") == 3
+assert trie.count_prefix("car") == 2
+assert trie.count_prefix("do") == 2
+assert trie.count_prefix("x") == 0
+assert trie.words_with_prefix("ca") == ["car", "cart", "cat"]
+assert "car" in trie and "ca" not in trie and "cab" not in trie
+assert trie.insert("car") is False
+assert trie.delete("car") is True
+assert trie.count_prefix("ca") == 2
+assert trie.words_with_prefix("ca") == ["cart", "cat"]
+assert trie.delete("car") is False
+for word in ["cart", "cat", "dog", "do"]:
+    assert trie.delete(word) is True
+assert trie.node_count() == 1 and trie.size == 0
+
+try:
+    trie.insert("")
+    raise AssertionError("empty words must be rejected")
+except ValueError:
+    pass
+
+# --- randomized comparison with a set and startswith -----------------------------
+rng = random.Random(20240525)
+alphabet = "abc"
+for _ in range(80):
+    trie = Trie()
+    words = set()
+    for _ in range(60):
+        length = rng.randrange(0, 6)
+        word = "".join(rng.choice(alphabet) for _ in range(length))
+        if rng.random() < 0.65:
+            if not word:
+                continue
+            added = trie.insert(word)
+            assert added == (word not in words)
+            words.add(word)
+        else:
+            if not word:
+                continue
+            assert trie.delete(word) == (word in words)
+            words.discard(word)
+        prefix = word[:rng.randrange(0, len(word) + 1)]
+        expected = sum(1 for w in words if w.startswith(prefix))
+        assert trie.count_prefix(prefix) == expected
+        assert trie.words_with_prefix(prefix) == sorted(w for w in words if w.startswith(prefix))
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Trie | Hash set | Sorted array + binary search |
+|:--|:--|:--|:--|
+| Insert word of length $L$ | $O(L)$ expected | expected $O(L)$ | $O(n)$ shift |
+| Membership | $O(L)$ expected | expected $O(L)$ | $O(L\log n)$ comparisons |
+| Prefix count | $O(L)$ to reach + $O(s)$ subtree | $O(n)$ scan | $O(\log n)$ range + $O(s)$ output |
+| Enumerate completions | $O(L+s)$ | $O(n)$ scan | $O(\log n+s)$ |
+| Space | $O(\sum L_i)$ nodes | $O(\sum L_i)$ characters | $O(\sum L_i)$ |
+
+Here $s$ is the number of nodes or words reported in the subtree. The trie's prefix operations are proportional to the prefix length plus the size of the answer, not to the number of stored words, which is the property that makes it useful for autocomplete. The compressed trie reduces the node count but can compare long edge labels; the two representations have the same asymptotic bounds in terms of characters, with different constants.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Confusing prefix existence with membership.** After inserting `car`, `cart` and `cat`, the word `ca` is a path but not a terminal node. A membership test that returns true on reaching a node, rather than on the terminal flag, wrongly reports `ca` as stored.
+:::
+
+::: {.pitfall}
+**Deleting a word that is a prefix of another.** Removing `car` must clear its terminal flag but keep the node, because `cart` passes through it. Pruning every node on the deletion path removes the path of `cart` and loses the longer word. Prune only childless nonterminal nodes, bottom-up.
+:::
+
+::: {.pitfall}
+**Empty-string handling.** Inserting the empty string marks the root terminal; then every prefix query includes it and `count_prefix("")` includes it. The page's implementation rejects empty words and documents that decision; an implementation that allows them must decide whether the root counts as a word in every prefix count.
+:::
+
+::: {.pitfall}
+**Array children for a large alphabet.** A node with a 65,536-entry array for Unicode allocates half a megabyte per node even if it has one child. Use a dictionary or a compressed edge label for sparse alphabets; the $O(L)$ bound does not depend on the representation, but the memory does.
+:::
+
+::: {.pitfall}
+**Assuming a compressed edge matches character by character freely.** A mismatch in the middle of an edge means the query is absent, but an insertion must split the edge at the mismatch and create a new branching node with a terminal flag if the stored word ends there. Skipping the split corrupts the radix structure.
+:::
+
+::: {.pitfall}
+**Recursion depth for long words.** The prefix count and deletion recurse over the subtree or the word, and a single word of length $10^6$ can exceed Python's recursion limit. Use an explicit stack for long strings or raise the limit only with a documented bound.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Prefix count.** For the trie of `car, cart, cat, dog, do`, give the nodes visited and the count for the prefix `do`, and for the word `do`.
+
+::: {.solution title="Solution"}
+Following `do` visits root, `d`, `o`. The node `o` is terminal and has the child `g` whose node is terminal for `dog`; the subtree count is $2$. Membership of the word `do` follows the same path and returns true because `o` is terminal. Membership of `d` would reach `d`, which is not terminal, and return false even though two words start with `d`.
+:::
+
+**Problem 2 — Node count.** Insert `a, ab, abc, abd, ac` and count the nodes. Which words are prefixes of others?
+
+::: {.solution title="Solution"}
+The path is root → `a` (terminal) → `b` (terminal for `ab`) → `c` (terminal for `abc`) and `d` (terminal for `abd`), plus `c` under `a` (terminal for `ac`). Nodes: root, `a`, `b`, `c` (under `b`), `d`, `c` (under `a`) = $6$. The words `a` and `ab` are prefixes of longer words; the terminal nodes for them are internal, so the compressed-trie bound is the general $2n=10$, not $2n-1$.
+:::
+
+**Problem 3 — Compressed node count.** For the five words `car, cart, cat, dog, do`, give the compressed trie and count its nodes.
+
+::: {.solution title="Solution"}
+Root; edge `ca` to node `A`; `A` has edges `r` (node `R`, terminal for `car`) and `t` (leaf `cat`); `R` has edge `t` (leaf `cart`); root also has edge `do` to node `D` (terminal for `do`), which has edge `g` (leaf `dog`). Nodes: root, `A`, `R`, `cart`, `cat`, `D`, `dog` = $7$. The bound $2n-1=9$ holds with slack.
+:::
+
+**Problem 4 — Array versus dictionary.** A trie has $10^6$ nodes over lowercase ASCII and average out-degree $1.2$. Compare the child-slot counts of a 26-array and a dictionary representation.
+
+::: {.solution title="Solution"}
+The array representation allocates $26\times10^6=26{,}000{,}000$ slots, of which about $1.2\times10^6$ are non-null, a load factor near $4.6\%$. The dictionary stores about $1.2\times10^6$ entries plus per-entry overhead, trading a smaller slot count for hashing and pointer costs. For a dense alphabet and a latency-critical lookup, the array can still win despite the wasted slots; the choice depends on the memory budget and the access pattern.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Trie | Rooted tree with character-labelled edges; terminal nodes mark stored words. |
+| Operations | Insert, membership and prefix lookup follow at most $L$ edges: $O(L)$ expected with dictionary children. |
+| Space | At most $1+\sum L_i$ nodes; one child slot per stored character in the sparse representation. |
+| Prefix count | Number of terminal nodes in the subtree reached by the prefix. |
+| Membership versus prefix | Reaching a node is not enough; the terminal flag decides membership. |
+| Compression | Contract non-branching paths; the node count is at most $2n$ (or $2n-1$ for a prefix-free set). |
+| Deletion | Clear the terminal flag and prune only childless nonterminal nodes. |
+| Applications | Autocomplete, prefix counts, dictionaries, longest-prefix routing, Aho–Corasick. |
+
+::: {.quiz title="Check: prefix count"}
+```json
+{
+  "question": "Where does the prefix count of a trie come from?",
+  "options": [
+    {"text": "The number of terminal nodes in the subtree reached by the prefix", "correct": true, "why": "A word has the prefix exactly when its terminal node is in that subtree."},
+    {"text": "The depth of the node reached by the prefix", "correct": false, "why": "Depth is the prefix length, not the number of matching words."},
+    {"text": "The number of children of the reached node", "correct": false, "why": "Children count distinct next characters, not complete words."}
+  ],
+  "hint": "Map each matching word to its terminal node."
+}
+```
+:::
+
+::: {.quiz title="Check: membership"}
+```json
+{
+  "question": "The trie contains `car`, `cart`, `cat`. What is the membership result for `ca`?",
+  "options": [
+    {"text": "False, because the reached node is not terminal", "correct": true, "why": "`ca` is a prefix path, not a stored word; the terminal flag is false."},
+    {"text": "True, because the path exists", "correct": false, "why": "Path existence is prefix existence, not membership."},
+    {"text": "An error, because `ca` is a prefix", "correct": false, "why": "A prefix is a valid query; the answer is false, not an error."}
+  ],
+  "hint": "Check the terminal flag at the end of the path."
+}
+```
+:::
+
+::: {.quiz title="Check: compression"}
+```json
+{
+  "question": "Why does a compressed trie have at most 2n nodes for n words?",
+  "options": [
+    {"text": "Every internal non-root node branches, so there are at most n-1 branching nodes plus n leaves and the root", "correct": true, "why": "A tree with L leaves and branching-only internal nodes has at most L-1 such nodes; terminals and leaves are at most n."},
+    {"text": "Each word contributes exactly two nodes", "correct": false, "why": "A word may contribute one leaf and share branching nodes with others; the bound is amortised, not per word."},
+    {"text": "Compression removes all internal nodes", "correct": false, "why": "Branch points remain; only non-branching paths are contracted."}
+  ],
+  "hint": "Count leaves and branching nodes in a tree where every internal node has at least two children."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "What is a terminal node in a trie?", "back": "The node whose root path spells a stored word."},
+    {"front": "Cost of a trie operation for a word of length L?", "back": "O(L) expected with dictionary children; O(L) worst case with arrays."},
+    {"front": "Space bound for a trie?", "back": "At most 1 + sum of word lengths nodes."},
+    {"front": "How is the prefix count computed?", "back": "Follow the prefix and count terminal nodes in the reached subtree."},
+    {"front": "Membership versus prefix existence?", "back": "Membership requires a terminal node; a prefix path may continue to longer words."},
+    {"front": "Compressed-trie node bound?", "back": "At most 2n nodes, or 2n-1 when no word is a prefix of another."},
+    {"front": "How does deletion avoid losing longer words?", "back": "Clear the terminal flag and prune only childless nonterminal nodes bottom-up."},
+    {"front": "Array or dictionary children?", "back": "Array for small dense alphabets, dictionary for large sparse ones; both give O(L) operations."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- E. Fredkin. “Trie memory”. *Communications of the ACM* 3(9), 490–499, 1960. DOI: [10.1145/367390.367400](https://doi.org/10.1145/367390.367400).

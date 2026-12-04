@@ -1,0 +1,531 @@
+---
+title: "String Matching: KMP, Z-function, Rolling Hash"
+subtitle: "The prefix function, Knuth–Morris–Pratt and its linear bound, the Z-function and its border relation, and Rabin–Karp with a proved collision bound for a random base."
+description: "Worst-case linear matching from the prefix-function invariant, the Z-box algorithm, and polynomial rolling hashes with verification and a finite-field collision analysis."
+toc: true
+toc-depth: 2
+---
+
+Given a text $T$ of length $n$ and a pattern $P$ of length $m$, string matching reports every position $i$ with $T[i:i+m]=P$. The naive scan is $\Theta(nm)$ in the worst case; the prefix function removes that worst case by remembering the longest prefix of $P$ that is also a suffix of the text read so far, and the Z-function does the same work from the pattern's side. Hashing replaces character comparison with arithmetic, at the cost of collisions that must be verified. This page proves the prefix-function construction, the KMP invariant and its $O(n+m)$ bound, the Z-box bound, and the rolling-hash update, and states precisely what the collision analysis assumes. The cost model is the word-RAM with $O(1)$ character comparison and $O(1)$ arithmetic modulo a word-sized prime; $n=\lvert T\rvert$, $m=\lvert P\rvert$.
+
+## Definitions {#definitions}
+
+::: {.definition #def-occurrence title="Occurrence and naive matching"}
+An **occurrence** of $P$ at offset $i$ in $T$ means $T[i+j]=P[j]$ for all $0\le j<m$, with $0\le i\le n-m$. Occurrences may overlap. The **naive** algorithm tries every offset $i$ and compares characters from $j=0$ until a mismatch or $j=m$.
+:::
+
+::: {.definition #def-prefix title="Prefix function"}
+For a string $P$ of length $m$, the **prefix function** is $\pi[0..m-1]$ with
+$$
+\pi[i]=\max\{k:0\le k\le i,\; P[0:k]=P[i-k+1:i+1]\}.
+$$
+Thus $\pi[i]$ is the length of the longest **proper** border of the prefix $P[0:i+1]$: a prefix that is also a suffix and is shorter than the whole prefix. $\pi[0]=0$.
+:::
+
+::: {.definition #def-z title="Z-function"}
+For a string $s$ of length $N$, the **Z-function** is $Z[0..N-1]$ with
+$$
+Z[i]=\operatorname{LCP}(s,s[i:N]),
+$$
+the length of the longest common prefix of $s$ and its suffix starting at $i$. By convention $Z[0]=N$.
+:::
+
+::: {.definition #def-rolling title="Polynomial rolling hash"}
+For a base $b$ and a modulus $q$, the hash of a string $x$ of length $m$ is
+$$
+H(x)=\sum_{j=0}^{m-1}\operatorname{code}(x_j)\,b^{m-1-j}\bmod q.
+$$
+For a window $T[i:i+m]$ the hash is $H_i$; the next window is $H_{i+1}$.
+:::
+
+## Naive matching {#naive}
+
+::: {.theorem #thm-naive title="Naive worst case"}
+The naive algorithm performs at most $m(n-m+1)$ character comparisons and this bound is attained: for $T=a^n$ and $P=a^{m-1}b$, every offset compares $m$ characters and fails at the last one, for $m(n-m+1)$ comparisons.
+
+::: {.proof title="Proof"}
+There are $n-m+1$ offsets and at most $m$ comparisons per offset, so the upper bound is immediate. For the lower bound, at offset $i$ the first $m-1$ text characters are $a$ and match $P[0:m-1]=a^{m-1}$; the $m$-th text character is $a$ (since $i+m-1<n$ for $i\le n-m$) while $P[m-1]=b$, so the comparison fails at the last position after $m$ comparisons. Every offset performs exactly $m$ comparisons.
+:::
+:::
+
+The failure is not the number of offsets but the repeated comparison of the same run of $a$'s. The prefix function records that repetition once.
+
+## The prefix function {#prefix-function}
+
+::: {.lemma #lemma-border-chain title="Border chain"}
+Let $k=\pi[i-1]$ for $i\ge1$. The proper borders of $P[0:i]$ have lengths obtained by starting at $k$ and repeatedly applying $k\mapsto\pi[k-1]$; every border of the prefix is on this chain, in decreasing order.
+
+::: {.proof title="Proof"}
+If $k$ is a border length of $P[0:i]$, then $P[0:k]=P[i-k:i]$ is a suffix of length $k$. Any shorter border $\ell<k$ is also a border of $P[0:k]$: the equality $P[0:\ell]=P[i-\ell:i]$ sits inside the length-$k$ equality at both ends. The longest proper border of $P[0:k]$ is $\pi[k-1]$, and the same argument recurses. Conversely, each $\pi[k-1]$ is a border of $P[0:k]$, hence of $P[0:i]$ after composing the two equalities. The lengths strictly decrease, so the chain terminates at $0$.
+:::
+:::
+
+::: {.theorem #thm-prefix-build title="Linear prefix-function construction"}
+The following procedure computes $\pi$ in $O(m)$ time.
+
+```text
+pi[0] = 0; k = 0
+for i = 1 to m-1:
+    while k > 0 and P[i] != P[k]: k = pi[k-1]
+    if P[i] == P[k]: k = k + 1
+    pi[i] = k
+```
+
+::: {.proof title="Proof of correctness and the bound"}
+*Invariant.* At the start of iteration $i$, $k=\pi[i-1]$. The while loop follows the border chain of [](#lemma-border-chain) until either $k=0$ or $P[i]=P[k]$. If $P[i]=P[k]$, appending the character extends the border to length $k+1$; otherwise no positive border ends at $i$ and $\pi[i]=0$. Assigning $\pi[i]=k$ restores the invariant for the next iteration.
+
+*Bound.* The variable $k$ increases by at most one per iteration and never becomes negative; each execution of the while loop strictly decreases $k$ by at least one (because $\pi[k-1]<k$). Across $m-1$ iterations the total decrease is at most the total increase plus the initial value, so the while loop runs at most $m-1$ times. Total $O(m)$.
+:::
+:::
+
+For $P=$ `ababaca`, $\pi=(0,0,1,2,3,0,1)$: the prefix `ababa` has border `aba` of length $3$ at $i=4$, then the `c` resets to $0$, and the final `a` gives $1$.
+
+## KMP {#kmp}
+
+::: {.theorem #thm-kmp title="KMP correctness and linear time"}
+The matcher below reports every occurrence of $P$ in $T$, including overlaps, in $O(n+m)$ time and $O(m)$ extra space.
+
+```text
+pi = prefix_function(P); q = 0
+for i = 0 to n-1:
+    while q > 0 and T[i] != P[q]: q = pi[q-1]
+    if T[i] == P[q]: q = q + 1
+    if q == m:
+        report i - m + 1
+        q = pi[m-1]
+```
+
+::: {.proof title="Proof of the invariant"}
+After processing $T[0:i+1]$, $q$ is the length of the longest prefix of $P$ that is a suffix of $T[0:i+1]$ and has length at most $m$. *Initialisation:* $q=0$ before any character. *Maintenance:* if the next character extends the current candidate, $q$ increases. Otherwise the while loop replaces $q$ by $\pi[q-1]$, which by [](#lemma-border-chain) is the next shorter prefix that is still a suffix; it repeats until a character matches or no positive candidate remains. No candidate is skipped: every border of the current match is on the chain. When $q=m$, the whole pattern matches at $i-m+1$; setting $q=\pi[m-1]$ keeps the longest proper border as the candidate for an overlapping occurrence.
+
+*Bound.* $q$ increases by at most one per text character, and every execution of the while loop decreases $q$ by at least one. The total number of decreases is bounded by the total number of increases plus the initial zero, so the while loop runs at most $n$ times. Adding the $O(m)$ prefix construction gives $O(n+m)$ time and $O(m)$ space.
+:::
+:::
+
+The comparison count is at most $2n+m$: each text character is compared once when it extends the match and once per fallback step. The implementation's counter is checked against this bound.
+
+## The Z-function {#z-function}
+
+::: {.theorem #thm-z title="Z-box construction"}
+The procedure below computes $Z$ in $O(N)$ time using the rightmost interval $[L,R)$ such that $s[L:R]=s[0:R-L]$.
+
+```text
+Z[0] = N; L = 0; R = 0
+for i = 1 to N-1:
+    if i < R: Z[i] = min(R - i, Z[i - L])
+    while i + Z[i] < N and s[Z[i]] == s[i + Z[i]]: Z[i] = Z[i] + 1
+    if i + Z[i] > R: L = i; R = i + Z[i]
+```
+
+::: {.proof title="Proof sketch and the linear bound"}
+Inside the Z-box, $s[i:R]=s[i-L:R-L]$, so the first $\min(R-i,Z[i-L])$ characters of the suffix at $i$ are known to match without comparison; the while loop starts there. If it extends past $R$, the box is replaced by the larger interval starting at $i$. Every successful while iteration increases $R$, and $R$ never decreases and is at most $N$, so the total number of successful comparisons is $O(N)$. Unsuccessful comparisons occur once per $i$, so the total is $O(N)$.
+:::
+:::
+
+::: {.proposition #proposition-z-pi title="Z and the prefix function"}
+For a string $P$ of length $m$,
+$$
+\pi[i]=\max\{k:1\le k\le i,\; Z[i-k+1]\ge k\},
+$$
+with the maximum equal to $0$ when the set is empty (in particular $\pi[0]=0$).
+
+::: {.proof title="Proof"}
+$Z[i-k+1]\ge k$ means $P[0:k]=P[i-k+1:i+1]$: a border of $P[0:i+1]$ of length $k$. Taking the maximum over $k\le i$ gives the longest proper border, which is $\pi[i]$ by [](#def-prefix). The maximum is over at most $i$ values; the formula is a relation, not the fastest way to compute $\pi$.
+:::
+:::
+
+Matching with $Z$ concatenates $P+\#+T$ for a separator $\#\notin\Sigma$; a value $Z[m+1+i]\ge m$ means an occurrence at $i$. The separator prevents a match from crossing the pattern boundary. The total length is $n+m+1$, so the scan is $O(n+m)$.
+
+## Rabin–Karp {#rabin-karp}
+
+::: {.theorem #thm-rolling title="Rolling-hash update"}
+With $H_i=H(T[i:i+m])$ and $p=b^{m-1}\bmod q$,
+$$
+H_{i+1}=\left(\left(H_i-\operatorname{code}(T_i)\,p\right)b+\operatorname{code}(T_{i+m})\right)\bmod q.
+$$
+
+::: {.proof title="Derivation"}
+Expanding the definition,
+$$
+H_i=\operatorname{code}(T_i)b^{m-1}+\sum_{j=1}^{m-1}\operatorname{code}(T_{i+j})b^{m-1-j}.
+$$
+Subtracting the first term removes the outgoing character's contribution; multiplying by $b$ shifts every remaining exponent up by one; adding $\operatorname{code}(T_{i+m})$ supplies the new last character with exponent $0$. Reducing modulo $q$ at each step keeps the values word-sized.
+:::
+:::
+
+::: {.theorem #thm-collision title="Collision bound for a random base"}
+Fix a prime $q$ and two distinct strings $x,y$ of length $m$ over an alphabet whose codes are less than $q$. If $b$ is chosen uniformly from $\{0,1,\dots,q-1\}$ and not all coefficients $x_j-y_j$ are $0$ modulo $q$, then
+$$
+\Pr[H(x)=H(y)]\le\frac{m-1}{q-1}.
+$$
+For $n-m+1$ windows, the expected number of hash hits that are not matches is at most $(n-m+1)(m-1)/(q-1)$. Choosing $q>nm$ makes this $O(1)$.
+
+::: {.proof title="Proof"}
+$H(x)-H(y)$ is a polynomial in $b$ of degree at most $m-1$ with coefficients $x_j-y_j$, not all zero modulo $q$ (the strings differ in at least one position, and each coefficient lies in $(-(q-1),q-1)$). Over the field $\mathbb{F}_q$ a nonzero polynomial of degree $d$ has at most $d$ roots, so at most $m-1$ of the $q$ bases collide. The base is uniform over $q$ values, hence
+$$
+\Pr[H(x)=H(y)]\le\frac{m-1}{q}\le\frac{m-1}{q-1}.
+$$
+Summing the bound over windows by linearity of expectation gives the stated count. The bound is conditional on the random-base model; a fixed base such as $10$ or $256$ provides no such guarantee, which is why the implementation verifies every hash hit character by character.
+:::
+:::
+
+The expected running time is $O(n+m)$ plus $O(m)$ per false positive. Under the bound, the expected total is $O(n+m)$ when $q>nm$; in the worst case (all windows collide) it degrades to $O(nm)$, which is why verification is mandatory.
+
+Boyer–Moore is the other classical family: it compares the pattern from the right and uses a bad-character table and a good-suffix table to skip alignments. Its worst case is linear with the full good-suffix rule, and it is often fast in practice; this page names it but does not derive it.
+
+## Worked example {#example}
+
+For $P=$ `ababaca`:
+$$
+\pi=(0,0,1,2,3,0,1).
+$$
+On $T=$ `ababacababaca` (length $13$), KMP reports offsets $0$ and $6$; the occurrence at $6$ overlaps the one at $0$ by one character (`a`). After the match at $0$, $q=\pi[6]=1$, so the `a` at index $6$ is already the candidate prefix for the next occurrence.
+
+For $Z$ on `abacaba`, $Z=(7,0,1,0,3,0,1)$: the suffix at $4$ is `aba`, matching the prefix of length $3$. The relation of [](#proposition-z-pi) gives, for example, $\pi[6]=3$ from $Z[4]\ge3$, and $\pi[4]=1$ from $Z[4]\ge1$.
+
+For rolling hashing, take $T=$ `3141`, $P=$ `14`, base $10$, $q=101$. The pattern hash is $14$. The first window `31` has hash $31$. The update gives $(31-3\cdot10)\cdot10+1=14$, a hit at offset $1$; the next gives $(14-1\cdot10)\cdot10+4=44$, the hash of `41`. Only the hit at $1$ is verified and accepted.
+
+:::: {.diagram #fig-kmp module="dsa/advanced/kmp-stepper" title="KMP failure table and matcher" height="620"}
+The default pattern is `ababaca` in the text `abababacaba`, with one occurrence at offset $2$. The failure table is shown above the text; blue marks the current text index, amber the matched prefix of length `q`, green a reported occurrence. The comparison and shift counters update per step.
+
+::: {.fallback}
+Default: $\pi=(0,0,1,2,3,0,1)$; the only occurrence in `abababacaba` starts at offset $2$. The trace ends with the shift count and the comparison counter shown in the readouts.
+:::
+::::
+
+:::: {.diagram #fig-rabin module="dsa/advanced/rabin-karp" title="Rolling polynomial hash over every window" height="540"}
+The default text is `2359023141526739921` with pattern `4152`, base $10$ and modulus $1000003$. The window slides one character at a time; a hash equal to the pattern hash is verified character by character before being reported.
+
+::: {.fallback}
+Default: the pattern hash is $4152$; the window starting at offset $8$ is `4152` and is the only match. Every other window's hash differs, so no character verification is performed there.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+import random
+
+
+def prefix_function(pattern: str) -> list[int]:
+    """Longest proper border of every prefix, computed in O(m)."""
+    m = len(pattern)
+    pi = [0] * m
+    k = 0
+    for i in range(1, m):
+        while k > 0 and pattern[i] != pattern[k]:
+            k = pi[k - 1]
+        if pattern[i] == pattern[k]:
+            k += 1
+        pi[i] = k
+    return pi
+
+
+def kmp_search(text: str, pattern: str) -> tuple[list[int], int]:
+    """Return occurrences and the number of character comparisons."""
+    if not pattern:
+        return [], 0
+    pi = prefix_function(pattern)
+    m = len(pattern)
+    q = 0
+    matches: list[int] = []
+    comparisons = 0
+    for i, ch in enumerate(text):
+        while q > 0 and ch != pattern[q]:
+            q = pi[q - 1]
+            comparisons += 1
+        comparisons += 1
+        if ch == pattern[q]:
+            q += 1
+        if q == m:
+            matches.append(i - m + 1)
+            q = pi[m - 1]
+    return matches, comparisons
+
+
+def z_function(s: str) -> list[int]:
+    """Z[i] = LCP(s, s[i:]) in O(n)."""
+    n = len(s)
+    if n == 0:
+        return []
+    z = [0] * n
+    z[0] = n
+    left = right = 0
+    for i in range(1, n):
+        if i < right:
+            z[i] = min(right - i, z[i - left])
+        while i + z[i] < n and s[z[i]] == s[i + z[i]]:
+            z[i] += 1
+        if i + z[i] > right:
+            left, right = i, i + z[i]
+    return z
+
+
+def z_search(text: str, pattern: str) -> list[int]:
+    """Match with Z on pattern + separator + text."""
+    if not pattern:
+        return []
+    combined = pattern + "\x01" + text
+    z = z_function(combined)
+    m = len(pattern)
+    return [i - m - 1 for i in range(m + 1, len(combined)) if z[i] >= m]
+
+
+def naive_search(text: str, pattern: str) -> tuple[list[int], int]:
+    """Every offset with a direct comparison; returns matches and comparisons."""
+    matches: list[int] = []
+    comparisons = 0
+    if not pattern:
+        return matches, comparisons
+    for i in range(len(text) - len(pattern) + 1):
+        j = 0
+        while j < len(pattern):
+            comparisons += 1
+            if text[i + j] != pattern[j]:
+                break
+            j += 1
+        if j == len(pattern):
+            matches.append(i)
+    return matches, comparisons
+
+
+def code(ch: str) -> int:
+    """Numeric value of a decimal digit, otherwise the character code."""
+    return int(ch) if ch.isdigit() else ord(ch)
+
+
+def rabin_karp(text: str, pattern: str, base: int = 256, mod: int = 1_000_000_007) -> list[int]:
+    """Rolling hash with character verification of every hit."""
+    m = len(pattern)
+    if m == 0 or m > len(text):
+        return []
+    power = pow(base, m - 1, mod)
+    target = 0
+    for ch in pattern:
+        target = (target * base + code(ch)) % mod
+    h = 0
+    for ch in text[:m]:
+        h = (h * base + code(ch)) % mod
+    matches: list[int] = []
+    for i in range(len(text) - m + 1):
+        if h == target and text[i:i + m] == pattern:
+            matches.append(i)
+        if i + m < len(text):
+            h = (h - code(text[i]) * power) % mod
+            h = (h * base + code(text[i + m])) % mod
+    return matches
+
+
+def all_occurrences(text: str, pattern: str) -> list[int]:
+    """Reference occurrence list from str.find, including overlaps."""
+    if not pattern:
+        return []
+    out: list[int] = []
+    at = text.find(pattern)
+    while at != -1:
+        out.append(at)
+        at = text.find(pattern, at + 1)
+    return out
+
+
+# --- exact worked values ---------------------------------------------------------------
+assert prefix_function("ababaca") == [0, 0, 1, 2, 3, 0, 1]
+assert prefix_function("aaaa") == [0, 1, 2, 3]
+assert prefix_function("") == []
+assert z_function("abacaba") == [7, 0, 1, 0, 3, 0, 1]
+assert kmp_search("ababacababaca", "ababaca")[0] == [0, 6]
+assert z_search("ababacababaca", "ababaca") == [0, 6]
+assert naive_search("ababacababaca", "ababaca")[0] == [0, 6]
+assert rabin_karp("3141", "14", base=10, mod=101) == [1]
+assert rabin_karp("2359023141526739921", "4152", base=10, mod=1_000_003) == [8]
+
+# --- prefix function against the definition ---------------------------------------------
+for pattern in ["a", "aa", "ab", "aba", "abcab", "aabaaab", "abababab"]:
+    pi = prefix_function(pattern)
+    for i, k in enumerate(pi):
+        assert 0 <= k <= i
+        assert pattern[:k] == pattern[i - k + 1:i + 1]
+        for kk in range(k + 1, i + 1):
+            assert pattern[:kk] != pattern[i - kk + 1:i + 1]
+
+# --- Z relation ---------------------------------------------------------------------------
+for pattern in ["a", "aa", "ab", "aba", "abcab", "aabaaab", "abababab"]:
+    z = z_function(pattern)
+    pi = prefix_function(pattern)
+    for i in range(len(pattern)):
+        want = max([k for k in range(1, i + 1) if z[i - k + 1] >= k] or [0])
+        assert pi[i] == want
+
+# --- seeded matching against str.find and brute force -----------------------------------
+rng = random.Random(41)
+for _ in range(200):
+    n = rng.randint(0, 20)
+    text = "".join(rng.choice("abc") for _ in range(n))
+    m = rng.randint(0, 5)
+    pattern = "".join(rng.choice("abc") for _ in range(m))
+    want = all_occurrences(text, pattern)
+    assert kmp_search(text, pattern)[0] == want, (text, pattern)
+    assert z_search(text, pattern) == want
+    assert naive_search(text, pattern)[0] == want
+    assert rabin_karp(text, pattern, base=3, mod=97) == want
+
+# --- KMP comparison bound ----------------------------------------------------------------
+for _ in range(100):
+    n = rng.randint(1, 40)
+    text = "".join(rng.choice("ab") for _ in range(n))
+    m = rng.randint(1, min(8, n))
+    pattern = "".join(rng.choice("ab") for _ in range(m))
+    matches, comparisons = kmp_search(text, pattern)
+    assert matches == all_occurrences(text, pattern)
+    assert comparisons <= 2 * n + m
+
+# --- Rabin–Karp rolling hash agrees with a direct hash ----------------------------------
+def hash_direct(s: str, base: int, mod: int) -> int:
+    h = 0
+    for ch in s:
+        h = (h * base + code(ch)) % mod
+    return h
+
+
+assert hash_direct("14", 10, 101) == 14
+
+
+for _ in range(100):
+    n = rng.randint(1, 15)
+    text = "".join(rng.choice("abcd") for _ in range(n))
+    m = rng.randint(1, n)
+    base = rng.randint(2, 20)
+    mod = 10 ** 9 + 7
+    power = pow(base, m - 1, mod)
+    h = hash_direct(text[:m], base, mod)
+    for i in range(n - m + 1):
+        assert h == hash_direct(text[i:i + m], base, mod)
+        if i + m < n:
+            h = (h - code(text[i]) * power) % mod
+            h = (h * base + code(text[i + m])) % mod
+```
+
+## Complexity and comparison {#costs}
+
+| Algorithm | Preprocessing | Matching | Extra space | Guarantee |
+|:--|:--|:--|:--|:--|
+| Naive | none | $O(nm)$ | $O(1)$ | worst case $\Theta(nm)$ |
+| KMP | $O(m)$ prefix function | $O(n)$ | $O(m)$ | deterministic $O(n+m)$ |
+| Z algorithm | $O(n+m)$ on `P#T` | $O(n)$ after preprocessing | $O(n+m)$ | deterministic $O(n+m)$ |
+| Rabin–Karp | $O(m)$ pattern hash | $O(n)$ hash updates plus verification | $O(1)$ | expected $O(n+m)$ under a random base; worst case $O(nm)$ |
+| Boyer–Moore | $O(m+\lvert\Sigma\rvert)$ tables | sublinear on many inputs, linear worst case with good suffix | $O(m+\lvert\Sigma\rvert)$ | named, not derived here |
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Empty pattern.** The empty pattern matches at every boundary if allowed, or at none depending on the API. The implementation returns an empty list and states that choice. The prefix function of an empty pattern is the empty list; indexing it would fail.
+:::
+
+::: {.pitfall}
+**Overlapping occurrences.** After a match, KMP must set `q = pi[m-1]`, not `q = 0`. Resetting to zero misses the occurrence that starts one character after the previous one, as in `T = aaaaa`, `P = aa`, where all four offsets occur.
+:::
+
+::: {.pitfall}
+**Off-by-one in the failure table.** For a mismatch at `P[q]`, the fallback is `pi[q-1]`, not `pi[q]`; `pi[q]` is the border after the character that has not matched. Using the wrong index can loop or skip a border.
+:::
+
+::: {.pitfall}
+**Hashing without verification.** A hash hit is not a match. The Rabin–Karp loop must compare the window with the pattern before reporting. With a small modulus such as $97$, collisions are frequent, and omitting the check produces false positives.
+:::
+
+::: {.pitfall}
+**Negative modulo.** In languages where `%` can return a negative value, the rolling update `h - out*power` must be normalised before the next multiplication, or the hash leaves the intended range. Python's `%` with a positive modulus already returns a non-negative value, but the page's expression still reduces after the addition.
+:::
+
+::: {.pitfall}
+**Separator collision in Z-search.** Concatenating `P + "#" + T` requires `#` not to occur in either string; otherwise a Z-value can cross the boundary and report a spurious occurrence. Use a code point outside the alphabet, not the first character that comes to mind.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Prefix function by hand.** Compute $\pi$ for `aabaaab`.
+
+::: {.solution title="Solution"}
+$i=0:0$. $i=1$: `aa` border `a` → $1$. $i=2$: `aab` no border → $0$. $i=3$: `aaba` border `a` → $1$. $i=4$: `aabaa` border `aa` → $2$. $i=5$: `aabaaa` border `aa`? suffix `aa`, prefix `aa` → $2$; the `a` at $5$ extends `aa`? $P[5]=a$, $P[2]=b$ mismatch, fallback to $\pi[1]=1$, $P[5]=a=P[1]$, so $2$. $i=6$: `aabaaab` suffix `aab` equals prefix `aab` → $3$. Result $(0,1,0,1,2,2,3)$.
+:::
+
+**Problem 2 — KMP shift.** After matching `ababaca` at offset $0$ in `ababacababaca`, what is the next candidate prefix length, and which characters are examined next?
+
+::: {.solution title="Solution"}
+$\pi[6]=1$, so $q=1$: the suffix `a` of the match is already the first character of a possible next occurrence. The scan resumes at text index $7$, comparing $T[7]$ with $P[1]$; it does not re-read $T[0:7]$. The next occurrence is reported at offset $6$.
+:::
+
+**Problem 3 — Rolling hash arithmetic.** With base $10$, modulus $101$, window `31` hashing to $31$, compute the next hash for `14` and the one after for `41`.
+
+::: {.solution title="Solution"}
+Power for $m=2$ is $10$. From `31`: $(31-3\cdot10)\cdot10+4=14$. From `14`: $(14-1\cdot10)\cdot10+1=41$. Both are below $101$, so no reduction is needed.
+:::
+
+**Problem 4 — Why verification matters.** With $q=97$, base $10$ and pattern `4152`, how many bases can collide with a fixed non-matching window at most, by [](#thm-collision)? Why is a fixed base still unsafe?
+
+::: {.solution title="Solution"}
+At most $m-1=3$ bases in $\{0,\dots,96\}$ collide, so a uniformly random base has collision probability at most $3/96=1/32$. A fixed base is one point of that distribution, not an average; an adversary who knows it can choose a window that collides. Verification removes the consequence but not the possibility.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Prefix function | $\pi[i]$ is the longest proper border of $P[0:i+1]$. |
+| Construction | follow the border chain with `k = pi[k-1]`; $O(m)$ because $k$ decreases only after increases. |
+| KMP invariant | `q` is the longest prefix of $P$ that is a suffix of the text read so far. |
+| KMP bound | $O(n+m)$ time, $O(m)$ space; at most $2n+m$ character comparisons. |
+| Z-function | $Z[i]=\operatorname{LCP}(s,s[i:])$; Z-box gives $O(n)$. |
+| Z–prefix relation | $\pi[i]=\max\{k:Z[i-k+1]\ge k\}$. |
+| Rolling hash | $H_{i+1}=((H_i-\operatorname{code}(T_i)b^{m-1})b+\operatorname{code}(T_{i+m}))\bmod q$. |
+| Collision bound | at most $(m-1)/(q-1)$ for a random base over $\mathbb{F}_q$; verification is still required. |
+
+::: {.quiz title="Check: prefix function"}
+```json
+{
+  "question": "What is π[4] for the pattern `ababa`?",
+  "options": [
+    {"text": "3", "correct": true, "why": "The prefix `aba` equals the suffix `aba`, and no longer proper border exists."},
+    {"text": "2", "correct": false, "why": "`ab` is a border but not the longest; `aba` also matches."},
+    {"text": "5", "correct": false, "why": "A border must be a proper prefix, shorter than the whole string."}
+  ],
+  "hint": "Compare prefixes and suffixes of `ababa`."
+}
+```
+:::
+
+::: {.quiz title="Check: Rabin–Karp"}
+```json
+{
+  "question": "Why must a hash hit be verified?",
+  "options": [
+    {"text": "Distinct windows can have the same hash modulo q", "correct": true, "why": "The hash maps many strings to q values; collisions are possible and must be checked."},
+    {"text": "The rolling update is only approximate", "correct": false, "why": "The update is exact modulo q; it is the modulus that loses information."},
+    {"text": "Because the pattern hash is unknown", "correct": false, "why": "The pattern hash is computed once and stored."}
+  ],
+  "hint": "The hash has q possible values but many more strings."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Prefix function definition?", "back": "π[i] = length of the longest proper border of P[0:i+1]."},
+    {"front": "Prefix-function fallback?", "back": "On a mismatch, k = π[k−1]; this follows the chain of shorter borders."},
+    {"front": "KMP matched-prefix invariant?", "back": "q is the longest prefix of P that is a suffix of the text read so far."},
+    {"front": "KMP after a full match?", "back": "Set q = π[m−1] to allow overlapping occurrences."},
+    {"front": "Z-function definition?", "back": "Z[i] = LCP(s, s[i:]); Z[0] = n by convention."},
+    {"front": "Rolling-hash update?", "back": "Remove the outgoing character times b^(m−1), shift by b, add the incoming character."},
+    {"front": "Collision probability for a random base?", "back": "At most (m−1)/(q−1) for two distinct strings of length m over F_q."},
+    {"front": "Complexity of KMP?", "back": "O(n+m) time and O(m) space."}
+  ]
+}
+```
+:::
+
+## References
+
+- D. E. Knuth, J. H. Morris, Jr., V. R. Pratt. “Fast pattern matching in strings”. *SIAM Journal on Computing* 6(2), 323–350, 1977. DOI: [10.1137/0206024](https://doi.org/10.1137/0206024).
+- R. M. Karp, M. O. Rabin. “Efficient randomized pattern-matching algorithms”. *IBM Journal of Research and Development* 31(2), 249–260, 1987. DOI: [10.1147/rd.312.0249](https://doi.org/10.1147/rd.312.0249).

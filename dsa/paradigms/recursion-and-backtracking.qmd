@@ -1,0 +1,361 @@
+---
+title: "Recursion and Backtracking"
+subtitle: "Well-founded recursion, call trees and their sizes, the choose–explore–unchoose template, pruning that preserves completeness, and counted search on subsets, permutations and N-Queens."
+description: "Recursive correctness by induction, search-tree counts, backtracking with pruning, N-Queens and subset-sum with exact call counts."
+toc: true
+toc-depth: 2
+---
+
+A recursive procedure solves a problem by invoking itself on strictly smaller instances. A backtracking procedure is a recursive enumeration that builds a partial solution one choice at a time and abandons a branch as soon as the partial solution cannot be completed. This page states the correctness principle for both, derives the size of the search tree for the standard enumerations, and proves that pruning preserves completeness. It assumes the function-call semantics of [Control Flow, Functions and Scope](../python-foundations/control-flow-and-functions.qmd) and the induction vocabulary of [Recurrences and the Master Theorem](../analysis/recurrences.qmd). Costs are counted as procedure calls and loop iterations, not wall-clock time.
+
+## Recursion and well-foundedness {#recursion}
+
+::: {.definition #def-recursive title="Recursive procedure and progress measure"}
+A procedure $P$ is *recursive* when its body contains a call to $P$. A *progress measure* is a function $\mu$ from inputs to a well-ordered set such that every recursive call has $\mu(\text{smaller input})<\mu(\text{input})$. A *base case* is an input class on which $P$ returns without calling itself.
+:::
+
+::: {.theorem #thm-recursion title="Correctness by induction on the progress measure"}
+Suppose every base case returns the specified value, and for every non-base input on which $\mu$ has value $\alpha$, the procedure returns the specified value assuming every recursive call on an input of measure $<\alpha$ returns its specified value. Then $P$ returns the specified value on every input for which $\mu$ is defined.
+
+::: {.proof title="Proof by well-founded induction"}
+Assume some input $x$ is mishandled, and choose one with $\mu(x)$ minimal among mishandled inputs. It is not a base case, because base cases are correct by hypothesis. Every recursive call in the execution on $x$ has measure $<\mu(x)$, so by minimality each such call returns its specified value. The induction hypothesis of the theorem then gives the specified value for $x$, contradicting that $x$ is mishandled. Well-ordering guarantees a minimal counterexample exists if any counterexample does.
+:::
+:::
+
+Without a progress measure the procedure can recurse forever. The measure need not be the input size: `gcd(a,b)` recurses on `(b, a % b)` and the measure is the second argument, which strictly decreases; binary search recurses on a half-open interval whose length strictly decreases. A recursive procedure with a base case but no decreasing measure can still loop, as `f(n) = f(n)` shows.
+
+::: {.definition #def-call-tree title="Call tree"}
+The *call tree* of an execution has one node per procedure call, with the root for the initial call and an edge from a call to each call it makes. Its *size* is the number of calls; its *height* is the maximum recursion depth; its *branching factor* at a node is the number of recursive calls in that invocation.
+:::
+
+## Backtracking {#backtracking}
+
+Backtracking searches a tree of partial solutions. A node is a partial assignment; its children extend it by one choice. A leaf is either a complete solution or a dead end. The template is *choose*, *explore*, *unchoose*: mutate the partial solution, recurse, then restore the previous state so that the next sibling starts from the same state.
+
+::: {.algorithm #alg-backtrack title="Backtracking template"}
+```text
+SEARCH(state, choices):
+  if state is complete:
+    record a solution; return
+  for each choice c in choices(state):
+    if PRUNE(state, c): continue
+    apply(state, c)
+    SEARCH(state, choices)
+    undo(state, c)
+```
+:::
+
+::: {.definition #def-prune title="Sound pruning"}
+A pruning rule is *sound* when it rejects a choice only if no completion of the resulting partial solution is a solution. It is *complete* when it never rejects a choice that has a solution completion.
+:::
+
+::: {.theorem #thm-backtrack title="A sound pruned search finds exactly the solutions"}
+If the search tree is finite and the pruning rule is sound, [](#alg-backtrack) records every solution and no non-solution.
+
+::: {.proof title="Proof by induction on the remaining depth"}
+At a node of depth $d$ with a finite subtree, assume the claim for all children. If the state is complete, the algorithm records it and the definition of completeness decides correctness. Otherwise every choice is considered. A pruned choice has no solution completion by soundness. An explored choice recurses on a smaller subtree; by induction it records exactly the solutions below that child. The union over all unpruned choices is therefore exactly the solutions extending the current state, and no non-solution is recorded. The base case is the leaf, where the subtree has one node.
+:::
+:::
+
+Two standard instances make the soundness condition concrete. In N-Queens, a partial placement is rejected when the new queen attacks an existing queen; an attack between two placed queens persists in every completion, so the rejection is sound. In subset sum with positive numbers, a partial sum exceeding the target cannot be reduced by adding more positive numbers, so the rejection is sound. With negative numbers that prune is unsound: a larger partial sum can be brought back down.
+
+## Sizes of the standard search trees {#counts}
+
+::: {.theorem #thm-subset-tree title="Subset enumeration call tree"}
+The include/exclude recursion on $n$ items makes $2^{n+1}-1$ calls and has $2^n$ leaves.
+
+::: {.proof title="Proof by the recurrence"}
+Let $C(n)$ be the number of calls. The root is one call; each non-leaf call makes two recursive calls, and a leaf makes none. Hence $C(0)=1$ and $C(n)=1+2C(n-1)$ for $n\ge1$. The solution is $C(n)=2^{n+1}-1$: for $n=0$ it gives 1, and if $C(n-1)=2^n-1$ then $1+2(2^n-1)=2^{n+1}-1$. The leaves correspond to the $2^n$ subsets, one per sequence of include/exclude decisions.
+:::
+:::
+
+::: {.theorem #thm-perm-tree title="Permutation call tree"}
+The permutation recursion on $n$ distinct items makes $1+n+n(n-1)+\cdots+n!$ calls and has $n!$ leaves.
+
+::: {.proof title="Proof by counting level by level"}
+At depth $k$, a node has fixed the first $k$ positions and has $n-k$ remaining choices; the number of nodes at depth $k$ is $n(n-1)\cdots(n-k+1)=n!/(n-k)!$. Summing over $k=0,\dots,n$ gives the stated call count, and depth $n$ has $n!$ leaves.
+:::
+:::
+
+For N-Queens there is no closed form. The search tree has at most $\sum_{k=0}^{n}n(n-1)\cdots(n-k+1)$ nodes before pruning, and the actual count depends on the attack rule. The number of solutions is known only through computation or special cases; the values for $n\le8$ are $1,0,0,2,10,4,40,92$.
+
+::: {.example #ex-backtrack title="Counted search on small instances"}
+For items $\{1,2,3\}$, the subset recursion makes $2^{4}-1=15$ calls: one root, two nodes at depth 1, four at depth 2, and eight leaves. For three distinct items, the permutation recursion makes $1+3+6+6=16$ calls and six leaves. For four queens, the implementation below makes 17 recursive calls, rejects 44 placements that attack an existing queen, and finds the two solutions $(1,3,0,2)$ and $(2,0,3,1)$ (column of the queen in each row). For the subset-sum instance $[3,34,4,12,5,2]$ with target 9, it makes 41 calls, prunes 9 branches whose partial sum exceeds 9, and returns the two solutions $\{3,4,2\}$ and $\{4,5\}$.
+:::
+
+:::: {.diagram #fig-backtrack module="dsa/paradigms/backtracking-tree" title="Search tree with pruned branches and solution leaves" height="760"}
+The default is four queens; switch to subset enumeration of four items. Blue is the current path, amber an include decision, green a complete solution, red a conflict that is pruned. The readout counts visited nodes, pruned branches and solutions.
+
+::: {.fallback}
+Four queens: the drawn tree has 63 nodes and ends with 2 solutions, $(1,3,0,2)$ and $(2,0,3,1)$; the implementation's recursion makes 17 calls and rejects 44 placements. Subsets of four items: 8 leaves and the full power set.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block counts calls at procedure entry and pruned branches at the pruning test. `n_queens` records the column of the queen in each row; `subset_sum` assumes non-negative inputs, which is what makes the sum prune sound.
+
+```python
+def subsets(items):
+    """All subsets in include/exclude order, with a call counter."""
+    out = []
+    path = []
+    calls = [0]
+
+    def rec(i):
+        calls[0] += 1
+        if i == len(items):
+            out.append(path[:])
+            return
+        path.append(items[i])
+        rec(i + 1)
+        path.pop()
+        rec(i + 1)
+
+    rec(0)
+    return out, calls[0]
+
+
+def permutations(items):
+    """All permutations in lexicographic order of the input, with a call counter."""
+    out = []
+    used = [False] * len(items)
+    path = []
+    calls = [0]
+
+    def rec():
+        calls[0] += 1
+        if len(path) == len(items):
+            out.append(path[:])
+            return
+        for i, x in enumerate(items):
+            if not used[i]:
+                used[i] = True
+                path.append(x)
+                rec()
+                path.pop()
+                used[i] = False
+
+    rec()
+    return out, calls[0]
+
+
+def n_queens(n):
+    """Return (solutions, calls, pruned); solutions are column indices by row."""
+    solutions = []
+    cols = [-1] * n
+    calls = [0]
+    pruned = [0]
+
+    def safe(row, col):
+        for r in range(row):
+            if cols[r] == col or abs(cols[r] - col) == row - r:
+                return False
+        return True
+
+    def rec(row):
+        calls[0] += 1
+        if row == n:
+            solutions.append(cols[:])
+            return
+        for col in range(n):
+            if safe(row, col):
+                cols[row] = col
+                rec(row + 1)
+                cols[row] = -1
+            else:
+                pruned[0] += 1
+
+    rec(0)
+    return solutions, calls[0], pruned[0]
+
+
+def subset_sum(nums, target):
+    """All subsets summing to target; nums are non-negative."""
+    solutions = []
+    path = []
+    calls = [0]
+    pruned = [0]
+
+    def rec(i, total):
+        calls[0] += 1
+        if total > target:
+            pruned[0] += 1
+            return
+        if i == len(nums):
+            if total == target:
+                solutions.append(path[:])
+            return
+        path.append(nums[i])
+        rec(i + 1, total + nums[i])
+        path.pop()
+        rec(i + 1, total)
+
+    rec(0, 0)
+    return solutions, calls[0], pruned[0]
+
+
+SUBS, SUBS_CALLS = subsets([1, 2, 3])
+assert len(SUBS) == 8 and sorted(SUBS) == sorted([[], [3], [2], [2, 3], [1], [1, 3], [1, 2], [1, 2, 3]])
+assert SUBS_CALLS == 15
+PERMS, PERM_CALLS = permutations([1, 2, 3])
+assert len(PERMS) == 6 and PERM_CALLS == 16
+assert PERMS == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+
+SOLUTIONS, Q_CALLS, Q_PRUNED = n_queens(4)
+assert SOLUTIONS == [[1, 3, 0, 2], [2, 0, 3, 1]]
+assert (Q_CALLS, Q_PRUNED) == (17, 44)
+assert len(n_queens(5)[0]) == 10
+assert len(n_queens(6)[0]) == 4
+assert len(n_queens(8)[0]) == 92
+
+SUM_SOLUTIONS, SUM_CALLS, SUM_PRUNED = subset_sum([3, 34, 4, 12, 5, 2], 9)
+assert sorted(SUM_SOLUTIONS) == [[3, 4, 2], [4, 5]]
+assert (SUM_CALLS, SUM_PRUNED) == (41, 9)
+assert subset_sum([1, 2], 10)[0] == []
+
+# Completeness check: the pruned search returns exactly the brute-force subsets.
+import itertools
+import random
+rng = random.Random(71)
+for _ in range(30):
+    nums = [rng.randint(0, 6) for _ in range(6)]
+    target = rng.randint(0, 12)
+    got = sorted(subset_sum(nums, target)[0])
+    want = sorted(list(s) for k in range(len(nums) + 1) for s in itertools.combinations(nums, k) if sum(s) == target)
+    assert got == want
+
+# The recursion limit is a hard constraint; n is small enough here.
+import sys
+assert sys.getrecursionlimit() > 20
+```
+
+## Complexity and comparison {#complexity}
+
+| Enumeration | Calls | Leaves | Output size | Extra space |
+|:--|:--|:--|:--|:--|
+| Subsets of $n$ items | $2^{n+1}-1$ | $2^n$ | $2^n$ subsets | $O(n)$ path |
+| Permutations of $n$ items | $\sum_{k=0}^{n}n!/(n-k)!$ | $n!$ | $n!$ permutations | $O(n)$ path and flags |
+| N-Queens, no pruning | $\sum_{k=0}^{n}n!/(n-k)!$ | $\le n!$ | solutions | $O(n)$ columns |
+| N-Queens with pruning | input-dependent | solutions | solutions | $O(n)$ columns |
+| Subset sum, positive inputs | $O(2^n)$ | at most $2^n$ | solutions | $O(n)$ path |
+
+The running time is proportional to the number of search nodes times the cost of one node. For subsets that is $\Theta(n2^n)$ when each subset is copied; for permutations it is $\Theta(n\,n!)$; for N-Queens the worst case is $O(n!)$ before pruning, and the pruning factor is input-dependent. The space is $O(n)$ beyond the output because the recursion depth is at most $n$ and the path holds at most $n$ choices.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Forgetting to unchoose.** If the include branch appends to `path` and does not pop before the exclude branch, the exclude branch sees the included element. On `subsets([1,2])` the result contains duplicates and misses the empty set. The `pop` must be unconditional after the recursive call.
+:::
+
+::: {.pitfall}
+**Pruning with negative numbers.** `subset_sum([-5, 10], 5)` reaches a partial sum of 10 after choosing 10, which exceeds the target but can be completed by −5 to 5. The `total > target` prune rejects the only solution. Prune only when the remaining elements cannot decrease the sum.
+:::
+
+::: {.pitfall}
+**A base case that does not cover the input.** A recursive permutation that checks `len(path) == n` but allows repeated choices terminates only by exhausting the flags; a recursive subset routine that never reaches `i == n` because it forgets to increment `i` loops forever. Every branch must make progress towards a base case.
+:::
+
+::: {.pitfall}
+**Sharing one mutable path across branches.** Appending the same list object to `out` and mutating it later makes every recorded solution alias the final state. The implementation stores `path[:]`; without the copy all solutions become the last one.
+:::
+
+::: {.pitfall}
+**Recursion depth on a skewed tree.** A search tree of depth $10^5$ exceeds CPython's recursion limit even when the number of nodes is small. The measure of progress bounds the depth, but the interpreter's limit is a separate constant; iterative backtracking with an explicit stack is required at that scale.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Count the calls.** How many calls does the include/exclude subset recursion make on 5 items, and how many leaves?
+
+::: {.solution title="Solution"}
+By [](#thm-subset-tree), $2^{5+1}-1=63$ calls and $2^5=32$ leaves. The leaves are the 32 subsets; the 31 internal calls are the partial decisions.
+:::
+
+**Problem 2 — N-Queens pruning.** On a $4\times4$ board, the first queen is placed in column 0. Which columns are available for the second queen, and how many placements does the naive loop reject?
+
+::: {.solution title="Solution"}
+The first queen at $(0,0)$ attacks column 0, the diagonal $(1,1)$, and the anti-diagonal $(1,-1)$ which is off the board. For row 1, columns 0 and 1 are attacked (same column and same diagonal); columns 2 and 3 are safe. The loop over four columns rejects two placements. A different first-column choice gives different counts; the totals over the whole search are 17 calls and 44 rejections for $n=4$.
+:::
+
+**Problem 3 — Soundness of a prune.** In a travelling-salesman backtracking search, a partial tour has cost 40 and the best complete tour found so far costs 35, with non-negative edge weights. Is pruning the partial tour sound?
+
+::: {.solution title="Solution"}
+Yes. Every completion adds non-negative edge weights, so its cost is at least 40, which is already greater than the best complete tour 35. No completion can improve the incumbent, so the branch can be discarded. With negative edge weights the argument fails: a completion could reduce the total below 40.
+:::
+
+**Problem 4 — Permutation tree size.** Derive the call count for the permutation recursion on 4 items and verify it against the formula.
+
+::: {.solution title="Solution"}
+Levels: 1 root, 4 nodes at depth 1, $4\cdot3=12$ at depth 2, $4\cdot3\cdot2=24$ at depth 3, and $4!=24$ leaves at depth 4. The total is $1+4+12+24+24=65$. The formula $1+4+12+24+24$ matches $\sum_{k=0}^{4}4!/(4-k)!$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Recursion | Base case plus a strictly decreasing progress measure; correctness by well-founded induction. |
+| Call tree | One node per call; size, height and branching factor. |
+| Backtracking | Choose, explore, unchoose; state restored before the next sibling. |
+| Sound prune | Rejects only branches with no solution completion; then the search is complete. |
+| Subsets | $2^{n+1}-1$ calls, $2^n$ leaves. |
+| Permutations | $\sum_{k=0}^{n}n!/(n-k)!$ calls, $n!$ leaves. |
+| N-Queens | Solutions for $n=1,\dots,8$: $1,0,0,2,10,4,40,92$. |
+
+::: {.quiz title="Check: progress measure"}
+```json
+{
+  "question": "Which is a valid progress measure for gcd(a, b) with b > 0?",
+  "options": [
+    {"text": "The second argument b", "correct": true, "why": "gcd(a,b) calls gcd(b, a mod b), and a mod b < b, so the second argument strictly decreases."},
+    {"text": "The sum a + b", "correct": false, "why": "It need not decrease; gcd(10,3) → gcd(3,1) has sums 13 then 4, but other steps can keep it large."},
+    {"text": "The first argument a", "correct": false, "why": "The first argument becomes b, which can be larger or smaller; it is not monotone."}
+  ],
+  "hint": "Look at which argument is replaced by a strictly smaller remainder."
+}
+```
+:::
+
+::: {.quiz title="Check: pruning"}
+```json
+{
+  "question": "A subset-sum search prunes whenever the partial sum exceeds the target. When is this sound?",
+  "options": [
+    {"text": "When all remaining numbers are non-negative", "correct": true, "why": "Adding non-negative numbers cannot reduce a sum above the target."},
+    {"text": "Always, because the target is fixed", "correct": false, "why": "A negative remaining number can bring an over-target sum back down."},
+    {"text": "Only when the numbers are distinct", "correct": false, "why": "Distinctness does not affect monotonicity of the sum."}
+  ],
+  "hint": "The prune assumes the partial sum can only grow."
+}
+```
+:::
+
+::: {.quiz title="Check: unchoose"}
+```json
+{
+  "question": "What happens if the backtracking template omits the unchoose step?",
+  "options": [
+    {"text": "Sibling branches start from a mutated state and the enumeration is wrong", "correct": true, "why": "The next choice sees the previous choice still applied."},
+    {"text": "The search visits every solution twice", "correct": false, "why": "The damage is missing or incorrect solutions, not a clean duplication."},
+    {"text": "Nothing, because Python copies arguments", "correct": false, "why": "Mutable lists are shared by reference; no copy occurs."}
+  ],
+  "hint": "State is mutated in place before the recursive call."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Correctness principle for recursion?", "back": "Well-founded induction on a progress measure that strictly decreases on every recursive call."},
+    {"front": "Backtracking template?", "back": "Choose, explore recursively, unchoose; prune only sound branches."},
+    {"front": "Subset call count?", "back": "2^(n+1) − 1 calls and 2^n leaves for n items."},
+    {"front": "Permutation call count?", "back": "1 + n + n(n−1) + ⋯ + n! calls and n! leaves."},
+    {"front": "N-Queens solution counts for n = 1…8?", "back": "1, 0, 0, 2, 10, 4, 40, 92."},
+    {"front": "When is a prune sound?", "back": "When no completion of the pruned partial solution can be a solution."},
+    {"front": "Why copy the path when recording?", "back": "Otherwise every recorded solution aliases the same list and ends up holding the last state."}
+  ]
+}
+```
+:::

@@ -1,0 +1,418 @@
+---
+title: "Counting, Radix and Bucket Sort"
+subtitle: "Sorting without comparisons: stable placement by prefix sums, LSD radix induction, and the expected-linear bucket argument."
+description: "Counting sort proved stable from its prefix-sum invariant, radix sort by induction on digits, bucket sort under a uniformity assumption, with exact traces and instrumented Python."
+toc: true
+toc-depth: 2
+---
+
+Comparison sorts are bounded below by $\Omega(n\log n)$ because they learn only the relative order of pairs. If the keys lie in a small integer range, or can be decomposed into digits, the algorithm can index an array by the key itself and avoid comparisons entirely. This page derives three such methods: counting sort in $\Theta(n+k)$ for keys in $[0,k]$, LSD radix sort in $\Theta(d(n+b))$ for $d$ digits in base $b$, and bucket sort with expected linear cost under a uniformity assumption. The cost model counts array reads, writes and bucket operations, not comparisons, because the algorithms do not compare keys; the lower bound of [](comparison-sorts.qmd) does not apply. The treatment assumes the word-RAM model and integer keys.
+
+## Definitions {#definitions}
+
+::: {.definition #def-key-range title="Bounded integer keys and digits"}
+A sequence has **key range** $k$ if every key is an integer in $\{0,1,\dots,k\}$. For a base $b\ge2$ and an integer $x\ge0$, the **digit at place** $p$ is
+$$
+d_p(x)=\left\lfloor\frac{x}{b^p}\right\rfloor\bmod b,
+$$
+so $x=\sum_{p\ge0}d_p(x)b^p$ with finitely many nonzero digits. The number of base-$b$ digits of $x$ is $1+\lfloor\log_b x\rfloor$ for $x\ge1$, and $1$ for $x=0$.
+:::
+
+::: {.definition #def-stable-key title="Stable sort by key"}
+A sort is **stable** if records with equal keys keep their relative input order. Counting sort, radix sort and bucket sort all move whole records; stability is a property of the placement rule, not of the key comparison.
+:::
+
+::: {.definition #def-cost-noncomp title="Operation count for non-comparison sorts"}
+The **operation count** is the number of key reads, output writes, and counter updates. For counting sort with $n$ keys and range $k$, the count phase performs $n$ reads and increments, the prefix phase $k$ additions, and the placement phase $n$ decrements and $n$ writes, for $2n+k$ operations up to a constant. For radix sort the same accounting is applied per pass.
+:::
+
+## Counting sort {#counting}
+
+Counting sort has three phases: count occurrences, replace counts by prefix sums, and place elements from right to left using the prefix sums as the next free position for each key.
+
+```text
+count key occurrences into count[0..k]
+for j = 1..k: count[j] += count[j-1]
+for i = n-1 down to 0:
+    key = a[i]
+    count[key] -= 1
+    output[count[key]] = a[i]
+```
+
+::: {.theorem #thm-counting title="Counting-sort correctness, stability and cost"}
+For keys in $[0,k]$, counting sort returns a sorted permutation of its input, is stable, and performs $\Theta(n+k)$ operations using $\Theta(n+k)$ extra space.
+
+::: {.proof title="Proof by the prefix-sum invariant"}
+After the count phase, $\mathit{count}[j]$ is the number of input keys equal to $j$. After the prefix phase, $\mathit{count}[j]$ is the number of input keys at most $j$. Consequently, for each key $j$, the indices
+$$
+\mathit{count}[j-1],\ \mathit{count}[j-1]+1,\ \dots,\ \mathit{count}[j]-1
+$$
+are exactly the output positions that must receive key $j$ (with $\mathit{count}[-1]=0$). The placement loop visits the input from right to left. When it reads a key $j$, it decrements $\mathit{count}[j]$ and writes the record at the decremented index, which is the rightmost still-free position for key $j$. Thus the first key-$j$ record encountered from the right occupies the rightmost key-$j$ slot, the next occupies the slot immediately left, and so on. Equal keys therefore appear in output in the same order as in the input: the sort is stable. Every input position is read once and every output position is written once; the prefix phase touches each of the $k+1$ counters. The total is $2n+k+O(1)$ operations, i.e. $\Theta(n+k)$.
+:::
+:::
+
+The factor $k$ is the weakness of the method. When $k=O(n)$ the cost is linear; when $k\gg n$ (for example keys that are 32-bit identifiers with only $n=100$ records), allocating and scanning $k+1$ counters costs far more than sorting $n$ records by comparison.
+
+:::: {.diagram #fig-counting module="dsa/searching-and-sorting/counting-sort" title="Counting sort: counts, prefix sums and stable placement" height="700"}
+The default input is $[4,2,2,8,3,3,1]$ with $k=8$. The three rows show the input, the live counter array, and the output buffer. Placement runs from right to left; the counter for a key is decremented to the next free slot, so equal keys are placed from right to left and finish in input order. The input and $k$ are editable, with a visible rejection for a key outside $[0,k]$.
+
+::: {.fallback}
+For $[4,2,2,8,3,3,1]$ and $k=8$, the raw counts are $0,1,2,2,1,0,0,0,1$ for keys $0,\dots,8$; the prefix sums are $0,1,3,5,6,6,6,6,7$. Placement writes $1$ at index $0$, $3$ at $4$, $3$ at $3$, $8$ at $6$, $2$ at $2$, $2$ at $1$ and $4$ at $5$, giving $[1,2,2,3,3,4,8]$.
+:::
+::::
+
+## Radix sort {#radix}
+
+LSD radix sort performs one stable counting sort per digit, from the least significant to the most significant. Stability is not a convenience: it is what preserves the order established by earlier passes.
+
+::: {.theorem #thm-radix title="LSD radix-sort correctness and cost"}
+Let the keys be non-negative integers with at most $d$ digits in base $b$. After pass $t$, the array is sorted by the low $t$ digits; after $d$ passes it is sorted. Each pass is a stable counting sort on one digit, so the total cost is $\Theta(d(n+b))$. If the inner sort is not stable, the algorithm can return an unsorted array.
+
+::: {.proof title="Induction on the pass number"}
+*Base.* Before any pass, every element is sorted by zero digits (all low-digit strings are empty).
+
+*Induction.* Assume the array is sorted by the low $t$ digits before pass $t+1$, and consider two elements $x,y$ with equal digit $d_t$. Their relative order after the stable pass is their order before it, which by hypothesis is the order of their low $t$ digits. If those low digits differ, the correct order by the low $t+1$ digits is the same as the order by the low $t$ digits, and stability preserves it. If the low digits are equal too, the elements are tied on the low $t+1$ digits and either order is correct. If $d_t(x)<d_t(y)$, the counting pass places $x$ before $y$. Hence the array is sorted by the low $t+1$ digits after the pass.
+
+*Termination.* After $d$ passes every key is sorted by all of its digits, which is numeric order.
+
+*Cost.* A pass counts $n$ digits, builds $b$ prefix counters, and places $n$ elements, so it costs $\Theta(n+b)$. With $d$ passes the total is $\Theta(d(n+b))$.
+
+*Necessity of stability.* Take base $10$ and the two keys $121$ and $112$. The units pass puts $112$ before $121$ (digit $2$ versus $1$); the tens pass also puts $112$ before $121$ (digit $1$ versus $2$); the hundreds pass sees digit $1$ for both. A stable pass keeps $112$ before $121$, which is sorted. A pass that reverses equal-digit buckets returns $121$ before $112$, which is not sorted. [](comparison-sorts.qmd) proves that stable comparison sorts exist; radix sort needs one as its inner pass.
+:::
+:::
+
+For fixed $b$ and fixed-width keys, $d$ is a constant, so radix sort is linear in $n+b$ per pass. For 32-bit keys and $b=256$, $d=4$; for $b=10$ and keys below $10^9$, $d=9$. Choosing $b$ trades counter space $b$ against the number of passes $d=\lceil\log_b(\max+1)\rceil$.
+
+:::: {.diagram #fig-radix module="dsa/searching-and-sorting/radix-sort" title="LSD radix sort, one stable counting pass per digit" height="720"}
+The default is base $10$ on $[170,45,75,90,802,24,2,66]$. Each pass shows the current array with the digit at the active place, the bucket counts, and the stable output buffer. The pass count is $\lceil\log_b(\max+1)\rceil$; the base selector offers $2$, $4$ and $10$, and the eight-value input is validated against $0\le x\le999$.
+
+::: {.fallback}
+In base $10$ the three passes give $[170,90,802,2,24,45,75,66]$, then $[802,2,24,45,66,170,75,90]$, then $[2,24,45,66,75,90,170,802]$. The last pass is stable on the hundreds digit and therefore preserves the order of $2,24,45,66,75,90$ established by the earlier passes.
+:::
+::::
+
+## Bucket sort {#bucket}
+
+Bucket sort assumes the keys are drawn from a known interval that can be partitioned into $b$ buckets of equal width. It distributes the records into buckets, sorts each bucket, and concatenates the buckets in order. The distribution step is linear; the cost is dominated by the sorts inside the buckets.
+
+::: {.theorem #thm-bucket title="Expected cost of bucket sort under uniformity"}
+Let $n$ keys be independent and uniformly distributed on $[0,1)$, and use $b=n$ buckets, bucket $i$ receiving keys in $[i/n,(i+1)/n)$. If each bucket is sorted by insertion sort, the expected total number of comparisons is $O(n)$; the worst case is $\Theta(n^2)$.
+
+::: {.derivation title="Derivation by linearity of expectation"}
+Let $K_i$ be the number of keys in bucket $i$. Each key independently falls in bucket $i$ with probability $1/n$, so $K_i\sim\operatorname{Binomial}(n,1/n)$. Hence
+$$
+\mathbb{E}[K_i^2]=\operatorname{Var}(K_i)+\mathbb{E}[K_i]^2
+=n\cdot\frac1n\left(1-\frac1n\right)+1=2-\frac1n .
+$$
+Insertion sort on a bucket with $K_i$ keys performs at most $\binom{K_i}{2}=K_i(K_i-1)/2$ comparisons, so the expected comparisons inside all buckets are at most
+$$
+\sum_{i=1}^{n}\mathbb{E}\left[\frac{K_i(K_i-1)}2\right]
+=\frac12\sum_{i=1}^{n}\left(\mathbb{E}[K_i^2]-\mathbb{E}[K_i]\right)
+=\frac12\cdot n\left(2-\frac1n-1\right)=O(n).
+$$
+The distribution pass reads each key once and appends it to one bucket, and the concatenation visits $n$ records and $n$ buckets, both $O(n)$. The total expected cost is therefore $O(n)$. If all $n$ keys land in one bucket, insertion sort performs $\Theta(n^2)$ comparisons, so the worst case is quadratic; the bound depends on the uniformity assumption, not on the algorithm alone.
+:::
+:::
+
+Bucket sort is not a comparison sort in its distribution phase, but its inner sort is. It is stable if the inner sort is stable and buckets are concatenated in increasing order. The method is appropriate when the key distribution is known and approximately uniform; it degrades gracefully to comparison sorting when it is not, but the linear bound no longer applies.
+
+## Worked example {#worked-example}
+
+**Counting sort.** For $a=(4,2,2,8,3,3,1)$ and $k=8$, the raw counts are
+
+| Key | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Count | 0 | 1 | 2 | 2 | 1 | 0 | 0 | 0 | 1 |
+| Prefix | 0 | 1 | 3 | 5 | 6 | 6 | 6 | 6 | 7 |
+
+Placement from the right: $a_6=1$ goes to output $0$; $a_5=3$ to output $4$; $a_4=3$ to output $3$; $a_3=8$ to output $6$; $a_2=2$ to output $2$; $a_1=2$ to output $1$; $a_0=4$ to output $5$. The output is $(1,2,2,3,3,4,8)$.
+
+**Radix sort.** In base $10$, the array $(170,45,75,90,802,24,2,66)$ passes through
+
+| Pass | Digit | Array after the pass |
+|:--|:--|:--|
+| 1 | units | $(170,90,802,2,24,45,75,66)$ |
+| 2 | tens | $(802,2,24,45,66,170,75,90)$ |
+| 3 | hundreds | $(2,24,45,66,75,90,170,802)$ |
+
+The units pass orders $170$ before $90$ because both have digit $0$ and $170$ occurs first; the tens pass orders $170$ before $75$ because both have digit $7$ and $170$ occurs first in its input. Stability is what makes these tie orders correct.
+
+## Implementation {#implementation}
+
+The block implements counting sort, radix sort with an instrumented pass count, and bucket sort. The stability checks use records with payloads; the broken radix variant demonstrates why the inner pass must be stable.
+
+```python
+import random
+
+
+def counting_sort(values, k):
+    """Stable counting sort for integer keys in [0, k]."""
+    counts = [0] * (k + 1)
+    for value in values:
+        assert 0 <= value <= k
+        counts[value] += 1
+    for key in range(1, k + 1):
+        counts[key] += counts[key - 1]
+    output = [0] * len(values)
+    for value in reversed(values):
+        counts[value] -= 1
+        output[counts[value]] = value
+    return output
+
+
+def counting_sort_records(records, key, k):
+    """Stable counting sort of records by an integer key in [0, k]."""
+    counts = [0] * (k + 1)
+    for record in records:
+        counts[key(record)] += 1
+    for j in range(1, k + 1):
+        counts[j] += counts[j - 1]
+    output = [None] * len(records)
+    for record in reversed(records):
+        j = key(record)
+        counts[j] -= 1
+        output[counts[j]] = record
+    return output
+
+
+def counting_operations(n, k):
+    """Reads + increments + prefix additions + decrements + writes."""
+    return 2 * n + k
+
+
+def stable_pass_by_digit(values, place, base):
+    """One stable counting pass on the digit at `place`."""
+    counts = [0] * base
+    for value in values:
+        counts[(value // place) % base] += 1
+    for d in range(1, base):
+        counts[d] += counts[d - 1]
+    output = [0] * len(values)
+    for value in reversed(values):
+        d = (value // place) % base
+        counts[d] -= 1
+        output[counts[d]] = value
+    return output
+
+
+def radix_sort(values, base=10):
+    """LSD radix sort; returns (sorted list, number of passes)."""
+    if not values:
+        return [], 0
+    out = list(values)
+    place = 1
+    passes = 0
+    while max(out) // place > 0:
+        out = stable_pass_by_digit(out, place, base)
+        place *= base
+        passes += 1
+    return out, passes
+
+
+def radix_sort_unstable(values, base=10):
+    """Deliberately unstable variant: reverses every equal-digit bucket."""
+    if not values:
+        return []
+    out = list(values)
+    place = 1
+    while max(out) // place > 0:
+        buckets = [[] for _ in range(base)]
+        for value in out:
+            buckets[(value // place) % base].append(value)
+        out = [value for bucket in buckets for value in reversed(bucket)]
+        place *= base
+    return out
+
+
+def bucket_sort(values, buckets):
+    """Bucket sort on keys in [0, 1); each bucket is sorted with list.sort."""
+    grouped = [[] for _ in range(buckets)]
+    for value in values:
+        index = min(buckets - 1, int(value * buckets))
+        grouped[index].append(value)
+    for bucket in grouped:
+        bucket.sort()
+    return [value for bucket in grouped for value in bucket]
+
+
+# --- worked counting example ------------------------------------------------------
+worked = [4, 2, 2, 8, 3, 3, 1]
+assert counting_sort(worked, 8) == [1, 2, 2, 3, 3, 4, 8]
+assert counting_operations(len(worked), 8) == 14 + 8
+# Prefix sums for the worked input are 0,1,3,5,6,6,6,6,7.
+counts = [0] * 9
+for v in worked:
+    counts[v] += 1
+for j in range(1, 9):
+    counts[j] += counts[j - 1]
+assert counts == [0, 1, 3, 5, 6, 6, 6, 6, 7]
+assert counting_sort([], 5) == []
+assert counting_sort([0, 0, 0], 0) == [0, 0, 0]
+
+# --- counting sort is stable -------------------------------------------------------
+records = [(2, "a"), (1, "b"), (2, "c"), (1, "d"), (1, "e")]
+assert counting_sort_records(records, lambda r: r[0], 2) == [(1, "b"), (1, "d"), (1, "e"), (2, "a"), (2, "c")]
+
+# --- radix passes of the worked example -------------------------------------------
+decimal = [170, 45, 75, 90, 802, 24, 2, 66]
+p1 = stable_pass_by_digit(decimal, 1, 10)
+p2 = stable_pass_by_digit(p1, 10, 10)
+p3 = stable_pass_by_digit(p2, 100, 10)
+assert p1 == [170, 90, 802, 2, 24, 45, 75, 66]
+assert p2 == [802, 2, 24, 45, 66, 170, 75, 90]
+assert p3 == [2, 24, 45, 66, 75, 90, 170, 802]
+assert radix_sort(decimal, 10) == (p3, 3)
+assert radix_sort([], 10) == ([], 0)
+
+# --- radix sort matches the built-in sort on seeded data ---------------------------
+rng = random.Random(20240519)
+for _ in range(200):
+    values = [rng.randrange(0, 5000) for _ in range(rng.randrange(0, 12))]
+    for base in (2, 4, 10, 16):
+        assert radix_sort(values, base)[0] == sorted(values)
+
+# A concrete case where an unstable inner pass breaks correctness.
+assert radix_sort([121, 112], 10)[0] == [112, 121]
+assert radix_sort_unstable([121, 112], 10) == [121, 112]
+
+# --- bucket sort -------------------------------------------------------------------
+uniform = [rng.random() for _ in range(300)]
+assert bucket_sort(uniform, 10) == sorted(uniform)
+assert bucket_sort([], 10) == []
+assert bucket_sort([0.0, 0.999999], 10) == [0.0, 0.999999]
+```
+
+## Complexity and comparison {#complexity}
+
+| Algorithm | Time | Extra space | Stable | Requires |
+|:--|:--|:--|:-:|:--|
+| Counting sort | $\Theta(n+k)$ | $\Theta(n+k)$ | yes | integer keys in $[0,k]$ |
+| Radix sort (LSD) | $\Theta(d(n+b))$ | $\Theta(n+b)$ | yes if inner pass stable | fixed-width integer keys |
+| Bucket sort | $O(n)$ expected, $\Theta(n^2)$ worst | $\Theta(n+b)$ | yes if inner sort stable | keys uniform on a known interval |
+| Comparison sort | $\Theta(n\log n)$ worst | depends | depends | total order only |
+
+Counting sort is optimal in $n$ when $k=O(n)$, but its space is proportional to the key range, not the input size. Radix sort replaces the range by $b$ counters and $d$ passes; for 32-bit keys, $b=2^8$ gives $d=4$ passes. Bucket sort can beat both when the keys are already spread uniformly, but its linear expectation is a statement about the input distribution, not a worst-case guarantee.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Negative keys.** Counting sort indexes `counts[value]`; a negative key raises an out-of-range error or, in a language without bounds checks, corrupts memory. Shift the range by the minimum first, which costs an $O(n)$ pass and changes $k$ to $\max-\min$.
+:::
+
+::: {.pitfall}
+**A key range much larger than the input.** For $n=100$ and keys up to $10^9$, counting sort allocates $10^9+1$ counters: the $\Theta(n+k)$ bound is dominated by $k$. Radix sort with a base of $2^8$ uses $256$ counters per pass and $4$ passes for 32-bit keys.
+:::
+
+::: {.pitfall}
+**An unstable inner pass in radix sort.** On $[121,112]$ in base $10$, the stable algorithm returns $[112,121]$. The variant that reverses each equal-digit bucket at every pass returns $[121,112]$ after the hundreds pass, because the final pass reverses the tie that the earlier passes established.
+:::
+
+::: {.pitfall}
+**Assuming bucket sort is linear for every distribution.** If all $n$ keys fall in one bucket, insertion sort performs $n(n-1)/2$ comparisons. The expected-linear proof uses $K_i\sim\operatorname{Binomial}(n,1/n)$; a skewed distribution violates that hypothesis.
+:::
+
+::: {.pitfall}
+**Floating-point bucket boundaries.** `int(value * buckets)` maps $1.0$ to `buckets`, which is out of range; clamp the index or use half-open buckets and handle the maximum separately. NaN keys break every comparison and every bucket assignment.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Counting-sort trace.** For $a=(3,0,2,3,1)$ and $k=3$, give the raw counts, the prefix sums, and the output.
+
+::: {.solution title="Solution"}
+Raw counts for keys $0,1,2,3$: $1,1,1,2$. Prefix sums: $1,2,3,5$. Placement from the right: $1$ goes to output $1$ (count $1$ becomes $0$); $3$ to output $4$ (count $3$ becomes $1$); $2$ to output $2$ (count $2$ becomes $0$); $0$ to output $0$; the second $3$ to output $3$. Output $(0,1,2,3,3)$.
+:::
+
+**Problem 2 — Radix passes.** Sort $(21,12,11,31)$ in base $10$ with LSD radix sort and give the array after each pass.
+
+::: {.solution title="Solution"}
+Units: $21$ has $1$, $11$ has $1$, $31$ has $1$, $12$ has $2$; the stable order by unit digit is $21,11,31,12$ (the three $1$s keep their input order). Tens: in that order the digits are $2,1,3,1$; the stable order by tens digit takes $11$ before $12$ (both digit $1$, in their current order), then $21$ (digit $2$), then $31$ (digit $3$), giving $11,12,21,31$, which is sorted. Two passes.
+:::
+
+**Problem 3 — Bucket expectation.** With $n=100$ keys uniform on $[0,1)$ and $100$ buckets, compute $\mathbb{E}[K_i^2]$ and the expected total of $\sum_i K_i(K_i-1)/2$.
+
+::: {.solution title="Solution"}
+$K_i\sim\operatorname{Binomial}(100,1/100)$, so $\mathbb{E}[K_i^2]=2-1/100=1.99$. Then
+$$
+\mathbb{E}\left[\sum_i \frac{K_i(K_i-1)}2\right]
+=\frac{100}{2}(1.99-1)=49.5.
+$$
+The distribution and concatenation add $O(n)$ work, so the total expected comparison count is below $50$ for $100$ keys.
+:::
+
+**Problem 4 — Why stability is required.** Give two keys and a pass position for which an unstable inner sort changes the final radix output.
+
+::: {.solution title="Solution"}
+Take $121$ and $112$ in base $10$. After the units and tens passes the stable order is $112,121$; their hundreds digit is $1$ for both, so the final pass must preserve that order. An inner pass that reverses the bucket of equal digits returns $121,112$, which is not sorted. The pair differs only in the low two digits, so the final equal-digit tie is decisive.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Counting invariant | After prefix sums, `count[j]` is the number of keys at most $j$; decrementing gives the next free slot from the right. |
+| Counting cost | $\Theta(n+k)$ time and space; stable; requires keys in $[0,k]$. |
+| Radix invariant | After pass $t$, the array is sorted by its low $t$ digits; stability preserves the previous pass's order. |
+| Radix cost | $\Theta(d(n+b))$ for $d$ base-$b$ digits; $d=\lceil\log_b(\max+1)\rceil$. |
+| Stability requirement | An unstable inner pass can reverse equal-digit ties; $[121,112]$ is a counterexample. |
+| Bucket expectation | $K_i\sim\operatorname{Binomial}(n,1/n)$, $\mathbb{E}[K_i^2]=2-1/n$, expected insertion comparisons $O(n)$ under uniformity. |
+| Bucket worst case | $\Theta(n^2)$ when the distribution concentrates in one bucket. |
+
+::: {.quiz title="Check: counting sort"}
+```json
+{
+  "question": "After the prefix phase of counting sort, what does count[j] equal?",
+  "options": [
+    {"text": "The number of input keys at most j", "correct": true, "why": "The prefix sum adds all raw counts for keys 0 through j."},
+    {"text": "The number of input keys exactly j", "correct": false, "why": "That is the raw count before the prefix phase."},
+    {"text": "The final position of the first key equal to j", "correct": false, "why": "The prefix sum is one past the last slot for key j; placement decrements it first."}
+  ],
+  "hint": "Sum the raw counts from key 0 to key j."
+}
+```
+:::
+
+::: {.quiz title="Check: radix sort"}
+```json
+{
+  "question": "Why must each LSD radix pass be stable?",
+  "options": [
+    {"text": "It must preserve the order established by the lower digits when the current digits are equal", "correct": true, "why": "The final order is decided by the highest differing digit; ties at that digit must retain the lower-digit order."},
+    {"text": "Because counting sort is always stable", "correct": false, "why": "Stability is a requirement on the pass, not an automatic property of every placement scheme."},
+    {"text": "To make the number of passes smaller", "correct": false, "why": "Stability has no effect on the pass count; it affects correctness."}
+  ],
+  "hint": "Consider two keys that agree on the current digit but differ in a lower digit."
+}
+```
+:::
+
+::: {.quiz title="Check: bucket sort"}
+```json
+{
+  "question": "Bucket sort with n uniform keys and n buckets: what is the expected number of keys squared in one bucket?",
+  "options": [
+    {"text": "2 - 1/n", "correct": true, "why": "For K ~ Binomial(n, 1/n), Var(K) = 1 - 1/n and E[K] = 1, so E[K^2] = 2 - 1/n."},
+    {"text": "1", "correct": false, "why": "That is E[K], not E[K^2]; the variance adds 1 - 1/n."},
+    {"text": "n", "correct": false, "why": "That is the total number of keys, not the second moment in one bucket."}
+  ],
+  "hint": "Use Var(K) + E[K]^2."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Counting-sort prefix invariant?", "back": "After the prefix phase, count[j] is the number of keys at most j."},
+    {"front": "Why does counting sort place from right to left?", "back": "Decrementing the prefix count gives the rightmost free slot; visiting right to left preserves the input order of equal keys."},
+    {"front": "Counting-sort cost?", "back": "Theta(n + k) time and space for n keys in [0, k]."},
+    {"front": "Radix-sort invariant?", "back": "After pass t, the array is sorted by its low t digits."},
+    {"front": "Radix-sort cost?", "back": "Theta(d(n + b)) for d digits in base b; d = ceil(log_b(max + 1))."},
+    {"front": "Why must the radix inner pass be stable?", "back": "It must preserve the lower-digit order of keys whose current digits are equal."},
+    {"front": "Bucket-sort expectation?", "back": "With n uniform keys and n buckets, E[K_i^2] = 2 - 1/n and the expected insertion comparisons are O(n)."},
+    {"front": "Bucket-sort worst case?", "back": "Theta(n^2) when all keys concentrate in one bucket."}
+  ]
+}
+```
+:::

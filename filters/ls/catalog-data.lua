@@ -1020,7 +1020,7 @@ return {
     },
     ["dsa/python-foundations/data-model"] = {
       title = "Objects, References and the Data Model",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "python-foundations",
@@ -1035,11 +1035,12 @@ return {
       },
       minutes = 0,
       summary = "Identity versus equality, mutability, aliasing and copy semantics.",
-      file = "dsa/python-foundations/data-model.qmd"
+      file = "dsa/python-foundations/data-model.qmd",
+      next = "dsa/python-foundations/control-flow-and-functions"
     },
     ["dsa/python-foundations/control-flow-and-functions"] = {
       title = "Control Flow, Functions and Scope",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "python-foundations",
@@ -1054,11 +1055,13 @@ return {
       },
       minutes = 0,
       summary = "Name resolution, closures, default-argument evaluation and the recursion limit.",
-      file = "dsa/python-foundations/control-flow-and-functions.qmd"
+      file = "dsa/python-foundations/control-flow-and-functions.qmd",
+      prev = "dsa/python-foundations/data-model",
+      next = "dsa/python-foundations/builtin-collections"
     },
     ["dsa/python-foundations/builtin-collections"] = {
       title = "Built-in Collections and Their Costs",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "python-foundations",
@@ -1076,11 +1079,13 @@ return {
       },
       minutes = 0,
       summary = "list, tuple, dict, set and collections.deque, with the amortised cost of each operation.",
-      file = "dsa/python-foundations/builtin-collections.qmd"
+      file = "dsa/python-foundations/builtin-collections.qmd",
+      prev = "dsa/python-foundations/control-flow-and-functions",
+      next = "dsa/python-foundations/iterators-and-generators"
     },
     ["dsa/python-foundations/iterators-and-generators"] = {
       title = "Iterators, Generators and Comprehensions",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "python-foundations",
@@ -1094,11 +1099,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/python-foundations/iterators-and-generators.qmd"
+      file = "dsa/python-foundations/iterators-and-generators.qmd",
+      prev = "dsa/python-foundations/builtin-collections",
+      next = "dsa/python-foundations/classes-and-protocols"
     },
     ["dsa/python-foundations/classes-and-protocols"] = {
       title = "Classes and Protocols for Data Structures",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "python-foundations",
@@ -1116,11 +1123,13 @@ return {
       },
       minutes = 0,
       summary = "Special methods (__len__, __iter__, __getitem__), dataclasses and __slots__.",
-      file = "dsa/python-foundations/classes-and-protocols.qmd"
+      file = "dsa/python-foundations/classes-and-protocols.qmd",
+      prev = "dsa/python-foundations/iterators-and-generators",
+      next = "dsa/python-foundations/testing-and-benchmarking"
     },
     ["dsa/python-foundations/testing-and-benchmarking"] = {
       title = "Assertions, Testing and Benchmarking",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "python-foundations",
@@ -1136,11 +1145,13 @@ return {
       },
       minutes = 0,
       summary = "assert-based checks, unittest, timeit and tracemalloc for validating and measuring implementations.",
-      file = "dsa/python-foundations/testing-and-benchmarking.qmd"
+      file = "dsa/python-foundations/testing-and-benchmarking.qmd",
+      prev = "dsa/python-foundations/classes-and-protocols",
+      next = "dsa/analysis/asymptotic-notation"
     },
     ["dsa/analysis/asymptotic-notation"] = {
       title = "Asymptotic Notation and Cost Models",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "analysis",
@@ -1152,11 +1163,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/analysis/asymptotic-notation.qmd"
+      file = "dsa/analysis/asymptotic-notation.qmd",
+      prev = "dsa/python-foundations/testing-and-benchmarking",
+      next = "dsa/analysis/recurrences"
     },
     ["dsa/analysis/recurrences"] = {
       title = "Recurrences and the Master Theorem",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "analysis",
@@ -1166,11 +1179,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/analysis/recurrences.qmd"
+      file = "dsa/analysis/recurrences.qmd",
+      prev = "dsa/analysis/asymptotic-notation",
+      next = "dsa/analysis/amortized-analysis"
     },
     ["dsa/analysis/amortized-analysis"] = {
       title = "Amortised Analysis",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "analysis",
@@ -1180,11 +1195,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/analysis/amortized-analysis.qmd"
+      file = "dsa/analysis/amortized-analysis.qmd",
+      prev = "dsa/analysis/recurrences",
+      next = "dsa/analysis/empirical-cost-in-python"
     },
     ["dsa/analysis/empirical-cost-in-python"] = {
       title = "Measuring Growth Empirically in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "analysis",
@@ -1199,11 +1216,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "Timing harnesses, doubling experiments and fitting growth rates, with the limits of such evidence.",
-      file = "dsa/analysis/empirical-cost-in-python.qmd"
+      file = "dsa/analysis/empirical-cost-in-python.qmd",
+      prev = "dsa/analysis/amortized-analysis",
+      next = "dsa/arrays-and-hashing/arrays-and-strings"
     },
     ["dsa/arrays-and-hashing/arrays-and-strings"] = {
       title = "Arrays and Strings",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "arrays-and-hashing",
@@ -1213,11 +1232,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/arrays-and-hashing/arrays-and-strings.qmd"
+      file = "dsa/arrays-and-hashing/arrays-and-strings.qmd",
+      prev = "dsa/analysis/empirical-cost-in-python",
+      next = "dsa/arrays-and-hashing/hash-tables"
     },
     ["dsa/arrays-and-hashing/hash-tables"] = {
       title = "Hash Tables",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "arrays-and-hashing",
@@ -1229,11 +1250,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/arrays-and-hashing/hash-tables.qmd"
+      file = "dsa/arrays-and-hashing/hash-tables.qmd",
+      prev = "dsa/arrays-and-hashing/arrays-and-strings",
+      next = "dsa/arrays-and-hashing/prefix-sums"
     },
     ["dsa/arrays-and-hashing/prefix-sums"] = {
       title = "Prefix Sums and Difference Arrays",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "arrays-and-hashing",
@@ -1243,11 +1266,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/arrays-and-hashing/prefix-sums.qmd"
+      file = "dsa/arrays-and-hashing/prefix-sums.qmd",
+      prev = "dsa/arrays-and-hashing/hash-tables",
+      next = "dsa/arrays-and-hashing/two-pointers-and-sliding-window"
     },
     ["dsa/arrays-and-hashing/two-pointers-and-sliding-window"] = {
       title = "Two Pointers and Sliding Window",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "arrays-and-hashing",
@@ -1257,11 +1282,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/arrays-and-hashing/two-pointers-and-sliding-window.qmd"
+      file = "dsa/arrays-and-hashing/two-pointers-and-sliding-window.qmd",
+      prev = "dsa/arrays-and-hashing/prefix-sums",
+      next = "dsa/arrays-and-hashing/arrays-and-hashing-in-python"
     },
     ["dsa/arrays-and-hashing/arrays-and-hashing-in-python"] = {
       title = "Dynamic Arrays and Hash Tables in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "arrays-and-hashing",
@@ -1276,11 +1303,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "A resizing array and an open-addressing hash map implemented against the built-in protocols.",
-      file = "dsa/arrays-and-hashing/arrays-and-hashing-in-python.qmd"
+      file = "dsa/arrays-and-hashing/arrays-and-hashing-in-python.qmd",
+      prev = "dsa/arrays-and-hashing/two-pointers-and-sliding-window",
+      next = "dsa/linear-structures/linked-lists"
     },
     ["dsa/linear-structures/linked-lists"] = {
       title = "Linked Lists",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "linear-structures",
@@ -1290,11 +1319,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/linear-structures/linked-lists.qmd"
+      file = "dsa/linear-structures/linked-lists.qmd",
+      prev = "dsa/arrays-and-hashing/arrays-and-hashing-in-python",
+      next = "dsa/linear-structures/stacks-queues-deques"
     },
     ["dsa/linear-structures/stacks-queues-deques"] = {
       title = "Stacks, Queues and Deques",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "linear-structures",
@@ -1306,11 +1337,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/linear-structures/stacks-queues-deques.qmd"
+      file = "dsa/linear-structures/stacks-queues-deques.qmd",
+      prev = "dsa/linear-structures/linked-lists",
+      next = "dsa/linear-structures/monotonic-stacks-and-queues"
     },
     ["dsa/linear-structures/monotonic-stacks-and-queues"] = {
       title = "Monotonic Stacks and Queues",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "linear-structures",
@@ -1320,11 +1353,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/linear-structures/monotonic-stacks-and-queues.qmd"
+      file = "dsa/linear-structures/monotonic-stacks-and-queues.qmd",
+      prev = "dsa/linear-structures/stacks-queues-deques",
+      next = "dsa/linear-structures/linear-structures-in-python"
     },
     ["dsa/linear-structures/linear-structures-in-python"] = {
       title = "Linked Lists, Stacks and Queues in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "linear-structures",
@@ -1339,11 +1374,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "Node-based and array-backed implementations, and when collections.deque is the correct choice.",
-      file = "dsa/linear-structures/linear-structures-in-python.qmd"
+      file = "dsa/linear-structures/linear-structures-in-python.qmd",
+      prev = "dsa/linear-structures/monotonic-stacks-and-queues",
+      next = "dsa/searching-and-sorting/binary-search"
     },
     ["dsa/searching-and-sorting/binary-search"] = {
       title = "Binary Search",
-      status = "planned",
+      status = "published",
       level = 1,
       track = "dsa",
       section = "searching-and-sorting",
@@ -1355,11 +1392,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/searching-and-sorting/binary-search.qmd"
+      file = "dsa/searching-and-sorting/binary-search.qmd",
+      prev = "dsa/linear-structures/linear-structures-in-python",
+      next = "dsa/searching-and-sorting/comparison-sorts"
     },
     ["dsa/searching-and-sorting/comparison-sorts"] = {
       title = "Comparison Sorts and the n log n Lower Bound",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "searching-and-sorting",
@@ -1369,11 +1408,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/searching-and-sorting/comparison-sorts.qmd"
+      file = "dsa/searching-and-sorting/comparison-sorts.qmd",
+      prev = "dsa/searching-and-sorting/binary-search",
+      next = "dsa/searching-and-sorting/non-comparison-sorts"
     },
     ["dsa/searching-and-sorting/non-comparison-sorts"] = {
       title = "Counting, Radix and Bucket Sort",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "searching-and-sorting",
@@ -1383,11 +1424,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/searching-and-sorting/non-comparison-sorts.qmd"
+      file = "dsa/searching-and-sorting/non-comparison-sorts.qmd",
+      prev = "dsa/searching-and-sorting/comparison-sorts",
+      next = "dsa/searching-and-sorting/selection"
     },
     ["dsa/searching-and-sorting/selection"] = {
       title = "Selection and Quickselect",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "searching-and-sorting",
@@ -1397,11 +1440,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/searching-and-sorting/selection.qmd"
+      file = "dsa/searching-and-sorting/selection.qmd",
+      prev = "dsa/searching-and-sorting/non-comparison-sorts",
+      next = "dsa/searching-and-sorting/searching-and-sorting-in-python"
     },
     ["dsa/searching-and-sorting/searching-and-sorting-in-python"] = {
       title = "Searching and Sorting in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "searching-and-sorting",
@@ -1416,11 +1461,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "Hand-written sorts checked against sorted(), key functions, stability, and the bisect module.",
-      file = "dsa/searching-and-sorting/searching-and-sorting-in-python.qmd"
+      file = "dsa/searching-and-sorting/searching-and-sorting-in-python.qmd",
+      prev = "dsa/searching-and-sorting/selection",
+      next = "dsa/trees/binary-search-trees"
     },
     ["dsa/trees/binary-search-trees"] = {
       title = "Binary Trees and Binary Search Trees",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "trees",
@@ -1432,11 +1479,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/trees/binary-search-trees.qmd"
+      file = "dsa/trees/binary-search-trees.qmd",
+      prev = "dsa/searching-and-sorting/searching-and-sorting-in-python",
+      next = "dsa/trees/balanced-trees"
     },
     ["dsa/trees/balanced-trees"] = {
       title = "Balanced Search Trees (AVL, Red-Black)",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "trees",
@@ -1446,11 +1495,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/trees/balanced-trees.qmd"
+      file = "dsa/trees/balanced-trees.qmd",
+      prev = "dsa/trees/binary-search-trees",
+      next = "dsa/trees/heaps"
     },
     ["dsa/trees/heaps"] = {
       title = "Heaps and Priority Queues",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "trees",
@@ -1462,11 +1513,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/trees/heaps.qmd"
+      file = "dsa/trees/heaps.qmd",
+      prev = "dsa/trees/balanced-trees",
+      next = "dsa/trees/tries"
     },
     ["dsa/trees/tries"] = {
       title = "Tries",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "trees",
@@ -1476,11 +1529,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/trees/tries.qmd"
+      file = "dsa/trees/tries.qmd",
+      prev = "dsa/trees/heaps",
+      next = "dsa/trees/segment-and-fenwick-trees"
     },
     ["dsa/trees/segment-and-fenwick-trees"] = {
       title = "Segment Trees and Fenwick Trees",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "trees",
@@ -1490,11 +1545,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/trees/segment-and-fenwick-trees.qmd"
+      file = "dsa/trees/segment-and-fenwick-trees.qmd",
+      prev = "dsa/trees/tries",
+      next = "dsa/trees/trees-in-python"
     },
     ["dsa/trees/trees-in-python"] = {
       title = "Trees and Heaps in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "trees",
@@ -1510,11 +1567,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "Node classes, iterative traversals that avoid the recursion limit, and the heapq module.",
-      file = "dsa/trees/trees-in-python.qmd"
+      file = "dsa/trees/trees-in-python.qmd",
+      prev = "dsa/trees/segment-and-fenwick-trees",
+      next = "dsa/graphs/graph-representations-and-traversal"
     },
     ["dsa/graphs/graph-representations-and-traversal"] = {
       title = "Representations, BFS and DFS",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "graphs",
@@ -1526,11 +1585,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/graph-representations-and-traversal.qmd"
+      file = "dsa/graphs/graph-representations-and-traversal.qmd",
+      prev = "dsa/trees/trees-in-python",
+      next = "dsa/graphs/topological-sort"
     },
     ["dsa/graphs/topological-sort"] = {
       title = "Topological Sort and DAGs",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "graphs",
@@ -1540,11 +1601,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/topological-sort.qmd"
+      file = "dsa/graphs/topological-sort.qmd",
+      prev = "dsa/graphs/graph-representations-and-traversal",
+      next = "dsa/graphs/shortest-paths"
     },
     ["dsa/graphs/shortest-paths"] = {
       title = "Shortest Paths: Dijkstra, Bellman-Ford, Floyd-Warshall",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "graphs",
@@ -1554,11 +1617,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/shortest-paths.qmd"
+      file = "dsa/graphs/shortest-paths.qmd",
+      prev = "dsa/graphs/topological-sort",
+      next = "dsa/graphs/minimum-spanning-trees"
     },
     ["dsa/graphs/minimum-spanning-trees"] = {
       title = "Minimum Spanning Trees and Union-Find",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "graphs",
@@ -1568,11 +1633,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/minimum-spanning-trees.qmd"
+      file = "dsa/graphs/minimum-spanning-trees.qmd",
+      prev = "dsa/graphs/shortest-paths",
+      next = "dsa/graphs/network-flow"
     },
     ["dsa/graphs/network-flow"] = {
       title = "Maximum Flow and Minimum Cut",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "graphs",
@@ -1582,11 +1649,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/network-flow.qmd"
+      file = "dsa/graphs/network-flow.qmd",
+      prev = "dsa/graphs/minimum-spanning-trees",
+      next = "dsa/graphs/strongly-connected-components"
     },
     ["dsa/graphs/strongly-connected-components"] = {
       title = "Strongly Connected Components",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "graphs",
@@ -1596,11 +1665,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/graphs/strongly-connected-components.qmd"
+      file = "dsa/graphs/strongly-connected-components.qmd",
+      prev = "dsa/graphs/network-flow",
+      next = "dsa/graphs/graphs-in-python"
     },
     ["dsa/graphs/graphs-in-python"] = {
       title = "Graph Algorithms in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "graphs",
@@ -1615,11 +1686,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "Adjacency maps, deque-based BFS, iterative DFS and heapq-based Dijkstra.",
-      file = "dsa/graphs/graphs-in-python.qmd"
+      file = "dsa/graphs/graphs-in-python.qmd",
+      prev = "dsa/graphs/strongly-connected-components",
+      next = "dsa/paradigms/recursion-and-backtracking"
     },
     ["dsa/paradigms/recursion-and-backtracking"] = {
       title = "Recursion and Backtracking",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "paradigms",
@@ -1629,11 +1702,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/paradigms/recursion-and-backtracking.qmd"
+      file = "dsa/paradigms/recursion-and-backtracking.qmd",
+      prev = "dsa/graphs/graphs-in-python",
+      next = "dsa/paradigms/divide-and-conquer"
     },
     ["dsa/paradigms/divide-and-conquer"] = {
       title = "Divide and Conquer",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "paradigms",
@@ -1643,11 +1718,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/paradigms/divide-and-conquer.qmd"
+      file = "dsa/paradigms/divide-and-conquer.qmd",
+      prev = "dsa/paradigms/recursion-and-backtracking",
+      next = "dsa/paradigms/greedy-algorithms"
     },
     ["dsa/paradigms/greedy-algorithms"] = {
       title = "Greedy Algorithms and Exchange Arguments",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "paradigms",
@@ -1657,11 +1734,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/paradigms/greedy-algorithms.qmd"
+      file = "dsa/paradigms/greedy-algorithms.qmd",
+      prev = "dsa/paradigms/divide-and-conquer",
+      next = "dsa/paradigms/dynamic-programming"
     },
     ["dsa/paradigms/dynamic-programming"] = {
       title = "Dynamic Programming",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "paradigms",
@@ -1673,11 +1752,13 @@ return {
       },
       minutes = 0,
       summary = "",
-      file = "dsa/paradigms/dynamic-programming.qmd"
+      file = "dsa/paradigms/dynamic-programming.qmd",
+      prev = "dsa/paradigms/greedy-algorithms",
+      next = "dsa/paradigms/advanced-dynamic-programming"
     },
     ["dsa/paradigms/advanced-dynamic-programming"] = {
       title = "Advanced Dynamic Programming",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "paradigms",
@@ -1687,11 +1768,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/paradigms/advanced-dynamic-programming.qmd"
+      file = "dsa/paradigms/advanced-dynamic-programming.qmd",
+      prev = "dsa/paradigms/dynamic-programming",
+      next = "dsa/paradigms/paradigms-in-python"
     },
     ["dsa/paradigms/paradigms-in-python"] = {
       title = "Recursion, Memoisation and Dynamic Programming in Python",
-      status = "planned",
+      status = "published",
       level = 2,
       track = "dsa",
       section = "paradigms",
@@ -1706,11 +1789,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "functools.cache, the recursion limit, and converting a memoised recursion to a table.",
-      file = "dsa/paradigms/paradigms-in-python.qmd"
+      file = "dsa/paradigms/paradigms-in-python.qmd",
+      prev = "dsa/paradigms/advanced-dynamic-programming",
+      next = "dsa/advanced/string-matching"
     },
     ["dsa/advanced/string-matching"] = {
       title = "String Matching: KMP, Z-function, Rolling Hash",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "advanced",
@@ -1720,11 +1805,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/advanced/string-matching.qmd"
+      file = "dsa/advanced/string-matching.qmd",
+      prev = "dsa/paradigms/paradigms-in-python",
+      next = "dsa/advanced/number-theoretic-algorithms"
     },
     ["dsa/advanced/number-theoretic-algorithms"] = {
       title = "Number-Theoretic Algorithms",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "advanced",
@@ -1734,11 +1821,13 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/advanced/number-theoretic-algorithms.qmd"
+      file = "dsa/advanced/number-theoretic-algorithms.qmd",
+      prev = "dsa/advanced/string-matching",
+      next = "dsa/advanced/randomized-algorithms"
     },
     ["dsa/advanced/randomized-algorithms"] = {
       title = "Randomised Algorithms",
-      status = "planned",
+      status = "published",
       level = 3,
       track = "dsa",
       section = "advanced",
@@ -1748,7 +1837,8 @@ return {
       leadsTo = {},
       minutes = 0,
       summary = "",
-      file = "dsa/advanced/randomized-algorithms.qmd"
+      file = "dsa/advanced/randomized-algorithms.qmd",
+      prev = "dsa/advanced/number-theoretic-algorithms"
     },
     ["ml/foundations/learning-problem"] = {
       title = "The Learning Problem and Empirical Risk Minimisation",

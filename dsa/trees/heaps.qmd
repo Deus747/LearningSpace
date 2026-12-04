@@ -1,0 +1,433 @@
+---
+title: "Heaps and Priority Queues"
+subtitle: "The heap property, array index arithmetic, sift-up and sift-down invariants, the linear-time build_heap proof, heapsort and the priority-queue interface."
+description: "Binary heaps derived from their array layout: sift invariants, the O(n) build_heap summation, heapsort, decrease-key and d-ary variants, with exact counters and verified Python."
+toc: true
+toc-depth: 2
+---
+
+A binary heap is a complete binary tree stored in an array: the parent of index $i$ is at $\lfloor(i-1)/2\rfloor$ and its children are at $2i+1$ and $2i+2$. The layout removes pointers and makes the tree height exactly $\lfloor\log_2 n\rfloor$, while the heap property makes the root the maximum (or minimum). This page derives the index arithmetic, proves the sift-up and sift-down invariants, proves that bottom-up construction is linear rather than $n\log n$, and presents heapsort and the priority-queue interface. Heapsort is one of the comparison sorts of [](../searching-and-sorting/comparison-sorts.qmd); that page proves the $\Omega(n\log n)$ lower bound and refers here for the heap invariants. The implementation uses a max-heap; a min-heap is the same code with the comparison reversed.
+
+## Definitions {#definitions}
+
+::: {.definition #def-heap-property title="Max-heap and complete tree"}
+A **max-heap** is an array $a_0,\dots,a_{n-1}$ such that for every index $i>0$,
+$$
+a_{\lfloor(i-1)/2\rfloor}\ge a_i.
+$$
+Equivalently, every parent is at least both of its children. The array is interpreted as a **complete binary tree**: level $\ell$ is full except possibly the last level, which is filled from left to right. The **height** is $\lfloor\log_2 n\rfloor$ for $n\ge1$, and $-1$ for the empty heap.
+:::
+
+::: {.definition #def-heap-index title="Parent and child arithmetic"}
+For a 0-indexed array,
+$$
+\operatorname{parent}(i)=\left\lfloor\frac{i-1}{2}\right\rfloor,\qquad
+\operatorname{left}(i)=2i+1,\qquad
+\operatorname{right}(i)=2i+2.
+$$
+The children of $i$ exist exactly when their indices are less than $n$. In a 1-indexed array the formulas are $\lfloor i/2\rfloor$, $2i$ and $2i+1$; mixing the two conventions is a common source of off-by-one errors.
+:::
+
+::: {.definition #def-sift title="Sift-up and sift-down"}
+**Sift-up** at index $i$ compares $a_i$ with its parent and swaps while the parent is smaller, moving the value toward the root. **Sift-down** at index $i$ compares $a_i$ with the larger of its two children and swaps while that child is larger, moving the value toward the leaves. Both operations stop when the heap property holds along the path.
+:::
+
+## Sift invariants {#sift}
+
+::: {.theorem #thm-sift-down title="Sift-down correctness"}
+Assume that the subtrees rooted at the children of $i$ are max-heaps, and that the array outside the subtree of $i$ already satisfies the heap property. After `sift_down(i, n)`, the subtree rooted at $i$ is a max-heap and the heap property holds everywhere.
+
+::: {.proof title="Loop invariant"}
+At the start of each iteration, let $j$ be the current index. The invariant is: every node in the subtree of $j$ satisfies the heap property except possibly $j$ itself, and every node outside the subtree of $j$ satisfies it. Initially $j=i$, and the hypothesis says the children's subtrees are heaps, so the invariant holds.
+
+Let $c$ be the larger child of $j$. If $a_j\ge a_c$ (or $j$ has no child), then $a_j$ is at least both children; since the children's subtrees are heaps, the subtree at $j$ is a heap and the loop stops. Otherwise $a_c>a_j$; swapping $a_j$ and $a_c$ makes the new root $a_c$ at least both children, so the node at $j$ is now correct. The only possible violation is at index $c$, where the old $a_j$ now sits; the subtree rooted at $c$ had the heap property before the swap except at its root, so the invariant is restored with $j=c$.
+
+The index strictly increases along a root-to-leaf path, so the loop terminates after at most the height of the subtree, $O(\log n)$ iterations and at most two comparisons per level.
+:::
+:::
+
+::: {.theorem #thm-sift-up title="Sift-up correctness"}
+Assume the array is a max-heap except that $a_i$ may be larger than its parent. After `sift_up(i)`, the array is a max-heap.
+
+::: {.proof title="Loop invariant"}
+At the start of each iteration, every node except possibly the current index $j$ satisfies the heap property, and the only possible violation is between $j$ and its parent. If $a_j\le a_{\operatorname{parent}(j)}$, the violation is gone and the loop stops. Otherwise the swap fixes the parent-child relation at $j$ and can only create a violation at the parent index, which becomes the new $j$. The index strictly decreases, so the loop terminates at the root after at most $h$ iterations.
+:::
+:::
+
+The two operations have different costs when used for construction. Inserting $n$ keys one at a time uses sift-up, and each insertion can climb the current height, so the worst case is $\sum_{i=1}^n\log_2 i=\Theta(n\log n)$. Building the heap bottom-up uses sift-down on the internal nodes, and most nodes are near the leaves where the sift is short; the next theorem makes the sum linear.
+
+## Linear-time construction {#build-heap}
+
+::: {.theorem #thm-build-heap title="build_heap runs in O(n)"}
+Starting from an arbitrary array of $n$ values, calling `sift_down(i, n)` for $i=\lfloor n/2\rfloor-1,\lfloor n/2\rfloor-2,\dots,0$ produces a max-heap in $O(n)$ comparisons and swaps.
+
+::: {.proof title="Sum over heights"}
+A node at height $h$ (a leaf has height $0$) is sifted down at most $h$ levels, and each level costs at most two comparisons. The number of nodes of height $h$ in a complete binary tree of $n$ nodes is at most $\lceil n/2^{h+1}\rceil$, because the nodes of height at least $h$ form a complete tree with at least $2^h$ leaves and at most $n/2^h$ of them. The total work is therefore at most
+$$
+\sum_{h\ge0}\left\lceil\frac{n}{2^{h+1}}\right\rceil\cdot2h
+\le n\sum_{h\ge0}\frac{h}{2^h}.
+$$
+The series converges: $\sum_{h\ge0}hx^h=x/(1-x)^2$ for $|x|<1$, so at $x=1/2$ it equals $2$. Hence the total is at most $2n$ comparisons, plus the same order of swaps: $O(n)$.
+
+The exact number of nodes at height $h$ is $\lceil n/2^{h+1}\rceil$ for the complete tree, so the bound is tight up to the constant. The loop visits only the $\lfloor n/2\rfloor$ internal nodes; leaves need no sift.
+:::
+:::
+
+The linear bound is not a contradiction to the $\Omega(n\log n)$ comparison lower bound for sorting: `build_heap` does not sort. It produces a partial order in which only the root is guaranteed to be the maximum. Extracting all $n$ maxima sorts the array, and that phase costs $\Theta(n\log n)$, which is where the sorting bound is met.
+
+::: {.example #ex-build-counts title="Exact counts for an ascending array"}
+For $a=(1,2,\dots,15)$, bottom-up `build_heap` uses $22$ comparisons and $11$ swaps with the convention that each level compares the two children and then the larger child with the parent. Repeated insertion (sift-up) uses $34$ comparisons and $34$ swaps for the same array. The ratio $34/22\approx1.55$ is not the asymptotic factor $\log n$, because $n=15$ is small and the constants differ; the gap grows with $n$.
+:::
+
+## Heapsort {#heapsort}
+
+Heapsort builds a max-heap, then repeatedly swaps the root with the last unsorted position and sifts the new root down over the shortened prefix.
+
+::: {.theorem #thm-heapsort-heap title="Heapsort correctness and cost"}
+Heapsort returns a sorted permutation. It performs $O(n)$ comparisons to build the heap and at most $2n\log_2 n+O(n)$ comparisons in the extraction phase, hence $\Theta(n\log n)$ in the worst case, with $O(1)$ auxiliary space.
+
+::: {.proof title="Invariant of the extraction loop"}
+Before extraction step $k=0,1,\dots,n-2$, the prefix $a_0,\dots,a_{n-1-k}$ is a max-heap and the suffix $a_{n-k},\dots,a_{n-1}$ is sorted and contains the $k$ largest elements in increasing order. Initially the prefix is the whole heap from [](#thm-build-heap) and the suffix is empty.
+
+At step $k$, $a_0$ is the maximum of the prefix. Swapping it with $a_{n-1-k}$ puts the maximum at the front of the suffix; the suffix is now sorted because every remaining prefix element is at most the maximum. The new root is the old last element; the two child subtrees are still heaps, so [](#thm-sift-down) restores the heap property on the prefix. After $n-1$ steps the prefix has one element and the suffix is the sorted array.
+
+Each extraction sifts along a path of length at most $\lfloor\log_2 n\rfloor$, with at most two comparisons per level, so the extraction phase is $O(n\log n)$. The build is $O(n)$ by [](#thm-build-heap). The algorithm swaps in place and uses only indices, so extra space is $O(1)$.
+:::
+:::
+
+Heapsort is the comparison sort with the best worst-case space profile: $\Theta(n\log n)$ time and $O(1)$ extra space. Its comparison count is usually higher than merge sort's, and its memory access pattern jumps between the two ends of the array; both are constant-factor effects, not asymptotic ones. Unlike merge sort it is not stable: the swap of the root with the last position moves equal keys past each other.
+
+## Priority queues {#priority-queue}
+
+A priority queue stores items with keys and supports `insert`, `find_max` (or `find_min`), `extract_max` and often `decrease_key` or `increase_key`. A heap implements the first three in $O(\log n)$ or $O(1)$: `find_max` reads $a_0$, `insert` appends and sifts up, `extract_max` swaps the root with the last element and sifts down.
+
+`decrease_key` needs the index of the item's node. Without an auxiliary position map from item to heap index, locating the item costs $O(n)$. With the map, changing the key and sifting up or down costs $O(\log n)$, and the map update on every swap costs $O(1)$. This is the structure used by Dijkstra's algorithm in [](../graphs/shortest-paths.qmd) when a decrease-key operation is required; the lazy-deletion variant pushes duplicate entries instead and skips stale ones on extraction.
+
+A **$d$-ary heap** replaces the two children by $d$ children. The height becomes $\log_d n$, sift-down compares $d$ children per level, and the trade-off favours larger $d$ when decrease-key dominates and smaller $d$ when extract-max dominates. A binary heap is the usual compromise; a 4-ary heap is common in practice for integer keys.
+
+## Worked example {#worked-example}
+
+Take the max-heap $a=(90,70,80,50,60,65,40)$. Its tree has root $90$, children $70$ and $80$, and the next level $50,60,65,40$; every parent is at least its children. The height is $\lfloor\log_2 7\rfloor=2$.
+
+**Extract maximum.** Save $90$, move the last value $40$ to the root, and sift down over the first six positions:
+- Compare children $70$ and $80$: $80$ is larger. Compare $40$ with $80$: swap, giving $(80,70,40,50,60,65)$ and moving to index $2$.
+- At index $2$, compare children $65$ and $40$ (the array positions after the swap): $65$ is larger. Compare $40$ with $65$: swap, giving $(80,70,65,50,60,40)$ and moving to index $5$.
+- Index $5$ has no children; stop.
+
+The comparisons are $2+2=4$ and the swaps are $2$; the returned maximum is $90$, and the remaining array is a max-heap.
+
+**Build heap.** For $(1,2,\dots,15)$, the internal nodes are indices $0,\dots,6$. Sifting down from index $6$ to $0$ gives the max-heap with level order 15, 11, 14, 9, 10, 13, 7, 8, 4, 2, 5, 12, 6, 3, 1, using $22$ comparisons. This is the same array that repeated insertion builds with $34$ comparisons.
+
+:::: {.diagram #fig-heap-sift module="dsa/trees/heap-sift" title="A max-heap as a tree and as an array" height="720"}
+The default heap is $(90,70,80,50,60,65,40)$ and the default operation extracts the maximum. The tree and the array are two views of the same indices; the amber node is the one being compared or moved, and the readouts count comparisons and swaps. Insert, extract-max and build-heap are available, and the array is editable provided it is a valid max-heap for insert and extract.
+
+::: {.fallback}
+Extracting from $(90,70,80,50,60,65,40)$ returns $90$. The last value $40$ moves to the root; one swap with $80$ and one with $65$ produce $(80,70,65,50,60,40)$, using four comparisons and two swaps. Building the heap from $1,\dots,15$ takes $22$ comparisons; repeated insertion takes $34$.
+:::
+::::
+
+:::: {.diagram #fig-build-heap module="dsa/trees/build-heap" title="Bottom-up build versus repeated insertion" height="680"}
+The frames grow the prefix of the same array from one element to the full array. Each frame reports exact comparison and swap counts for bottom-up sift-down and for top-down repeated insertion, with bars normalised to the largest count in the run. The default ascending array shows the linear build pulling away from the $n\log n$ insertion cost as the prefix grows.
+
+::: {.fallback}
+For the full ascending array $1,\dots,15$, bottom-up build uses $22$ comparisons and $11$ swaps; repeated insertion uses $34$ comparisons and $34$ swaps. At length $7$ the counts are $8$ and $10$ comparisons respectively; at length $15$ the ratio is $34/22\approx1.55$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements a max-heap with sift-up and sift-down, exact counters for both construction strategies, heapsort, and a comparison against `heapq` on negated keys. The build counts for the ascending array are asserted against the values derived above.
+
+```python
+import heapq
+import random
+
+
+class Counters:
+    def __init__(self):
+        self.comparisons = 0
+        self.swaps = 0
+
+
+def sift_down(a, root, n, counters=None):
+    """Restore the max-heap property in a[root:n], assuming both child subtrees are heaps."""
+    c = counters or Counters()
+    i = root
+    while True:
+        left = 2 * i + 1
+        if left >= n:
+            return
+        large = left
+        if left + 1 < n:
+            c.comparisons += 1
+            if a[left + 1] > a[left]:
+                large = left + 1
+        c.comparisons += 1
+        if a[large] <= a[i]:
+            return
+        a[i], a[large] = a[large], a[i]
+        c.swaps += 1
+        i = large
+
+
+def sift_up(a, i, counters=None):
+    """Restore the max-heap property after increasing a[i]."""
+    c = counters or Counters()
+    while i > 0:
+        parent = (i - 1) // 2
+        c.comparisons += 1
+        if a[i] <= a[parent]:
+            return
+        a[i], a[parent] = a[parent], a[i]
+        c.swaps += 1
+        i = parent
+
+
+def build_heap(values, counters=None):
+    """Bottom-up linear-time max-heap construction."""
+    a = list(values)
+    c = counters or Counters()
+    for i in range(len(a) // 2 - 1, -1, -1):
+        sift_down(a, i, len(a), c)
+    return a
+
+
+def insert(values, key, counters=None):
+    """Insert into a max-heap and return a new heap."""
+    a = list(values)
+    c = counters or Counters()
+    a.append(key)
+    sift_up(a, len(a) - 1, c)
+    return a
+
+
+def extract_max(values, counters=None):
+    """Remove and return the maximum from a max-heap."""
+    if not values:
+        raise IndexError("empty heap")
+    a = list(values)
+    c = counters or Counters()
+    maximum = a[0]
+    last = a.pop()
+    if a:
+        a[0] = last
+        sift_down(a, 0, len(a), c)
+    return maximum, a
+
+
+def heapsort(values, counters=None):
+    """In-place heapsort on a copy; returns the sorted list and counters."""
+    a = list(values)
+    c = counters or Counters()
+    for i in range(len(a) // 2 - 1, -1, -1):
+        sift_down(a, i, len(a), c)
+    for end in range(len(a) - 1, 0, -1):
+        a[0], a[end] = a[end], a[0]
+        c.swaps += 1
+        sift_down(a, 0, end, c)
+    return a, c
+
+
+def is_heap(a):
+    return all(a[(i - 1) // 2] >= a[i] for i in range(1, len(a)))
+
+
+# --- worked example ---------------------------------------------------------------
+heap = [90, 70, 80, 50, 60, 65, 40]
+assert is_heap(heap)
+maximum, remainder = extract_max(heap)
+assert maximum == 90
+assert remainder == [80, 70, 65, 50, 60, 40]
+assert is_heap(remainder)
+assert insert(remainder, 85) == [85, 70, 80, 50, 60, 40, 65]
+assert is_heap(insert(remainder, 85))
+
+# --- build-heap counts for 1..15 --------------------------------------------------
+ascending = list(range(1, 16))
+bottom = Counters()
+built = build_heap(ascending, bottom)
+assert is_heap(built)
+assert bottom.comparisons == 22
+assert bottom.swaps == 11
+
+top = Counters()
+inserted = []
+for value in ascending:
+    inserted = insert(inserted, value, top)
+assert is_heap(inserted)
+assert top.comparisons == 34
+assert sorted(inserted) == ascending
+
+# --- heapsort and heapq on negated keys -------------------------------------------
+rng = random.Random(20240524)
+for _ in range(150):
+    values = [rng.randrange(-20, 30) for _ in range(rng.randrange(0, 30))]
+    sorted_values, counters = heapsort(values)
+    assert sorted_values == sorted(values)
+    assert counters.comparisons >= 0
+    negated = [-v for v in values]
+    heapq.heapify(negated)
+    extracted = [-heapq.heappop(negated) for _ in range(len(values))]
+    assert extracted == sorted(values, reverse=True)
+
+# --- randomized heap operations ---------------------------------------------------
+for _ in range(60):
+    h = []
+    for _ in range(80):
+        if not h or rng.random() < 0.6:
+            h = insert(h, rng.randrange(0, 50))
+        else:
+            value, h = extract_max(h)
+            assert value == max(h + [value])
+        assert is_heap(h)
+
+# --- decrease-key needs an index map; a linear search is the naive alternative -----
+def decrease_key_linear(a, old, new):
+    assert new < old
+    index = a.index(old)
+    a[index] = new
+    sift_down(a, index, len(a))
+
+h = build_heap([50, 40, 30, 20, 10])
+decrease_key_linear(h, 40, 5)
+assert is_heap(h)
+assert sorted(h) == [5, 10, 20, 30, 50]
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Binary heap | Sorted array | Unsorted array |
+|:--|:--|:--|:--|
+| `find_max` | $O(1)$ | $O(1)$ | $O(n)$ |
+| `insert` | $O(\log n)$ | $O(n)$ | $O(1)$ |
+| `extract_max` | $O(\log n)$ | $O(1)$ (from the end) | $O(n)$ |
+| `build` | $O(n)$ bottom-up; $O(n\log n)$ by insertion | $O(n\log n)$ | $O(1)$ |
+| `decrease_key` with index map | $O(\log n)$ | $O(n)$ | $O(1)$ (but no order) |
+| `heapsort` | $O(n\log n)$ time, $O(1)$ space | — | — |
+
+The heap is the only structure in the table that combines $O(1)$ `find_max`, $O(\log n)$ insertion and extraction, and $O(n)$ construction. A sorted array wins on `extract_max` but loses on insertion; an unsorted array wins on insertion but cannot find the maximum cheaply.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Mixing 0-indexed and 1-indexed formulas.** With `parent = i // 2` (the 1-indexed formula) on a 0-indexed array, the root's children at indices $1$ and $2$ have parent $0$ and $1$ respectively; index $2$ is assigned the wrong parent and the heap property is checked against the wrong value. Use $\lfloor(i-1)/2\rfloor$, $2i+1$ and $2i+2$ together.
+:::
+
+::: {.pitfall}
+**Building by repeated insertion and calling it linear.** Inserting $n$ keys one at a time uses sift-up, whose worst-case total is $\Theta(n\log n)$. The linear bound requires the bottom-up loop over internal nodes with sift-down; the two procedures produce valid heaps but different costs, as the $22$ versus $34$ counts for $n=15$ show.
+:::
+
+::: {.pitfall}
+**Sifting down the smaller child.** Choosing the left child without comparing the right one can move a value below a larger sibling and violate the heap property later. The correct choice is the larger of the two children in a max-heap (the smaller in a min-heap).
+:::
+
+::: {.pitfall}
+**Treating the heap array as sorted.** Only $a_0$ is guaranteed to be the maximum; the rest of the array is in heap order, not sorted order. Iterating the array does not produce a sorted sequence, and `a[1]` is not necessarily the second largest.
+:::
+
+::: {.pitfall}
+**`decrease_key` without a position map.** Searching the array for the item costs $O(n)$, so a sequence of $n$ decrease-key operations is $O(n^2)$ even though each sift is logarithmic. Dijkstra's algorithm therefore uses either an index map or lazy duplicate entries with a visited check.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Sift-down trace.** For the max-heap $(90,70,80,50,60,65,40)$, replace the root by $10$ and sift down. Give the array after each swap and the comparison count.
+
+::: {.solution title="Solution"}
+$(10,70,80,50,60,65,40)$: compare $70$ and $80$, choose $80$; $10<80$, swap → $(80,70,10,50,60,65,40)$, 2 comparisons. At index $2$, compare $65$ and $40$, choose $65$; $10<65$, swap → $(80,70,65,50,60,10,40)$, 2 more comparisons. Index $5$ has no children. Total $4$ comparisons, $2$ swaps.
+:::
+
+**Problem 2 — Build-heap bound.** For $n=31$, bound the bottom-up build cost by the series and compare with the $n\log_2 n$ insertion bound.
+
+::: {.solution title="Solution"}
+The series bound is $2n=62$ comparisons. Repeated insertion has worst case $\sum_{i=1}^{31}\log_2 i$, which is at most $31\log_2 31\approx31\cdot4.95=153.5$. The linear bound is asymptotically smaller by a factor $\log n$; the constants are not the point.
+:::
+
+**Problem 3 — Heapsort invariant.** After three extraction steps of heapsort on an array of length $n$, which positions are final, and what is the state of the prefix?
+
+::: {.solution title="Solution"}
+The last three positions $n-3,n-2,n-1$ hold the three largest elements in increasing order: the first extraction places the maximum at $n-1$, the second the next largest at $n-2$, and the third at $n-3$. The prefix $0,\dots,n-4$ is a max-heap containing the remaining $n-3$ elements.
+:::
+
+**Problem 4 — Why a heap is not a BST.** Give a heap array that violates the BST in-order property and explain the structural reason.
+
+::: {.solution title="Solution"}
+The max-heap $(9,8,7,1,2,3,4)$ has in-order traversal (of the tree) $1,8,2,9,3,7,4$, which is not sorted. A heap orders each parent against its children, while a BST orders the entire left subtree against the root and the entire right subtree; the two constraints are different, and a complete tree shape is not required for a BST.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Heap property | $a_{\lfloor(i-1)/2\rfloor}\ge a_i$ for every $i>0$ (max-heap). |
+| Index arithmetic | parent $\lfloor(i-1)/2\rfloor$, children $2i+1$, $2i+2$ (0-indexed). |
+| Height | $\lfloor\log_2 n\rfloor$ for $n\ge1$, $-1$ for empty. |
+| Sift-down | Compare the larger child, swap while it is larger than the parent; $O(\log n)$. |
+| Sift-up | Swap with the parent while larger; $O(\log n)$. |
+| build_heap | Sift down internal nodes bottom-up; $\sum_h (n/2^{h+1})\cdot2h=O(n)$. |
+| Heapsort | Build $O(n)$, then $n-1$ extractions of $O(\log n)$: $O(n\log n)$, $O(1)$ space, unstable. |
+| Priority queue | `find_max` $O(1)$, insert/extract $O(\log n)$; decrease-key needs an index map. |
+
+::: {.quiz title="Check: build_heap"}
+```json
+{
+  "question": "Why is bottom-up build_heap O(n) rather than O(n log n)?",
+  "options": [
+    {"text": "Most nodes are near the leaves and sift down only a short distance; the sum of heights is bounded by 2n", "correct": true, "why": "The count of nodes at height h is about n/2^(h+1), and the series sum h/2^h converges to 2."},
+    {"text": "Each of the n sift-down calls is O(1)", "correct": false, "why": "A sift-down can be logarithmic; the total is linear because most calls are short."},
+    {"text": "The heap has height log n, so n calls cost n log n", "correct": false, "why": "That is the repeated-insertion bound, not the bottom-up summation."}
+  ],
+  "hint": "Sum the height of each node over the complete tree."
+}
+```
+:::
+
+::: {.quiz title="Check: extraction"}
+```json
+{
+  "question": "After swapping the root with the last element in extract_max, what must be done?",
+  "options": [
+    {"text": "Sift the new root down over the shortened prefix", "correct": true, "why": "The child subtrees are still heaps; only the new root can violate the property."},
+    {"text": "Sift the last element up", "correct": false, "why": "The moved element is at the root; there is no parent to sift toward."},
+    {"text": "Rebuild the entire heap", "correct": false, "why": "That would cost O(n) instead of O(log n); the rest of the heap is already valid."}
+  ],
+  "hint": "Which node can violate the heap property after the swap?"
+}
+```
+:::
+
+::: {.quiz title="Check: index arithmetic"}
+```json
+{
+  "question": "In a 0-indexed heap, what is the parent of index 6?",
+  "options": [
+    {"text": "2", "correct": true, "why": "floor((6-1)/2) = floor(2.5) = 2."},
+    {"text": "3", "correct": false, "why": "That is 6/2, the 1-indexed formula."},
+    {"text": "1", "correct": false, "why": "Index 1 is the parent of 3 and 4, not of 6."}
+  ],
+  "hint": "Use floor((i-1)/2)."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Max-heap property?", "back": "Every parent is at least both children: a[floor((i-1)/2)] >= a[i]."},
+    {"front": "0-indexed child indices?", "back": "2i+1 and 2i+2; parent floor((i-1)/2)."},
+    {"front": "Height of an n-node heap?", "back": "floor(log2 n), with -1 for the empty heap."},
+    {"front": "Sift-down invariant?", "back": "Only the current node may violate the property; its child subtrees are heaps."},
+    {"front": "Why is build_heap O(n)?", "back": "Nodes at height h number about n/2^(h+1), and sum h/2^h converges to 2."},
+    {"front": "Heapsort complexity?", "back": "O(n log n) worst case, O(1) auxiliary space, not stable."},
+    {"front": "What does decrease-key require?", "back": "An index map from item to heap position, or a linear search."},
+    {"front": "Is a heap array sorted?", "back": "No; only the root is the maximum, and heap order is partial."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- J. W. J. Williams. “Algorithm 232: Heapsort”. *Communications of the ACM* 7(6), 347–348, 1964. DOI: [10.1145/512274.3734138](https://doi.org/10.1145/512274.3734138).
+- R. W. Floyd. “Algorithm 245: Treesort”. *Communications of the ACM* 7(12), 701, 1964. DOI: [10.1145/355588.365103](https://doi.org/10.1145/355588.365103).

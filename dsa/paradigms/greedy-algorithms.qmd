@@ -1,0 +1,436 @@
+---
+title: "Greedy Algorithms and Exchange Arguments"
+subtitle: "Greedy choice properties, exchange and stays-ahead proofs for interval scheduling, fractional knapsack and Huffman coding, and the counterexamples that separate greedy from optimal."
+description: "Greedy correctness by exchange arguments, interval scheduling, fractional knapsack, Huffman optimality, and failure cases for 0/1 knapsack and coin change."
+toc: true
+toc-depth: 2
+---
+
+A greedy algorithm builds a solution one irrevocable choice at a time, always taking the locally best option under a fixed rule. It is correct only when the rule has a *greedy choice property*: some optimal solution begins with the greedy choice, and the remaining subproblem has the same form. This page proves three classical greedy algorithms by exchange arguments, derives their costs from sorting, and gives explicit instances where the same style of rule fails. It assumes sorting costs from [Comparison Sorts](../searching-and-sorting/comparison-sorts.qmd) and the dynamic-programming alternative of [Dynamic Programming](dynamic-programming.qmd). Costs are comparison counts under the word-RAM model.
+
+## Greedy choice and exchange {#definitions}
+
+::: {.definition #def-greedy title="Greedy algorithm and greedy choice property"}
+A *greedy algorithm* constructs a solution by a sequence of choices, each depending only on the current partial solution and the remaining input, never revisiting an earlier choice. A rule has the *greedy choice property* for a problem when, for every instance, there is an optimal solution that contains the first choice the rule makes, and the residual problem after that choice is an instance of the same problem.
+:::
+
+::: {.theorem #thm-exchange title="Exchange argument"}
+Suppose a greedy rule chooses $g$ first, and let $O$ be an optimal solution. If there is a feasible solution $O'$ with the same cardinality or value as $O$, containing $g$, and differing from $O$ only by an exchange that does not decrease the objective, then some optimal solution contains $g$. If the residual problem after $g$ is the same problem on the remaining input, induction on the number of choices proves the greedy algorithm optimal.
+
+::: {.proof title="Proof"}
+The exchanged solution $O'$ is optimal because its objective equals that of $O$. It contains $g$. The residual instance is obtained by deleting the resources used by $g$; by hypothesis it has the same form. Applying the greedy rule recursively and exchanging at each step produces an optimal solution that agrees with the greedy choices. The induction terminates when the residual instance is empty.
+:::
+:::
+
+An exchange argument must specify the exchange and prove three things: feasibility of the exchanged solution, no loss in objective, and that the exchanged solution contains the greedy choice. The proofs below follow that pattern.
+
+## Interval scheduling {#intervals}
+
+Input: intervals $[s_i,f_i)$ with $s_i<f_i$. A subset is feasible when no two intervals overlap; the objective is maximum cardinality. The greedy rule selects the feasible interval with the earliest finish time, then repeats on intervals starting at or after that finish.
+
+::: {.algorithm #alg-intervals title="Earliest-finish greedy"}
+```text
+INTERVAL-SCHEDULING(intervals):
+  sort intervals by finish time, ties by start time
+  last <- -infinity; chosen <- empty
+  for each interval [s, f) in order:
+    if s >= last:
+      choose it; last <- f
+  return chosen
+```
+:::
+
+::: {.theorem #thm-interval title="Earliest finish is optimal"}
+The earliest-finish greedy returns a maximum-cardinality set of pairwise disjoint intervals. Its running time is $\Theta(n\log n)$.
+
+::: {.proof title="Exchange argument"}
+Let $g=[s_g,f_g)$ be the earliest-finishing interval, and let $O$ be an optimal solution. Order the intervals of $O$ by finish time and let $o_1=[s_1,f_1)$ be its first. Since $f_g\le f_1$, replacing $o_1$ by $g$ leaves a feasible set: $g$ finishes no later than $o_1$, so every later interval of $O$ starts after $f_1\ge f_g$ and remains disjoint from $g$. The replacement preserves cardinality, so the modified set is optimal and contains $g$.
+
+After choosing $g$, every interval that overlaps $g$ is infeasible, and every interval that starts at or after $f_g$ is unaffected by the choice. The residual problem is exactly interval scheduling on those intervals, so the induction hypothesis applies. The greedy repeats until no interval remains. Sorting costs $\Theta(n\log n)$; the scan is linear.
+:::
+:::
+
+Ties in finish time do not affect optimality: any interval of the tied minimum finish can be chosen first, and the exchange argument uses only $f_g\le f_1$.
+
+## Fractional knapsack {#fractional}
+
+Input: items $(v_i,w_i)$ with values and weights, and a capacity $W$. A solution may take a fraction $x_i\in[0,1]$ of each item, with $\sum x_iw_i\le W$; the objective is $\sum x_iv_i$. The greedy rule orders by value density $v_i/w_i$ and takes as much as possible of each item in that order.
+
+::: {.theorem #thm-fractional title="Density order is optimal for fractional knapsack"}
+Taking items in nonincreasing value density, and filling the remaining capacity with a fraction of the next item, maximises total value.
+
+::: {.proof title="Exchange argument"}
+Let $g$ be the item of highest density, and let $O$ be an optimal solution. If $O$ takes a smaller fraction of $g$ than the greedy does, some other item $j$ with density at most that of $g$ occupies the displaced weight (otherwise $O$ would have unused capacity, and adding more of $g$ would improve it). Move weight from $j$ to $g$: feasibility is preserved because total weight is unchanged, and value changes by $\delta(v_g/w_g-v_j/w_j)\ge0$ for the moved weight $\delta$. Repeating moves all possible weight to higher-density items without decreasing value. Hence an optimal solution exists that agrees with the greedy choice. The residual problem is fractional knapsack on the remaining items and capacity, so induction applies.
+:::
+:::
+
+Sorting dominates: $\Theta(n\log n)$ time and $\Theta(n)$ space. The 0/1 version, where each $x_i\in\{0,1\}$, is not solved by density order; the worked example on this page gives an instance.
+
+## Huffman coding {#huffman}
+
+Input: symbol frequencies $f_1,\dots,f_n$. A binary prefix code assigns a binary string to each symbol so that no code is a prefix of another; the weighted length is $\sum f_i\,\ell_i$, where $\ell_i$ is the code length. Huffman's algorithm repeatedly merges the two least frequent trees.
+
+::: {.algorithm #alg-huffman title="Huffman"}
+```text
+HUFFMAN(frequencies):
+  forest <- one leaf per symbol, keyed by frequency
+  while forest has more than one tree:
+    take the two trees with smallest frequencies
+    create a parent whose frequency is their sum
+    replace the two trees by the parent
+  return the single tree; left edges are 0, right edges 1
+```
+:::
+
+::: {.lemma #lem-huffman-siblings title="Least frequent symbols can be deepest siblings"}
+In some optimal prefix tree, two symbols of minimum frequency are siblings at maximum depth.
+
+::: {.proof title="Exchange of labels"}
+Take an optimal tree and let $a,b$ be two sibling leaves at maximum depth. Let $x,y$ be two minimum-frequency symbols. If $x$ is not already at maximum depth, swap its label with that of a deepest leaf $a$. The change in cost is $(f_x-f_a)(\text{depth}(a)-\text{depth}(x))$. Since $f_x\le f_a$ and depth$(a)\ge$ depth$(x)$, the change is at most zero; optimality forces it to be zero. Repeat for $y$ with the other deepest leaf. The resulting tree is optimal and has $x,y$ as deepest siblings.
+:::
+:::
+
+::: {.theorem #thm-huffman title="Huffman coding is optimal"}
+The tree produced by [](#alg-huffman) minimises the weighted path length among all binary prefix trees.
+
+::: {.proof title="Proof by contraction and induction on n"}
+Let $x,y$ be two minimum-frequency symbols, and let $z$ be a new symbol with frequency $f_x+f_y$. Contract $x,y$ to $z$: replace their parent by a leaf labelled $z$, keeping all other structure.
+
+For any tree $T'$ for the original alphabet, [](#lem-huffman-siblings) gives an optimal tree in which $x,y$ are deepest siblings; contracting that tree gives a tree $T$ for the contracted alphabet with cost$(T')=\text{cost}(T)+f_x+f_y$. Conversely, any tree $T$ for the contracted alphabet expands to a tree $T'$ for the original by giving the leaf $z$ two children $x,y$; the same identity holds. Therefore the optimal costs satisfy $OPT_{\text{original}}=OPT_{\text{contracted}}+f_x+f_y$.
+
+Huffman merges exactly $x,y$ into $z$ and then solves the contracted instance. By induction on $n$, its tree for the contracted alphabet is optimal; expanding the final leaf gives a tree of cost $OPT_{\text{contracted}}+f_x+f_y=OPT_{\text{original}}$. The base case $n=1$ has cost zero.
+:::
+:::
+
+With a binary heap the algorithm costs $O(n\log n)$: $n-1$ merges, each with two extractions and one insertion. A sorted two-queue implementation can achieve $O(n\log n)$ for unsorted input and $O(n)$ for presorted frequencies; the heap version is the reference.
+
+## Worked examples {#example}
+
+:::: {.example #ex-greedy title="Three greedy computations"}
+**Interval scheduling.** The eleven intervals are $a=[1,4)$, $b=[3,5)$, $c=[0,6)$, $d=[5,7)$, $e=[3,9)$, $f=[5,9)$, $g=[6,10)$, $h=[8,11)$, $i=[8,12)$, $j=[2,14)$, $k=[12,16)$. Sorted by finish: $a(4)$, $b(5)$, $c(6)$, $d(7)$, $e(9)$, $f(9)$, $g(10)$, $h(11)$, $i(12)$, $j(14)$, $k(16)$. The greedy takes $a$ (ends 4), then $d$ (starts 5), then $h$ (starts 8), then $k$ (starts 12), for four intervals. The exhaustive check in the implementation confirms that no five pairwise disjoint intervals exist, so the greedy's four is optimal.
+
+**Fractional knapsack.** Items $A=(60,10)$, $B=(100,20)$, $C=(120,30)$ and capacity 50. Densities are 6, 5 and 4, so the greedy takes all of $A$ and $B$ (weight 30, value 160) and $20/30$ of $C$ (value 80), total 240. The 0/1 optimum is $B+C$ with weight 50 and value 220; the density greedy's 0/1 choice $A+B$ has value 160.
+
+**Huffman.** Frequencies $a:45,b:13,c:12,d:16,e:9,f:5$. The merges are $5+9=14$, $12+13=25$, $14+16=30$, $25+30=55$, $45+55=100$. The resulting code lengths are $a:1,b:3,c:3,d:3,e:4,f:4$, and the weighted length is $45\cdot1+13\cdot3+12\cdot3+16\cdot3+9\cdot4+5\cdot4=45+39+36+48+36+20=224$. The codes are $a=0$, $b=101$, $c=100$, $d=111$, $e=1101$, $f=1100$; no code is a prefix of another.
+::::
+
+:::: {.diagram #fig-intervals module="dsa/paradigms/interval-scheduling" title="Earliest-finish interval scheduling" height="620"}
+The timeline shows accepted intervals in green, the interval under consideration in blue, overlaps in red dashes, and unconsidered intervals in grey. The readout lists the chosen labels.
+
+::: {.fallback}
+Default eleven intervals: the greedy chooses $a,d,h,k$, four intervals, total covered length 3 + 2 + 3 + 4 = 12; no five pairwise disjoint intervals exist.
+:::
+::::
+
+:::: {.diagram #fig-huffman module="dsa/paradigms/huffman" title="Huffman merging and the final prefix-code tree" height="700"}
+The forest shows the two lightest trees merged at each step; the table gives the final code and length of every symbol. Ties are broken by weight and then by identifier, so the trace is deterministic.
+
+::: {.fallback}
+Default six symbols: merges 5+9=14, 12+13=25, 14+16=30, 25+30=55, 45+55=100; weighted length 224; codes a=0, b=101, c=100, d=111, e=1101, f=1100.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements the three greedy algorithms and brute-force or dynamic-programming oracles: exhaustive interval subsets, the fractional relaxation, and an optimal prefix-code cost by subset DP for the Huffman tests.
+
+```python
+import heapq
+import itertools
+import random
+
+
+def interval_schedule(intervals):
+    """Earliest-finish greedy; intervals are (start, end, label)."""
+    ordered = sorted(intervals, key=lambda x: (x[1], x[0], x[2]))
+    chosen = []
+    last = -float("inf")
+    for start, end, label in ordered:
+        if start >= last:
+            chosen.append((start, end, label))
+            last = end
+    return chosen
+
+
+def interval_brute(intervals):
+    """Maximum number of pairwise disjoint intervals by exhaustive search."""
+    best = 0
+    n = len(intervals)
+    for mask in range(1 << n):
+        rows = [intervals[i] for i in range(n) if mask & (1 << i)]
+        rows.sort(key=lambda x: x[0])
+        if all(rows[i][0] >= rows[i - 1][1] for i in range(1, len(rows))):
+            best = max(best, len(rows))
+    return best
+
+
+def fractional_knapsack(items, capacity):
+    """Items are (value, weight, label); returns value and fractions."""
+    ordered = sorted(items, key=lambda x: (-x[0] / x[1], x[2]))
+    left = capacity
+    value = 0.0
+    fractions = []
+    for v, w, label in ordered:
+        take = min(left, w)
+        fraction = take / w
+        fractions.append((label, fraction))
+        value += v * fraction
+        left -= take
+        if left <= 1e-12:
+            break
+    return value, fractions
+
+
+def huffman_cost(freqs):
+    """Optimal weighted path length; freqs is a list of (label, weight)."""
+    heap = [(w, i, label) for i, (label, w) in enumerate(freqs)]
+    heapq.heapify(heap)
+    cost = 0
+    counter = len(heap)
+    while len(heap) > 1:
+        w1, _, _ = heapq.heappop(heap)
+        w2, _, _ = heapq.heappop(heap)
+        merged = w1 + w2
+        cost += merged
+        heapq.heappush(heap, (merged, counter, "+"))
+        counter += 1
+    return cost
+
+
+def huffman_optimal(freqs):
+    """Subset-DP oracle for the optimal prefix-code cost (n <= 8)."""
+    weights = [w for _, w in freqs]
+    n = len(weights)
+    if n <= 1:
+        return 0
+    total = [0] * (1 << n)
+    for mask in range(1, 1 << n):
+        low = mask & -mask
+        i = low.bit_length() - 1
+        total[mask] = total[mask ^ low] + weights[i]
+    memo = {}
+
+    def cost(mask):
+        if mask & (mask - 1) == 0:
+            return 0
+        if mask in memo:
+            return memo[mask]
+        low = mask & -mask
+        rest = mask ^ low
+        best = float("inf")
+        sub = rest
+        while True:
+            part = sub | low
+            if part != mask:
+                best = min(best, cost(part) + cost(mask ^ part) + total[mask])
+            if sub == 0:
+                break
+            sub = (sub - 1) & rest
+        memo[mask] = best
+        return best
+
+    return cost((1 << n) - 1)
+
+
+def coin_greedy(coins, amount):
+    """Largest-coin-first change; returns the coin list or None."""
+    used = []
+    left = amount
+    for c in sorted(coins, reverse=True):
+        while left >= c:
+            used.append(c)
+            left -= c
+    return used if left == 0 else None
+
+
+def coin_dp(coins, amount):
+    """Minimum number of coins by dynamic programming."""
+    dp = [0] + [float("inf")] * amount
+    for x in range(1, amount + 1):
+        for c in coins:
+            if c <= x:
+                dp[x] = min(dp[x], dp[x - c] + 1)
+    return dp[amount]
+
+
+INTERVALS = [(1, 4, "a"), (3, 5, "b"), (0, 6, "c"), (5, 7, "d"), (3, 9, "e"), (5, 9, "f"), (6, 10, "g"), (8, 11, "h"), (8, 12, "i"), (2, 14, "j"), (12, 16, "k")]
+CHOSEN = interval_schedule(INTERVALS)
+assert [x[2] for x in CHOSEN] == ["a", "d", "h", "k"]
+assert interval_brute(INTERVALS) == 4
+
+VALUE, FRACTIONS = fractional_knapsack([(60, 10, "A"), (100, 20, "B"), (120, 30, "C")], 50)
+assert abs(VALUE - 240) < 1e-9
+assert FRACTIONS == [("A", 1.0), ("B", 1.0), ("C", 2 / 3)]
+
+FREQS = [("a", 45), ("b", 13), ("c", 12), ("d", 16), ("e", 9), ("f", 5)]
+assert huffman_cost(FREQS) == 224
+assert huffman_optimal(FREQS) == 224
+
+# Greedy coin change fails on this system; the DP is optimal.
+assert coin_greedy([1, 3, 4], 6) == [4, 1, 1]
+assert coin_dp([1, 3, 4], 6) == 2
+assert coin_greedy([1, 5, 6, 9], 11) == [9, 1, 1]
+assert coin_dp([1, 5, 6, 9], 11) == 2
+
+rng = random.Random(97)
+for _ in range(30):
+    n = rng.randint(2, 7)
+    intervals = []
+    for i in range(n):
+        start = rng.randint(0, 12)
+        end = start + rng.randint(1, 6)
+        intervals.append((start, end, str(i)))
+    assert len(interval_schedule(intervals)) == interval_brute(intervals)
+    freqs = [("s" + str(i), rng.randint(1, 20)) for i in range(n)]
+    assert huffman_cost(freqs) == huffman_optimal(freqs)
+
+# 0/1 knapsack: density order is not optimal.
+ITEMS = [(60, 10), (100, 20), (120, 30)]
+CAP = 50
+density = sorted(ITEMS, key=lambda x: -(x[0] / x[1]))
+greedy_value = 0
+weight = 0
+for v, w in density:
+    if weight + w <= CAP:
+        weight += w
+        greedy_value += v
+assert greedy_value == 160
+best01 = 0
+for mask in range(1 << len(ITEMS)):
+    w = sum(ITEMS[i][1] for i in range(len(ITEMS)) if mask & (1 << i))
+    v = sum(ITEMS[i][0] for i in range(len(ITEMS)) if mask & (1 << i))
+    if w <= CAP:
+        best01 = max(best01, v)
+assert best01 == 220
+```
+
+## Complexity and comparison {#complexity}
+
+| Problem | Greedy rule | Time | Optimal? | Counterexample |
+|:--|:--|:--|:--|:--|
+| Interval scheduling | earliest finish | $\Theta(n\log n)$ | yes | — |
+| Fractional knapsack | highest density | $\Theta(n\log n)$ | yes | — |
+| Huffman coding | two smallest frequencies | $O(n\log n)$ | yes | — |
+| 0/1 knapsack | highest density | $\Theta(n\log n)$ | no | $A=(60,10),B=(100,20),C=(120,30)$, $W=50$ |
+| Coin change, arbitrary denominations | largest coin | $\Theta(n\log n)$ per amount | no | coins $\{1,3,4\}$, amount 6 |
+| Coin change, canonical systems | largest coin | $\Theta(n\log n)$ | yes for some systems | canonicity must be proved, not assumed |
+
+The interval and fractional problems have matroid-like exchange structure: the feasible sets are closed under exchange in the direction the greedy needs. Huffman's optimality is a contraction argument rather than a matroid argument. The 0/1 knapsack and general coin change lack the exchange property, and their exact solutions need dynamic programming.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Applying density order to 0/1 knapsack.** On $A=(60,10),B=(100,20),C=(120,30)$ with capacity 50, density order takes $A+B$ for value 160, while $B+C$ gives 220. A fraction cannot be taken; the exchange that moves weight from $C$ to $A$ is infeasible because $A$ is already whole.
+:::
+
+::: {.pitfall}
+**Assuming largest-coin-first is canonical.** For coins $\{1,3,4\}$ and amount 6, the greedy returns $4+1+1$ (three coins), while $3+3$ uses two. A coin system is canonical only when the greedy is optimal for every amount; that property needs a separate proof.
+:::
+
+::: {.pitfall}
+**Tie-breaking by start time in interval scheduling.** Sorting by start time and taking the first interval can choose $c=[0,6)$ over $a=[1,4)$, after which only one later interval fits. The rule is earliest *finish*, not earliest start, and the exchange proof uses the finish order.
+:::
+
+::: {.pitfall}
+**Huffman with equal frequencies and unstable ties.** Any two minimum-frequency trees may be merged, and all choices give the same optimal cost, but different tie orders give different code assignments. The implementation must fix a tie rule (weight, then identifier) for reproducibility; it must not assume the code is unique.
+:::
+
+::: {.pitfall}
+**Fractional knapsack with zero weight.** An item of weight zero and positive value has infinite density; dividing by zero raises an exception or produces `inf`. Handle zero-weight items separately: take all of them, since they consume no capacity.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Interval exchange.** In the eleven-interval instance, the optimal solution starts with $a$. What goes wrong if the greedy instead starts with $c=[0,6)$?
+
+::: {.solution title="Solution"}
+After $c$, every interval starting before 6 is excluded; the remaining candidates start at or after 6, namely $g,h,i,j,k$. Among these, $g$ ends 10, then $k$ starts 12 and ends 16, so at most two more intervals fit: total three. The earliest-finish choice $a$ leaves the range from 4 onwards and permits $d,h,k$, total four. The exchange argument replaces $c$ by $a$ without reducing the count because $a$ finishes earlier.
+:::
+
+**Problem 2 — Fractional optimum.** For items $(10,5),(8,4),(6,3)$ and capacity 6, give the greedy value and the optimal fractions.
+
+::: {.solution title="Solution"}
+Densities are 2, 2 and 2, all equal. Any order is optimal; the greedy takes the first item fully (weight 5, value 10), then $1/4$ of the next (weight 1, value 2), total 12. The capacity is filled and the value is $2\cdot6=12$, the density upper bound, so it is optimal. Ties in density do not affect the value.
+:::
+
+**Problem 3 — Huffman cost.** For frequencies $1,1,2,3,5$, give the merge sequence and the weighted length.
+
+::: {.solution title="Solution"}
+Merge $1+1=2$; merge the new 2 with the existing 2 to get 4; merge $3+4=7$; merge $5+7=12$. The leaf depths are $5:1$, $3:2$, the original $2:3$, and the two $1$s at depth 4, so the weighted length is $5\cdot1+3\cdot2+2\cdot3+1\cdot4+1\cdot4=5+6+6+4+4=25$. The same number is the sum of the merge weights $2+4+7+12=25$, which is the standard identity for Huffman trees.
+:::
+
+**Problem 4 — Coin system.** Show that greedy is optimal for coins $\{1,5,10\}$ and amount 28.
+
+::: {.solution title="Solution"}
+Greedy takes $10+10+5+1+1+1$ (six coins). Any solution uses at most two 10s (three would exceed 28), and after two 10s the remainder 8 needs at least one 5 and three 1s, total six. With one 10 the remainder 18 needs at least one 10? that is the two-10 case; with zero 10s, 28 needs at least five 5s and three 1s, eight coins. So six is minimal. This argument is instance-specific; canonicity for all amounts requires a separate induction.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Greedy choice | Irrevocable local choice; correct only with an exchange or stays-ahead proof. |
+| Exchange argument | Replace an optimal solution's first choice by the greedy one without losing feasibility or value. |
+| Interval scheduling | Earliest finish; exchange replaces the first interval; $\Theta(n\log n)$. |
+| Fractional knapsack | Highest value density; exchange moves weight to higher density; $\Theta(n\log n)$. |
+| Huffman | Merge two least frequent; contraction plus induction proves optimality; $O(n\log n)$. |
+| 0/1 knapsack | Density order fails; dynamic programming needed. |
+| Coin change | Largest-first fails on $\{1,3,4\}$ with amount 6; canonical systems need proof. |
+
+::: {.quiz title="Check: interval rule"}
+```json
+{
+  "question": "Which interval does the earliest-finish greedy choose first?",
+  "options": [
+    {"text": "The feasible interval with the smallest finish time", "correct": true, "why": "It leaves the largest remaining range and is the exchange choice in the proof."},
+    {"text": "The interval with the smallest start time", "correct": false, "why": "A long interval starting early can block several short ones."},
+    {"text": "The shortest interval", "correct": false, "why": "Shortness does not order the remaining ranges."}
+  ],
+  "hint": "The proof replaces the optimal first interval by the one that finishes no later."
+}
+```
+:::
+
+::: {.quiz title="Check: fractional knapsack"}
+```json
+{
+  "question": "Why is density order optimal for fractional but not 0/1 knapsack?",
+  "options": [
+    {"text": "Fractions allow moving any amount of weight to a higher-density item", "correct": true, "why": "The exchange is continuous, so the value cannot decrease."},
+    {"text": "0/1 knapsack has no optimal solution", "correct": false, "why": "It always has one by finiteness; greedy does not find it."},
+    {"text": "Density is irrelevant in the fractional version", "correct": false, "why": "Density order is exactly the optimal rule there."}
+  ],
+  "hint": "The exchange needs to split an item."
+}
+```
+:::
+
+::: {.quiz title="Check: Huffman"}
+```json
+{
+  "question": "Which two trees does Huffman merge first?",
+  "options": [
+    {"text": "The two with the smallest frequencies", "correct": true, "why": "The least frequent symbols can be placed deepest by an exchange, and merging them is the contraction step."},
+    {"text": "The two with the largest frequencies", "correct": false, "why": "That would give the most frequent symbols the longest codes."},
+    {"text": "The two with the most symbols", "correct": false, "why": "Frequency, not symbol count, determines the merge cost."}
+  ],
+  "hint": "The proof swaps the least frequent labels to maximum depth."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Greedy choice property?", "back": "Some optimal solution contains the greedy's first choice, and the residual is the same problem."},
+    {"front": "Interval-scheduling rule and proof?", "back": "Earliest finish; exchange the optimal first interval for the earliest-finishing one, which ends no later."},
+    {"front": "Fractional-knapsack rule?", "back": "Highest value density first; continuous exchange preserves feasibility and does not lower value."},
+    {"front": "Huffman merge rule?", "back": "Repeatedly merge the two least frequent trees; contraction plus induction proves optimality."},
+    {"front": "Huffman cost formula?", "back": "Σ frequency × code length = sum of the merge weights."},
+    {"front": "0/1 knapsack counterexample?", "back": "A=(60,10), B=(100,20), C=(120,30), W=50: density greedy gives 160, optimum B+C gives 220."},
+    {"front": "Coin-change counterexample?", "back": "Coins {1,3,4}, amount 6: greedy 4+1+1 (3 coins), optimal 3+3 (2 coins)."}
+  ]
+}
+```
+:::

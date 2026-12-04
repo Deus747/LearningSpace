@@ -1,0 +1,495 @@
+---
+title: "Stacks, Queues and Deques"
+subtitle: "Abstract specifications, array-backed and linked implementations, circular-buffer index arithmetic, the two-stack queue and bracket matching, with amortised proofs."
+description: "LIFO, FIFO and double-ended access specified by invariants: constant-time end operations, a circular buffer with modular arithmetic, and a queue from two stacks proved amortised O(1)."
+toc: true
+toc-depth: 2
+---
+
+A stack restricts insertion and deletion to one end, a queue to two opposite ends, and a deque to both ends. The restriction is the point: it makes the operations constant-time in an array with an index, or in a linked list with a head and tail. This page specifies the three abstract data types, proves the circular-buffer index identities, proves that a queue built from two stacks has amortised $O(1)$ operations, and proves the bracket-matching invariant. The cost model is the word-RAM with $O(1)$ array indexing and $O(1)$ pointer updates; $n$ is the number of stored items and $m$ the number of operations in a sequence.
+
+## Abstract data types {#adts}
+
+::: {.definition #def-stack title="Stack (LIFO)"}
+A **stack** over a set $E$ supports
+
+- `push(x)`: add $x$ at the top;
+- `pop()`: remove and return the most recently pushed remaining element, or signal underflow;
+- `peek()`: return that element without removing it;
+- `is_empty()` and `size()`.
+
+The **LIFO invariant** is that `pop` returns elements in the reverse of their push order. A sequence of pushes $x_1,\dots,x_k$ followed by $k$ pops returns $x_k,x_{k-1},\dots,x_1$.
+:::
+
+::: {.definition #def-queue title="Queue (FIFO) and deque"}
+A **queue** supports `enqueue(x)` at the back and `dequeue()` at the front, returning the oldest remaining element. Its **FIFO invariant** is that dequeue order equals enqueue order. A **deque** (double-ended queue) supports `push_left`, `push_right`, `pop_left` and `pop_right`; a stack and a queue are special cases obtained by restricting which end is used.
+:::
+
+::: {.definition #def-buffer title="Circular buffer"}
+A circular buffer of capacity $c$ stores at most $c$ items in an array `buf[0:c]` together with `head` and `size`. The $k$-th item from the front, $0\le k<size$, is
+$$
+\operatorname{item}(k)=\texttt{buf}[(\texttt{head}+k)\bmod c].
+$$
+The back index is $(\texttt{head}+\texttt{size})\bmod c$. Push writes at the back and increments `size`; pop reads at `head`, advances `head` modulo $c$, and decrements `size`.
+:::
+
+## Array and linked implementations {#implementations}
+
+::: {.proposition #proposition-endcost title="End-operation costs"}
+With a dynamic array and an index for the active end:
+
+- a stack's `push` is $O(1)$ amortised and `pop` is $O(1)$;
+- a queue implemented by `list.pop(0)` is $\Theta(n)$ per dequeue because every remaining element shifts; a circular buffer makes both ends $O(1)$;
+- a deque backed by a circular buffer or a doubly linked list gives $O(1)$ at both ends, while a Python `list` gives $O(1)$ at the end and $\Theta(n)$ at the front;
+- a singly linked stack pushes and pops at the head in $O(1)$; a singly linked queue needs both head and tail references.
+
+::: {.proof title="Proof of the shifting cost"}
+`list.pop(0)` removes the element at index $0$ and moves each of the remaining $n-1$ references one position left, so it performs $n-1$ writes. Over $n$ dequeues of an $n$-element queue the total is $\sum_{i=0}^{n-1}i=n(n-1)/2=\Theta(n^2)$. A circular buffer changes only `head` and `size`, so it performs $O(1)$ writes per operation. A doubly linked list changes a constant number of links at either end.
+:::
+:::
+
+::: {.theorem #thm-circular title="Circular-buffer indexing"}
+If the buffer is non-empty, the front item is `buf[head]` and the back item is `buf[(head+size-1) mod c]`. A push at the back writes index `(head+size) mod c` and a pop from the front reads `buf[head]`; after the update the representation still satisfies [](#def-buffer).
+
+::: {.proof title="Proof"}
+The $k$-th item is at `(head+k) mod c`, so $k=0$ gives the front and $k=size-1$ gives the back. A push writes at $k=size$ before incrementing `size`, which is the new back, and the new size is $size+1$, so the formula holds with the same `head`. A pop removes $k=0$ and sets `head'=(head+1) mod c`, $size'=size-1$; for $0\le k<size'$, the new $k$-th item is `buf[(head'+k) mod c] = buf[(head+1+k) mod c]`, which was the old $(k+1)$-th item. Every remaining item keeps its relative order.
+:::
+:::
+
+The representation distinguishes full from empty by `size`, not by `head == tail`. Without a size or a one-slot gap, a buffer with `head == tail` is ambiguous: it can mean empty or full, and a push cannot decide whether to overwrite.
+
+## Queue from two stacks {#two-stacks}
+
+::: {.theorem #thm-two-stack title="Two-stack queue"}
+Maintain an input stack $I$ and an output stack $O$. Enqueue pushes onto $I$. Dequeue, when $O$ is empty, pops every element of $I$ and pushes it onto $O$; then it pops $O$. The structure implements FIFO order, and a sequence of $m$ enqueues and dequeues performs at most $3m$ stack operations.
+
+::: {.proof title="Proof of order and the amortised bound"}
+*Order.* Enqueued elements enter $I$ in order. A transfer reverses them into $O$, so the oldest element of $I$ becomes the top of $O$; elements already in $O$ are older than every element of $I$ and remain above the transferred ones. Thus the top of $O$ is always the oldest element, and dequeue returns it. While $O$ is non-empty, no transfer occurs, so this order is preserved.
+
+*Cost.* Each element is pushed onto $I$ once, moved from $I$ to $O$ at most once, and popped from $O$ at most once. Across $m$ operations the total number of stack pushes and pops is at most $3m$ (some enqueues are never dequeued, which only lowers the count). Hence the amortised cost per operation is $O(1)$. A single dequeue that triggers a transfer can cost $\Theta(n)$, so the bound is amortised, not worst-case.
+:::
+:::
+
+## Bracket matching {#brackets}
+
+::: {.theorem #thm-brackets title="Balanced brackets"}
+Scan a string of brackets left to right with a stack. On an opening bracket push it; on a closing bracket, if the stack is empty or its top is not the matching opener, reject; otherwise pop. Accept exactly when the stack is empty at the end.
+
+::: {.proof title="Proof by the unmatched-opener invariant"}
+After processing a prefix, the stack contains exactly the opening brackets of that prefix that have not yet been matched, in order, with the most recent on top. *Initialisation:* the empty prefix has no unmatched opener. *Maintenance:* an opener is unmatched and is pushed; a closer matches the most recent unmatched opener, which is the stack top, or fails if the stack is empty or the types differ. *Termination:* the stack is empty exactly when every opener has been matched, which is the definition of a balanced string. The scan is $O(n)$ time and $O(n)$ space in the worst case.
+:::
+:::
+
+A mismatch is detected at the first closing bracket whose top does not match; for `([)]` this is the `)` at index $2$, because the top is `[`.
+
+## Expression evaluation {#shunting-yard}
+
+The shunting-yard algorithm converts an infix expression with binary operators, parentheses and unary minus into reverse Polish notation (RPN) using an output queue and an operator stack. Its precedence rule is: before pushing an operator $o$, pop every operator on the stack with higher precedence, or equal precedence when $o$ is left-associative. Operands go directly to the output; `(` is pushed and `)` pops until the matching `(`. The invariant is that the output is a valid RPN prefix for the tokens already consumed, and the stack holds operators whose right operand has not yet been completed. Evaluating the RPN with a value stack then gives the expression's value in $O(n)$ time for $n$ tokens. The proof is an induction on the token sequence, with the invariant above; the page's implementation checks the conversion against Python's own evaluation on a fixed set of expressions.
+
+## Worked example {#example}
+
+**Brackets.** `([{}])`: push `(`, `[`, `{`; `}` pops `{`; `]` pops `[`; `)` pops `(`; the stack is empty, so the string is accepted. `([)]`: push `(`, `[`; the `)` at index $2$ sees top `[`, a mismatch, so it is rejected at index $2$. `((` leaves two unmatched openers and is rejected at the end.
+
+**Circular buffer.** Capacity $5$, head $0$, size $0$: push $1,2,3,4,5$ writes indices $0,1,2,3,4$ and makes the buffer full. Pop twice reads indices $0,1$ and sets head $2$, size $3$. Push $6$ writes at $(2+3)\bmod5=0$, so the buffer holds logical order $3,4,5,6$ with head $2$; the physical array is $[6,4,5,3]$? Wait: indices after the operations are `buf[2]=3`, `buf[3]=4`, `buf[4]=5`, and the new write at `buf[0]=6`, while `buf[1]` still holds the stale value $2$. The logical order from head $2$ is $3,4,5,6$, and the physical array is $[6,2,3,4,5]$; the stale $2$ at index $1$ is outside the live range and must never be read. A buffer with a stale cell is correct only because `size` bounds the live window.
+
+**Two-stack queue.** Enqueue $1,2$: $I=[1,2]$ (top $2$). Dequeue: transfer gives $O=[2,1]$ (top $1$), pop returns $1$; one transfer of two elements. Enqueue $3$: $I=[3]$. Dequeue returns $2$ from $O$. Dequeue: $O$ is empty, transfer $3$ to $O$, pop returns $3$. Total transfers $3$, all of them moves of elements that are each moved once.
+
+:::: {.diagram #fig-adt module="dsa/linear-structures/stack-queue" title="Stack, queue, deque and circular buffer under one operation language" height="620"}
+The default is a stack with pushes and a pop. Switching to queue, deque or circular buffer changes which ends are legal and shows the array positions; the circular mode prints `head`, `size` and the back index `(head+size) mod capacity`.
+
+::: {.fallback}
+Stack preset pushes $1,2,3$, pops once (returning $3$), then pushes $4$; the stack is $1,2,4$ with top $4$. Circular preset with capacity $5$ pushes $1,2,3$, pops $1$, then pushes $4,5,6$; the final write wraps to index $0$, head is $1$, and the logical order is $2,3,4,5,6$.
+:::
+::::
+
+:::: {.diagram #fig-two-stack module="dsa/linear-structures/two-stack-queue" title="A queue from an input and an output stack" height="520"}
+Enqueues push onto the input stack; a dequeue with an empty output stack transfers the whole input stack and then pops the oldest item. The transfer counter is cumulative, and the status line explains each move.
+
+::: {.fallback}
+Default sequence: enqueue $1,2$, dequeue (two transfers, returns $1$), enqueue $3$, dequeue (returns $2$), dequeue (one transfer, returns $3$). Final counters: three transfers and three dequeues.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+from collections import deque
+import random
+
+
+class Stack:
+    """LIFO stack backed by a Python list."""
+
+    def __init__(self) -> None:
+        self._items: list[int] = []
+
+    def push(self, value: int) -> None:
+        self._items.append(value)
+
+    def pop(self) -> int:
+        if not self._items:
+            raise IndexError("pop from empty stack")
+        return self._items.pop()
+
+    def peek(self) -> int:
+        if not self._items:
+            raise IndexError("peek from empty stack")
+        return self._items[-1]
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
+class TwoStackQueue:
+    """FIFO queue from an input stack and an output stack."""
+
+    def __init__(self) -> None:
+        self._in: list[int] = []
+        self._out: list[int] = []
+        self.transfers = 0
+
+    def enqueue(self, value: int) -> None:
+        self._in.append(value)
+
+    def dequeue(self) -> int:
+        if not self._out:
+            while self._in:
+                self._out.append(self._in.pop())
+                self.transfers += 1
+        if not self._out:
+            raise IndexError("dequeue from empty queue")
+        return self._out.pop()
+
+    def __len__(self) -> int:
+        return len(self._in) + len(self._out)
+
+
+class CircularBuffer:
+    """Fixed-capacity FIFO buffer with head/size arithmetic."""
+
+    def __init__(self, capacity: int) -> None:
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
+        self.capacity = capacity
+        self._buf: list[int | None] = [None] * capacity
+        self.head = 0
+        self.size = 0
+
+    def push(self, value: int) -> None:
+        if self.size == self.capacity:
+            raise OverflowError("buffer is full")
+        self._buf[(self.head + self.size) % self.capacity] = value
+        self.size += 1
+
+    def pop(self) -> int:
+        if self.size == 0:
+            raise IndexError("pop from empty buffer")
+        value = self._buf[self.head]
+        self._buf[self.head] = None
+        self.head = (self.head + 1) % self.capacity
+        self.size -= 1
+        assert value is not None
+        return value
+
+    def logical(self) -> list[int]:
+        return [self._buf[(self.head + k) % self.capacity] for k in range(self.size)]
+
+    def check_invariants(self) -> None:
+        assert 0 <= self.size <= self.capacity
+        assert 0 <= self.head < self.capacity
+
+
+def balanced(text: str) -> bool:
+    """True when every bracket is matched and correctly nested."""
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack: list[str] = []
+    for ch in text:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack.pop() != pairs[ch]:
+                return False
+        else:
+            return False
+    return not stack
+
+
+def shunting_yard(expr: str) -> list[str]:
+    """Convert single-digit infix with + - * / and parentheses to RPN tokens."""
+    prec = {"+": 1, "-": 1, "*": 2, "/": 2}
+    out: list[str] = []
+    ops: list[str] = []
+    for ch in expr:
+        if ch.isdigit():
+            out.append(ch)
+        elif ch in prec:
+            while ops and ops[-1] != "(" and (prec[ops[-1]] > prec[ch] or
+                                              (prec[ops[-1]] == prec[ch] and ch != "^")):
+                out.append(ops.pop())
+            ops.append(ch)
+        elif ch == "(":
+            ops.append(ch)
+        elif ch == ")":
+            while ops and ops[-1] != "(":
+                out.append(ops.pop())
+            if not ops:
+                raise ValueError("unmatched )")
+            ops.pop()
+        elif ch != " ":
+            raise ValueError("unknown character " + ch)
+    while ops:
+        if ops[-1] == "(":
+            raise ValueError("unmatched (")
+        out.append(ops.pop())
+    return out
+
+
+def eval_rpn(tokens: list[str]) -> int:
+    """Evaluate an integer RPN expression."""
+    stack: list[int] = []
+    for token in tokens:
+        if token in "+-*/":
+            b = stack.pop()
+            a = stack.pop()
+            stack.append({"+": a + b, "-": a - b, "*": a * b, "/": a // b}[token])
+        else:
+            stack.append(int(token))
+    assert len(stack) == 1
+    return stack[0]
+
+
+# --- stack and queue oracles ------------------------------------------------------------
+s = Stack()
+for value in [1, 2, 3]:
+    s.push(value)
+assert s.pop() == 3
+assert s.peek() == 2
+assert len(s) == 2
+try:
+    Stack().pop()
+    raise AssertionError("empty pop must raise")
+except IndexError:
+    pass
+
+q = TwoStackQueue()
+for value in [1, 2]:
+    q.enqueue(value)
+assert q.dequeue() == 1
+q.enqueue(3)
+assert q.dequeue() == 2
+assert q.dequeue() == 3
+assert q.transfers == 3
+try:
+    q.dequeue()
+    raise AssertionError("empty dequeue must raise")
+except IndexError:
+    pass
+
+# --- circular buffer against a deque oracle --------------------------------------------
+rng = random.Random(5)
+for _ in range(100):
+    cap = rng.randint(1, 7)
+    buf = CircularBuffer(cap)
+    oracle: deque[int] = deque()
+    for _ in range(60):
+        if rng.random() < 0.55:
+            if len(oracle) == cap:
+                try:
+                    buf.push(0)
+                    raise AssertionError("full push must raise")
+                except OverflowError:
+                    pass
+            else:
+                value = rng.randint(-20, 20)
+                buf.push(value)
+                oracle.append(value)
+        else:
+            if not oracle:
+                try:
+                    buf.pop()
+                    raise AssertionError("empty pop must raise")
+                except IndexError:
+                    pass
+            else:
+                assert buf.pop() == oracle.popleft()
+        assert buf.logical() == list(oracle)
+        buf.check_invariants()
+        if oracle:
+            assert buf._buf[(buf.head + buf.size - 1) % cap] == oracle[-1]
+
+# --- circular-buffer worked trace ------------------------------------------------------
+b = CircularBuffer(5)
+for value in [1, 2, 3, 4, 5]:
+    b.push(value)
+assert b.pop() == 1 and b.pop() == 2
+b.push(6)
+assert b.logical() == [3, 4, 5, 6]
+assert b.head == 2 and b.size == 4
+assert b._buf == [6, None, 3, 4, 5]
+
+# --- brackets ----------------------------------------------------------------------------
+assert balanced("([{}])")
+assert not balanced("([)]")
+assert not balanced("((")
+assert balanced("")
+# The oracle below rebuilds the stack directly on seeded strings.
+alphabet = "()[]{}"
+for _ in range(200):
+    text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 10)))
+    stack: list[str] = []
+    pairs = {")": "(", "]": "[", "}": "{"}
+    ok = True
+    for ch in text:
+        if ch in "([{":
+            stack.append(ch)
+        elif not stack or stack.pop() != pairs[ch]:
+            ok = False
+            break
+    assert balanced(text) == (ok and not stack)
+
+# --- two-stack amortised transfer bound -------------------------------------------------
+for _ in range(50):
+    q = TwoStackQueue()
+    model: deque[int] = deque()
+    operations = 0
+    for _ in range(100):
+        if rng.random() < 0.55:
+            value = rng.randint(-9, 9)
+            q.enqueue(value)
+            model.append(value)
+        elif model:
+            assert q.dequeue() == model.popleft()
+        else:
+            try:
+                q.dequeue()
+                raise AssertionError("empty dequeue must raise")
+            except IndexError:
+                pass
+        operations += 1
+        assert len(q) == len(model)
+    assert q.transfers <= 100
+
+# --- shunting-yard against int() evaluation ---------------------------------------------
+for expr in ["1+2*3", "(1+2)*3", "8/2-3", "1+2+3*4", "7-(2+3)"]:
+    tokens = shunting_yard(expr)
+    assert eval_rpn(tokens) == eval(expr), expr
+assert shunting_yard("1+2*3") == ["1", "2", "3", "*", "+"]
+```
+
+## Complexity and comparison {#costs}
+
+| Structure | Push/enqueue | Pop/dequeue | Peek | Extra space |
+|:--|:--|:--|:--|:--|
+| Array stack | $O(1)$ amortised | $O(1)$ | $O(1)$ | capacity slack |
+| Linked stack | $O(1)$ | $O(1)$ | $O(1)$ | one link per node |
+| Circular-buffer queue | $O(1)$ | $O(1)$ | $O(1)$ | fixed capacity |
+| Two-stack queue | $O(1)$ | $O(1)$ amortised, $O(n)$ worst case | $O(1)$ amortised | two stacks |
+| `list.pop(0)` queue | $O(1)$ | $\Theta(n)$ | $O(1)$ | capacity slack |
+| `collections.deque` | $O(1)$ | $O(1)$ | $O(1)$ at the ends | block table |
+
+The two-stack queue's worst-case dequeue is linear when it transfers $n$ elements, but the total over any sequence is linear by [](#thm-two-stack). `collections.deque` is the production choice for a queue; it is a block-based ring buffer with $O(1)$ operations at both ends.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**A queue built with `list.pop(0)`.** Each dequeue shifts every remaining reference. For $n$ items the total is $n(n-1)/2$ moves, so a BFS that looks linear in the number of vertices becomes quadratic. Use `collections.deque` or a circular buffer.
+:::
+
+::: {.pitfall}
+**Full versus empty in a circular buffer.** If `head == tail` is the only state, an empty and a full buffer are indistinguishable. Keep a `size` counter or leave one slot unused; the page keeps `size`.
+:::
+
+::: {.pitfall}
+**Underflow.** `pop` on an empty stack, `dequeue` on an empty queue, and `pop` from an empty buffer must raise or return a documented sentinel. The two-stack queue must check both stacks after a transfer, not only the output stack before it.
+:::
+
+::: {.pitfall}
+**Forgetting to maintain the tail.** A singly linked queue with a tail pointer must update the tail when the queue becomes empty; otherwise the next enqueue writes into a detached node. This is the same bug as in [Linked Lists](linked-lists.qmd).
+:::
+
+::: {.pitfall}
+**Shunting-yard associativity.** For left-associative operators, equal precedence pops; for right-associative exponentiation, equal precedence does not pop. Using one rule for both reverses the evaluation order of `a^b^c` or `a-b-c`.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Stack permutation.** Pushes occur in the order $1,2,3,4$. Which of the output orders $3,2,4,1$ and $3,1,2,4$ are realisable by interleaving pushes and pops?
+
+::: {.solution title="Solution"}
+$3,2,4,1$: push $1,2,3$, pop $3,2$; push $4$, pop $4$; pop $1$. Realisable. $3,1,2,4$: to pop $3$ first, push $1,2,3$ and pop $3$; the next pop returns $2$, not $1$, because $1$ is below $2$. To reach $1$ the stack must pop $2$ first, so the order is impossible.
+:::
+
+**Problem 2 — Circular indices.** A buffer has capacity $7$, head $5$ and size $4$. Give the logical contents' indices and the back index.
+
+::: {.solution title="Solution"}
+Indices $(5+0)\bmod7=5$, $6$, $0$, $1$; the back is $(5+4)\bmod7=2$, the next write position. The live window wraps around the array end.
+:::
+
+**Problem 3 — Two-stack accounting.** A sequence performs $50$ enqueues and $30$ dequeues, with no dequeue on an empty queue. What is the maximum number of element transfers?
+
+::: {.solution title="Solution"}
+At most $50$: every element is transferred at most once, and there are $50$ enqueues. The $30$ dequeues do not add transfers beyond that bound; some transferred elements may still sit in the output stack. [](#thm-two-stack) gives the coarser bound $3m=240$ stack operations for $m=80$ operations.
+:::
+
+**Problem 4 — Bracket invariant.** Where exactly does `([)]` fail, and what is on the stack at that moment?
+
+::: {.solution title="Solution"}
+Indices: `0 '('`, `1 '['`, `2 ')'`. The stack after index $1$ is `(`, `[` with `[` on top. At index $2$ the closing `)` requires `(`, but the top is `[`, so the algorithm rejects at index $2$. The stack content at failure is `(`, `[`.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Stack | LIFO; push and pop at one end, $O(1)$ for a dynamic array. |
+| Queue | FIFO; dequeue at the front, $O(1)$ in a circular buffer or deque. |
+| Deque | $O(1)$ at both ends in a block-based or doubly linked representation. |
+| Circular buffer | item $k$ is `buf[(head+k) mod c]`; back is `(head+size) mod c`. |
+| Two-stack queue | transfer input to output when output is empty; at most $3m$ stack operations. |
+| Brackets | stack of unmatched openers; mismatch or non-empty final stack rejects. |
+| `list.pop(0)` | $\Theta(n)$ per call, $\Theta(n^2)$ for $n$ dequeues. |
+
+::: {.quiz title="Check: circular buffer"}
+```json
+{
+  "question": "A circular buffer has capacity 6, head 4 and size 3. At which index does the next push write?",
+  "options": [
+    {"text": "1", "correct": true, "why": "(4 + 3) mod 6 = 7 mod 6 = 1."},
+    {"text": "3", "correct": false, "why": "That is head − 1, not the back index."},
+    {"text": "0", "correct": false, "why": "0 would be (4 + 2) mod 6, which is the last live item, not the next free cell."}
+  ],
+  "hint": "The back index is (head + size) mod capacity."
+}
+```
+:::
+
+::: {.quiz title="Check: two-stack queue"}
+```json
+{
+  "question": "Why is the two-stack queue's dequeue amortised O(1) but not worst-case O(1)?",
+  "options": [
+    {"text": "A single dequeue may transfer every input element, but each element is transferred at most once", "correct": true, "why": "The linear transfer is charged against enqueues that have not yet paid for a move; total moves are bounded by enqueues."},
+    {"text": "Both stacks are always the same size", "correct": false, "why": "They are independent, and the input stack may be much larger than the output stack."},
+    {"text": "The queue never transfers more than one element", "correct": false, "why": "It transfers the whole input stack whenever the output stack is empty."}
+  ],
+  "hint": "Count how many times one element can move between the stacks."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Stack invariant?", "back": "pop returns elements in reverse push order (LIFO)."},
+    {"front": "Queue invariant?", "back": "dequeue returns elements in enqueue order (FIFO)."},
+    {"front": "Circular-buffer item k?", "back": "buf[(head + k) mod capacity]."},
+    {"front": "Circular-buffer back index?", "back": "(head + size) mod capacity."},
+    {"front": "Why keep a size field?", "back": "To distinguish empty from full when head equals the next write index."},
+    {"front": "Two-stack queue cost?", "back": "O(1) amortised; each element is pushed, transferred at most once, and popped."},
+    {"front": "Bracket-matching invariant?", "back": "The stack holds exactly the unmatched opening brackets of the prefix."},
+    {"front": "Cost of list.pop(0)?", "back": "Θ(n): every remaining element shifts one position."}
+  ]
+}
+```
+:::

@@ -1,0 +1,120 @@
+/* Layout only: colours come from the role-* classes and --lab-* tokens. */
+.dsa-arr-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+.dsa-arr-panel {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.dsa-arr-panel h4 {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--lab-muted);
+}
+.dsa-arr-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.dsa-arr-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.35rem;
+  min-height: 2.35rem;
+  padding: 0.2rem 0.35rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.85rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-arr-cell small {
+  color: var(--lab-muted);
+  font-size: 0.64rem;
+}
+.dsa-arr-cell.is-empty {
+  border-style: dashed;
+  color: var(--lab-muted);
+}
+.dsa-arr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.35rem 0;
+}
+.dsa-arr-buckets {
+  display: grid;
+  gap: 0.28rem;
+}
+.dsa-arr-bucket {
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr);
+  gap: 0.35rem;
+  align-items: center;
+}
+.dsa-arr-bucket-label {
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-arr-slot {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-arr-slot.is-tomb {
+  border-style: dashed;
+  color: var(--lab-muted);
+  text-decoration: line-through;
+}
+.dsa-arr-legend-note {
+  margin: 0.35rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.75rem;
+}
+.dsa-arr-formula {
+  margin: 0.45rem 0 0;
+  font-family: var(--ls-mono);
+  font-size: 0.8rem;
+  color: var(--lab-fg);
+  overflow-wrap: anywhere;
+}
+.dsa-arr-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.22rem 0;
+  font-size: 0.78rem;
+}
+.dsa-arr-bar i {
+  display: block;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--lab-active-fill);
+  border: 1px solid var(--lab-active);
+}
+.dsa-arr-bar span {
+  min-width: 4.2rem;
+  color: var(--lab-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .dsa-arr-cell { min-width: 2rem; min-height: 2rem; }
+}

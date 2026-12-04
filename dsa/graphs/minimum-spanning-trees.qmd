@@ -1,0 +1,432 @@
+---
+title: "Minimum Spanning Trees and Union-Find"
+subtitle: "The cut and cycle properties, Kruskal's sorted-edge algorithm, Prim's frontier algorithm, and union by rank with path compression."
+description: "Minimum spanning trees with exchange proofs of the cut and cycle properties, Kruskal and Prim, and the union-find analysis."
+toc: true
+toc-depth: 2
+---
+
+A spanning tree of a connected undirected graph is a subset of $n-1$ edges that connects every vertex without a cycle. A minimum spanning tree (MST) minimises the sum of edge weights. Two exchange properties — the cut property and the cycle property — characterise which edges can belong to an MST, and both classical algorithms are direct consequences. This page proves those properties, derives Kruskal's and Prim's correctness, and analyses union-find. It assumes the graph representations of [Representations, BFS and DFS](graph-representations-and-traversal.qmd). Weights may be negative; only sums are compared. The cost model is the word-RAM model with comparison sorting.
+
+## Spanning trees and cuts {#definitions}
+
+::: {.definition #def-tree title="Spanning tree"}
+A *spanning tree* of a connected undirected graph $G=(V,E)$ is a pair $(V,T)$ with $T\subseteq E$, $\lvert T\rvert=n-1$, and no cycle. Equivalently, $T$ connects every pair of vertices. A *minimum spanning tree* is a spanning tree minimising $\sum_{e\in T}w(e)$.
+:::
+
+::: {.definition #def-cut title="Cut and crossing edge"}
+A *cut* is a partition $(S,V\setminus S)$ with $S\ne\varnothing$ and $S\ne V$. An edge *crosses* the cut when one endpoint lies in $S$ and the other outside. The cut is *respectful* of a set $A$ of edges when no edge of $A$ crosses it.
+:::
+
+::: {.theorem #thm-cut title="Cut property"}
+Let $A$ be a set of edges contained in some MST, and let $(S,V\setminus S)$ be a cut respectful of $A$. If $e$ is a minimum-weight edge crossing the cut, then $A\cup\{e\}$ is contained in some MST. If the minimum is unique, every MST contains $e$.
+
+::: {.proof title="Exchange argument"}
+Let $T$ be an MST containing $A$; one exists by hypothesis. If $e\in T$ there is nothing to prove. Otherwise $T+e$ contains exactly one cycle $C$. The cycle crosses the cut an even number of times, because it starts and ends on the same side of the partition; since $e$ crosses the cut, some other edge $f\in C$ crosses it too. No edge of $A$ crosses the cut, so $f\notin A$. By minimality of $e$, $w(e)\le w(f)$. Then $T'=T+e-f$ is a spanning tree: adding $e$ creates the unique cycle $C$, and removing $f$ from that cycle breaks it while keeping all vertices connected. Its weight is $w(T)-w(f)+w(e)\le w(T)$, so $T'$ is also an MST and contains $A\cup\{e\}$.
+
+If $w(e)<w(f)$ for every other crossing edge, the inequality is strict, contradicting the minimality of $T$. Hence every MST contains $e$.
+:::
+:::
+
+::: {.theorem #thm-cycle title="Cycle property"}
+For any cycle $C$, if $f$ is the unique heaviest edge of $C$, then no MST contains $f$.
+
+::: {.proof title="Exchange argument"}
+Suppose an MST $T$ contains $f$. Removing $f$ splits $T$ into two components with vertex sets $S$ and $V\setminus S$; $f$ crosses this cut. The cycle $C$ crosses the cut at least twice, so some other edge $e\in C$ crosses it. By uniqueness of the heaviest edge, $w(e)<w(f)$. Then $T-f+e$ is a spanning tree of weight $w(T)-w(f)+w(e)<w(T)$, contradicting minimality.
+:::
+:::
+
+::: {.corollary #cor-unique title="Distinct weights imply a unique MST"}
+If all edge weights are distinct, the MST is unique.
+
+::: {.proof title="Proof"}
+Suppose $T_1\ne T_2$ are both MSTs. Let $e$ be an edge of $T_1\setminus T_2$ of minimum weight among all edges in the symmetric difference. Adding $e$ to $T_2$ creates a cycle containing some $f\in T_2\setminus T_1$. By the choice of $e$, $w(e)\le w(f)$; distinctness gives $w(e)<w(f)$. Then $T_2+e-f$ is a spanning tree of weight $w(T_2)-w(f)+w(e)<w(T_2)$, contradicting the minimality of $T_2$.
+:::
+:::
+
+## Kruskal's algorithm {#kruskal}
+
+Kruskal sorts all edges by weight and scans them, adding an edge exactly when its endpoints lie in different components of the edges chosen so far. A union-find structure maintains those components.
+
+::: {.algorithm #alg-kruskal title="Kruskal"}
+```text
+KRUSKAL(V, E):
+  sort E by nondecreasing weight
+  T <- empty set
+  make-set(v) for every v
+  for each edge e = (u,v) in sorted order:
+    if find(u) != find(v):
+      T <- T union {e}
+      union(u, v)
+  return T
+```
+:::
+
+::: {.theorem #thm-kruskal title="Kruskal's algorithm is correct"}
+If the graph is connected, [](#alg-kruskal) returns a minimum spanning tree. If it is disconnected, it returns a minimum spanning forest, one MST per component.
+
+::: {.proof title="Proof by the cut property"}
+Consider the moment an edge $e=(u,v)$ is accepted, and let $S$ be the vertex set of the component containing $u$ immediately before the union. Every edge crossing the cut $(S,V\setminus S)$ that is lighter than $e$ has already been processed. At the time it was processed its endpoints lay in different components — one in the current set $S$ or a subset of it and the other outside — so Kruskal would have accepted it, which would have merged $u$'s component with the other side. That contradicts $S$ being a component immediately before $e$. Hence no lighter edge crosses the cut, and $e$ is a minimum-weight crossing edge.
+
+The accepted edges form a forest, because an edge is accepted only when it joins two components. Inductively, assume the accepted set $A$ is contained in some MST. The cut argument plus [](#thm-cut) shows that $A\cup\{e\}$ is contained in some MST as well. At termination, if the graph is connected, the forest has $n-1$ edges and is a spanning tree contained in an MST, hence is an MST. If the graph is disconnected, the same argument applies inside each component, and no edge between components exists.
+:::
+:::
+
+Sorting dominates the cost: $O(m\log m)$ with a comparison sort, plus $O(m\,\alpha(n))$ for the union-find operations. Since $m\le n^2$, $\log m\le 2\log n$, so the bound is often written $O(m\log n)$.
+
+## Union-find {#union-find}
+
+The disjoint-set structure stores a forest. Each set is a tree; the root is the representative. `find(x)` follows parent pointers to the root and compresses the path; `union` links the root of the smaller-rank tree under the root of the larger.
+
+::: {.definition #def-uf title="Disjoint-set forest with union by rank"}
+Each vertex has `parent[x]` and `rank[x]`. Initially `parent[x]=x` and `rank[x]=0`. `find(x)` returns the root reached by following parent pointers, then rewrites every parent on the path to point to the root. `union(x,y)` computes $r_x=\mathrm{find}(x)$ and $r_y=\mathrm{find}(y)$; if they differ, it links the lower-rank root under the higher-rank root and increments the rank on a tie.
+:::
+
+::: {.theorem #thm-rank title="Union by rank gives logarithmic height"}
+With union by rank and no path compression, a tree of rank $r$ contains at least $2^r$ vertices, so the height of any tree is at most $\lfloor\log_2 n\rfloor$ and `find` costs $O(\log n)$.
+
+::: {.proof title="Proof by induction on unions"}
+A rank-0 tree is a singleton, with $2^0=1$ vertex. Rank increases only when two roots of equal rank $r$ are linked; the new root has rank $r+1$ and at least $2^r+2^r=2^{r+1}$ vertices. Linking a lower-rank root under a higher-rank root does not change the higher rank or reduce its vertex count. Hence rank $r$ implies at least $2^r$ vertices, and $2^r\le n$ gives $r\le\log_2 n$. The height equals the maximum rank along a root path, because ranks strictly increase towards the root.
+:::
+:::
+
+With path compression as well, the amortised cost of $m$ operations on $n$ elements is $O(m\,\alpha(n))$, where $\alpha$ is the inverse Ackermann function; $\alpha(n)\le 4$ for every input size that can be stored in practice. The bound is a standard result of Tarjan; the simpler $O(\log n)$ bound above is what the implementation relies on for its worst case.
+
+::: {.theorem #thm-uf-amort title="Amortised near-constant bound"}
+A sequence of $m$ `make-set`, `find` and `union` operations with union by rank and path compression costs $O(m\,\alpha(n))$ in the amortised sense.
+:::
+
+The proof uses a potential function over nodes graded by rank and is beyond what this page needs; the statement is cited as the standard union-find bound. Kruskal remains $O(m\log n)$ even if only the logarithmic bound is used, because sorting already costs that much.
+
+:::: {.diagram #fig-union-find module="dsa/graphs/union-find" title="Union-find forest during Kruskal's scan" height="520"}
+The default sequence unions $1\!-\!2$, $1\!-\!3$, $3\!-\!4$, $0\!-\!2$ and $4\!-\!5$. Each frame shows the parent forest, the parent and rank arrays and the remaining component count.
+
+::: {.fallback}
+After the five unions every vertex has parent 1, the rank array is $[0,1,0,0,0,0]$, and one component remains. The unions in order are 1–2, 1–3, 3–4, 0–2 and 4–5.
+:::
+::::
+
+
+## Prim's algorithm {#prim}
+
+Prim grows one tree from a start vertex. At each step it adds the lightest edge connecting the tree to a vertex outside it.
+
+::: {.algorithm #alg-prim title="Prim"}
+```text
+PRIM(adj, r):
+  S <- {r}; T <- empty set
+  for each edge (r,v,w): insert (w,v) with parent r into a min-heap
+  while some vertex is outside S:
+    (w,v) <- extract-min
+    if v in S: continue
+    add v to S; add (parent[v], v, w) to T
+    for each edge (v,x,wx) with x outside S: insert (wx,x) with parent v
+  return T
+```
+:::
+
+::: {.theorem #thm-prim title="Prim's algorithm is correct"}
+At every step, the edges chosen by Prim form a tree on a vertex set $S$ that is contained in some MST. When the graph is connected, the final tree is an MST.
+
+::: {.proof title="Proof by the cut property"}
+Initially $S=\{r\}$ and the empty tree is contained in every MST. Suppose the chosen tree $T_S$ is contained in an MST $T$. The algorithm selects the minimum-weight edge $e$ crossing the cut $(S,V\setminus S)$ — the heap contains every edge with exactly one endpoint in $S$, and stale entries are discarded. By [](#thm-cut), $T_S\cup\{e\}$ is contained in some MST. The invariant is maintained. When $S=V$, $T_S$ is a spanning tree contained in an MST, hence an MST.
+:::
+:::
+
+With a binary heap the cost is $O(m\log n)$; each edge may be inserted once per endpoint and each extraction is logarithmic. With an array that scans for the minimum it is $O(n^2+m)$, preferable for dense graphs.
+
+## Worked example {#example}
+
+:::: {.example #ex-mst title="Kruskal and Prim on six vertices"}
+Vertices $0,\dots,5$; undirected edges with weights
+
+```text
+0-1 4   0-2 3   1-2 1   1-3 2   2-3 4
+3-4 2   2-4 5   4-5 4   3-5 6
+```
+
+Sorted by weight (ties by endpoint): $1\text{–}2(1)$, $1\text{–}3(2)$, $3\text{–}4(2)$, $0\text{–}2(3)$, $0\text{–}1(4)$, $2\text{–}3(4)$, $4\text{–}5(4)$, $2\text{–}4(5)$, $3\text{–}5(6)$.
+
+Kruskal accepts $1\text{–}2$, $1\text{–}3$, $3\text{–}4$, $0\text{–}2$, $4\text{–}5$; it rejects $0\text{–}1$ (0,1,2,3,4 are already connected), $2\text{–}3$, $2\text{–}4$ and $3\text{–}5$. The total is $1+2+2+3+4=12$. After the first three unions the components are $\{1,2,3,4\}$ and singletons $\{0\},\{5\}$; the union of 0 with 2 merges the large component with $\{0\}$, and 4–5 adds the last vertex.
+
+Prim from 0 starts with edges $0\text{–}1(4)$ and $0\text{–}2(3)$ in the heap and takes $0\text{–}2$. From 2 the frontier gains $2\text{–}1(1)$, $2\text{–}3(4)$, $2\text{–}4(5)$; it takes $2\text{–}1$, then from 1 takes $1\text{–}3(2)$, then from 3 takes $3\text{–}4(2)$, then from 4 takes $4\text{–}5(4)$. The chosen order is $0\text{–}2,2\text{–}1,1\text{–}3,3\text{–}4,4\text{–}5$ and the total is $3+1+2+2+4=12$. Both trees have the same edge set; with distinct weights this is forced by [](#cor-unique).
+::::
+
+:::: {.diagram #fig-mst module="dsa/graphs/minimum-spanning-trees" title="Kruskal's edge sweep with a union-find table, and Prim's frontier heap" height="760"}
+Kruskal shows the parent and rank arrays after every accepted or rejected edge; Prim shows the frontier heap and the growing tree. The final total is the same in both modes.
+
+::: {.fallback}
+Default graph: both algorithms return total weight 12 on the edges 1–2(1), 1–3(2), 3–4(2), 0–2(3), 4–5(4). Kruskal rejects 0–1, 2–3, 2–4 and 3–5; Prim's accepted order is 0–2, 2–1, 1–3, 3–4, 4–5.
+:::
+::::
+
+## Implementation {#implementation}
+
+`UnionFind` uses iterative path compression so that a deep chain cannot hit the recursion limit. `kruskal` sorts edges by `(weight, u, v)`; `prim` uses a heap and an edge map. `brute_mst` enumerates every $n-1$-edge subset for the tests.
+
+```python
+import heapq
+import itertools
+
+
+class UnionFind:
+    """Disjoint sets with union by rank and iterative path compression."""
+
+    def __init__(self, n):
+        self.parent = list(range(n))
+        self.rank = [0] * n
+        self.components = n
+
+    def find(self, x):
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != x:
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.rank[ra] < self.rank[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
+        self.components -= 1
+        return True
+
+
+def kruskal(n, edges):
+    """Return (chosen edges, total weight) for a minimum spanning forest."""
+    order = sorted(range(len(edges)), key=lambda i: (edges[i][2], edges[i][0], edges[i][1], i))
+    uf = UnionFind(n)
+    chosen = []
+    total = 0
+    for i in order:
+        u, v, w = edges[i]
+        if uf.union(u, v):
+            chosen.append((u, v, w))
+            total += w
+    return chosen, total
+
+
+def prim(n, edges, start=0):
+    """Return (chosen edges, total weight, connected) for an undirected graph."""
+    adj = [[] for _ in range(n)]
+    for u, v, w in edges:
+        adj[u].append((v, w))
+        adj[v].append((u, w))
+    for row in adj:
+        row.sort()
+    in_tree = [False] * n
+    in_tree[start] = True
+    heap = []
+    owner = {}
+    for v, w in adj[start]:
+        heapq.heappush(heap, (w, v))
+        owner[v] = (start, w)
+    chosen = []
+    total = 0
+    while heap:
+        w, v = heapq.heappop(heap)
+        if in_tree[v]:
+            continue
+        in_tree[v] = True
+        u, w = owner[v]
+        chosen.append((u, v, w))
+        total += w
+        for x, wx in adj[v]:
+            if not in_tree[x]:
+                heapq.heappush(heap, (wx, x))
+                if x not in owner or wx < owner[x][1]:
+                    owner[x] = (v, wx)
+    return chosen, total, all(in_tree)
+
+
+def brute_mst(n, edges):
+    """Minimum weight of a spanning tree by enumerating edge subsets (n <= 6)."""
+    best = None
+    for subset in itertools.combinations(range(len(edges)), n - 1):
+        uf = UnionFind(n)
+        weight = 0
+        for i in subset:
+            u, v, w = edges[i]
+            if not uf.union(u, v):
+                break
+            weight += w
+        else:
+            if uf.components == 1 and (best is None or weight < best):
+                best = weight
+    return best
+
+
+EDGES = [(0, 1, 4), (0, 2, 3), (1, 2, 1), (1, 3, 2), (2, 3, 4), (3, 4, 2), (2, 4, 5), (4, 5, 4), (3, 5, 6)]
+K_EDGES, K_TOTAL = kruskal(6, EDGES)
+P_EDGES, P_TOTAL, P_OK = prim(6, EDGES, 0)
+assert K_TOTAL == 12 and P_TOTAL == 12 and P_OK
+assert sorted(K_EDGES) == sorted([(1, 2, 1), (1, 3, 2), (3, 4, 2), (0, 2, 3), (4, 5, 4)])
+assert brute_mst(6, EDGES) == 12
+
+UF = UnionFind(6)
+assert UF.union(1, 2) and UF.union(1, 3) and UF.union(3, 4)
+assert UF.find(2) == UF.find(4)
+assert not UF.union(2, 3)
+assert UF.components == 3
+
+# Disconnected graph: a spanning forest, one tree per component.
+FOREST, F_TOTAL = kruskal(4, [(0, 1, 2), (2, 3, 5)])
+assert len(FOREST) == 2 and F_TOTAL == 7
+assert prim(4, [(0, 1, 2), (2, 3, 5)], 0)[2] is False
+
+# Randomised cross-check: Kruskal and Prim against exhaustive enumeration.
+import random
+rng = random.Random(37)
+for _ in range(40):
+    n = 5
+    pool = [(u, v, rng.randint(-3, 9)) for u in range(n) for v in range(u + 1, n)]
+    edges = [e for e in pool if rng.random() < 0.6]
+    # Keep only instances that are connected.
+    chosen, total = kruskal(n, edges)
+    if len(chosen) != n - 1:
+        continue
+    assert total == brute_mst(n, edges)
+    p_chosen, p_total, ok = prim(n, edges, 0)
+    assert ok and p_total == total
+
+# Negative weights are allowed: the cut and cycle proofs use only comparisons.
+NEG = [(0, 1, -5), (1, 2, 2), (0, 2, 3)]
+assert kruskal(3, NEG)[1] == -3 and prim(3, NEG, 0)[1] == -3
+```
+
+## Complexity and comparison {#complexity}
+
+| Algorithm | Time | Space | Best for |
+|:--|:--|:--|:--|
+| Kruskal | $O(m\log m)$ | $\Theta(n+m)$ | Sparse graphs, edge list already available |
+| Prim, binary heap | $O(m\log n)$ | $\Theta(n+m)$ | Sparse graphs, adjacency list |
+| Prim, array | $O(n^2+m)$ | $\Theta(n^2)$ | Dense graphs |
+| Borůvka | $O(m\log n)$ | $\Theta(n+m)$ | Parallel and distributed settings |
+
+Kruskal's sorting cost is independent of the graph's density; Prim's heap cost depends on $m\log n$. For a dense graph with $m=\Theta(n^2)$, the array version of Prim is $\Theta(n^2)$, better than $O(n^2\log n)$ for Kruskal. For a sparse graph, both are near-linear in $m$ up to the logarithm.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Accepting an edge inside a component.** Kruskal must test `find(u) != find(v)` before adding. Adding first and testing afterwards includes a cycle and produces $n-1+k$ edges with a total that is not the MST weight; the component test is the entire correctness condition.
+:::
+
+::: {.pitfall}
+**Path compression without union by rank.** Compression alone does not bound the height of a tree built by arbitrary unions: linking every new root under the previous root creates a chain of length $n-1$, and the next `find` walks it. Union by rank is what gives the logarithmic height bound.
+:::
+
+::: {.pitfall}
+**Prim on a disconnected graph.** The loop terminates when the heap empties, not when all vertices are in the tree. On a graph with two components Prim returns a spanning tree of one component and silently omits the other; the implementation must report `connected = all(in_tree)`.
+:::
+
+::: {.pitfall}
+**Assuming negative weights break the algorithms.** Both proofs compare weights only through inequalities. A negative edge is chosen earlier by Kruskal and is a legitimate cut minimum; the MST can have negative total weight.
+:::
+
+::: {.pitfall}
+**Parallel edges and self-loops.** A self-loop never crosses a cut and must be discarded; a parallel edge with a larger weight is rejected by the component test, while a smaller parallel edge is chosen. Sorting by `(weight, u, v)` makes the tie behaviour deterministic but does not change the optimum.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Cut property application.** In the worked graph, take $S=\{0,2\}$. List the crossing edges and identify the minimum. Which MST edge does the cut property force?
+
+::: {.solution title="Solution"}
+Edges with one endpoint in $\{0,2\}$ and the other outside: $0\text{–}1(4)$, $2\text{–}1(1)$, $2\text{–}3(4)$, $2\text{–}4(5)$. The minimum is $2\text{–}1$ of weight 1, so [](#thm-cut) forces it into every MST. The computed MST contains $1\text{–}2$.
+:::
+
+**Problem 2 — Cycle property.** The cycle $0\text{–}1\text{–}3\text{–}2\text{–}0$ has weights $4,2,4,3$. Which edge is excluded from every MST by [](#thm-cycle)?
+
+::: {.solution title="Solution"}
+The heaviest edge is $0\text{–}1$ of weight 4, tied with $2\text{–}3$ of weight 4, so the uniqueness hypothesis fails. The cycle property as stated applies only to a unique heaviest edge; here both weight-4 edges can be excluded, and the MST indeed excludes both. With a tie, an exchange argument still shows that some heaviest edge can be excluded, but not that a particular one must be.
+:::
+
+**Problem 3 — Union-find height.** Build a union-find structure on 8 elements using union by rank, linking singletons in pairs and then pairs into quadruples. What is the maximum height, and how many vertices does a rank-2 tree contain?
+
+::: {.solution title="Solution"}
+Link $(0,1),(2,3),(4,5),(6,7)$: four rank-1 trees, each with 2 vertices. Link the roots of the first two: one rank-2 tree with 4 vertices; link the roots of the last two: another rank-2 tree with 4 vertices. All trees have height 2. [](#thm-rank) gives at least $2^2=4$ vertices for rank 2, achieved. Linking the two rank-2 roots creates a rank-3 tree of 8 vertices and height 3.
+:::
+
+**Problem 4 — Dense versus sparse.** A graph has $n=1000$ and $m=5000$. Compare Kruskal's $m\log m$ with Prim's $m\log n$ and state which is smaller by what factor.
+
+::: {.solution title="Solution"}
+$\log_2 m=\log_2 5000\approx 12.29$; $\log_2 n=\log_2 1000\approx 9.97$. Kruskal's sorting term is about $5000\cdot12.29=61{,}450$ comparisons; Prim's heap term is about $5000\cdot9.97=49{,}850$. Prim is smaller by a factor $12.29/9.97\approx1.23$. Both are far below the dense-graph array bound $n^2=10^6$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| MST | Spanning tree of minimum total weight; $n-1$ edges, no cycle. |
+| Cut property | A minimum crossing edge of a cut respectful of $A$ can be added to $A$ and still lie in some MST; unique minimum forces it. |
+| Cycle property | The unique heaviest edge of a cycle lies in no MST. |
+| Kruskal | Sort edges, add when endpoints are in different components; $O(m\log m)$; correctness by the cut property. |
+| Prim | Grow one tree by the minimum crossing edge; $O(m\log n)$ with a heap; correctness by the cut property. |
+| Union-find | Union by rank gives height $O(\log n)$; with path compression, $O(\alpha(n))$ amortised. |
+| Distinct weights | The MST is unique. |
+
+::: {.quiz title="Check: cut property"}
+```json
+{
+  "question": "A cut has crossing edges of weights 2, 5 and 5. Which is guaranteed to be in some MST?",
+  "options": [
+    {"text": "The weight-2 edge", "correct": true, "why": "It is the unique minimum crossing edge, so every MST contains it."},
+    {"text": "Both weight-5 edges", "correct": false, "why": "They are not minima; an MST may contain neither."},
+    {"text": "No edge is guaranteed", "correct": false, "why": "The unique minimum is always safe by the cut property."}
+  ],
+  "hint": "The cut property needs a minimum crossing edge."
+}
+```
+:::
+
+::: {.quiz title="Check: Kruskal"}
+```json
+{
+  "question": "Kruskal considers an edge whose endpoints already have the same representative. What must it do?",
+  "options": [
+    {"text": "Reject it: adding it would create a cycle", "correct": true, "why": "Same component means a path already connects the endpoints."},
+    {"text": "Accept it and merge the components", "correct": false, "why": "Union on the same root does nothing; the edge would add a cycle."},
+    {"text": "Restart the sort", "correct": false, "why": "The order is fixed and the edge is not part of the forest."}
+  ],
+  "hint": "A forest has no cycle."
+}
+```
+:::
+
+::: {.quiz title="Check: union by rank"}
+```json
+{
+  "question": "Why does union by rank bound the height logarithmically?",
+  "options": [
+    {"text": "A rank-r tree has at least 2^r vertices", "correct": true, "why": "Rank increases only when two equal-rank trees merge, doubling the minimum size."},
+    {"text": "Path compression is applied on every union", "correct": false, "why": "The logarithmic bound holds even without compression; compression improves it to α(n)."},
+    {"text": "Each union decreases the number of roots by exactly one", "correct": false, "why": "That bounds the number of unions, not the height."}
+  ],
+  "hint": "Induct on the rank."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Cut property?", "back": "A minimum edge crossing a cut respectful of A can be added to A and still lie in some MST; a unique minimum lies in every MST."},
+    {"front": "Cycle property?", "back": "The unique heaviest edge of a cycle belongs to no MST."},
+    {"front": "Kruskal's correctness idea?", "back": "Each accepted edge is a minimum crossing edge of the cut defined by its component, so the cut property applies."},
+    {"front": "Prim's invariant?", "back": "The chosen tree on S is contained in some MST; the next edge is the minimum crossing (S, V∖S)."},
+    {"front": "Union by rank height bound?", "back": "A rank-r tree has at least 2^r vertices, so height ≤ ⌊log₂ n⌋."},
+    {"front": "Amortised union-find bound?", "back": "O(m α(n)) with union by rank and path compression."},
+    {"front": "When is the MST unique?", "back": "When all edge weights are distinct; ties can admit several MSTs."}
+  ]
+}
+```
+:::

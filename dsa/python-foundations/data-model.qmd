@@ -1,0 +1,371 @@
+---
+title: "Objects, References and the Data Model"
+subtitle: "Names, objects and references in CPython: identity, equality, mutability, aliasing and copy depth as an explicit state machine."
+description: "A precise model of Python's data model, with the aliasing, shallow-copy, deep-copy, default-argument and hash-consistency results that later data structures rely on."
+toc: true
+toc-depth: 2
+---
+
+Python programs manipulate objects through names. A name is not a box that contains a value; it is an entry in a table that maps the name to an object identifier, and several names may map to the same identifier. This distinction determines what assignment, mutation, copying and equality mean, and it explains the failures that recur in hand-written data structures. The page builds an explicit state machine for names and objects, proves the aliasing and copy-depth results from that machine, and records the hash consistency condition that makes dictionaries and sets correct. Familiarity with Python syntax and with the distinction between a function call and a definition is assumed; the call stack itself is developed in [Control Flow, Functions and Scope](control-flow-and-functions.qmd).
+
+## The state machine {#state-machine}
+
+Fix a program at one point between statements. Its state is a pair $(N,H)$: a finite partial map $N$ from names to object identifiers and a finite map $H$ from identifiers to objects. Reference edges are the sequences of identifiers stored inside container objects. Identifiers are abstract; they are not addresses, and two runs need not assign the same identifiers.
+
+::: {.definition #def-state title="Program state"}
+An **object** is a pair $o=(\kappa,v)$ where $\kappa$ is a type and $v$ is a payload. For an immutable scalar such as `int` or `str`, $v$ is a value. For a container such as `list` or `tuple`, $v=(i_0,\dots,i_{k-1})$ is a finite sequence of object identifiers; these are the object's **references**. The heap $H$ maps each identifier to its object. The name table $N$ is a partial map from identifiers-as-names to object identifiers. The state is $(N,H)$; the reference edges are the sequences stored in container payloads.
+:::
+
+The evaluation of an expression returns an object identifier. Evaluating a literal such as `[1, 2]` allocates a fresh list object and fresh integer objects for the elements, then returns the list identifier. Evaluating a name returns $N[\text{name}]$. The statement `x = e` evaluates $e$ to an identifier $i$ and replaces $N[x]$ by $i$; it does not modify any object. The statement `x.append(e)` evaluates `x` to an identifier, follows it to a list object, evaluates `e`, and appends the resulting identifier to that list's payload.
+
+::: {.definition #def-identity title="Identity and equality"}
+For names $a$ and $b$, the expression `a is b` is true exactly when $N[a]=N[b]$. The expression `a == b` invokes the left operand's `__eq__` method (with the right operand as argument); if the method returns `NotImplemented`, Python tries the reflected method, and if neither is defined the default `object.__eq__` compares identity. Equality is therefore a program-defined relation, not a synonym for identity.
+:::
+
+::: {.definition #def-mutable title="Mutability"}
+An object is **mutable** if its payload can change while its identifier stays fixed. Lists, dictionaries and sets are mutable. Integers, strings, tuples and frozensets are immutable: an operation that appears to change one produces a new object and rebinds a name. A tuple is immutable as a container, but its payload may contain identifiers of mutable objects, so the contents reachable through the tuple can still change.
+:::
+
+::: {.proposition #prop-rebind title="Rebinding does not mutate"}
+Let $N$ map $a$ and $b$ to the same object identifier $i$, and let the statement `a = e` evaluate to a fresh identifier $j\neq i$. After the statement, $N[a]=j$ and $N[b]=i$. No object in $H$ changes, so every observation through $b$ is unchanged.
+
+::: {.proof}
+The assignment rule replaces one entry of $N$; it does not write to $H$. The payload of the object at $i$ is therefore identical before and after, and $b$ still denotes $i$. This is why rebinding and mutation must be distinguished in every trace: `a = [3]` detaches the name, while `a.append(3)` changes the shared object.
+:::
+:::
+
+The proposition is the first place where a cost claim also appears. Rebinding is $O(1)$: one name-table entry is replaced. Appending to a list is amortised $O(1)$ in the number of stored references, but may copy the list's storage; that cost is derived in [Built-in Collections and Their Costs](builtin-collections.qmd) and [Amortised Analysis](../analysis/amortized-analysis.qmd).
+
+## Identity, equality and mutability {#identity}
+
+Identity is an equivalence relation on objects: reflexive, symmetric and transitive, because it is equality of identifiers. Equality is reflexive and symmetric only when the class implements it that way. Floating-point NaN is the standard counterexample: `x == x` is false for `x = float('nan')`, so `==` is not reflexive on floats. A class that defines `__eq__` without care can produce non-transitive equality, and a dictionary built on such a relation can return inconsistent results.
+
+::: {.theorem #thm-eq-hash title="Equality implies equal hashes"}
+Let a hash table resolve collisions by chaining, store key $a$ in the bucket determined by `hash(a)`, and let lookup of key $b$ examine the bucket determined by `hash(b)`. If $a==b$ but `hash(a) != hash(b)`, lookup of $b$ cannot find the entry for $a$. Correct lookup for every pair of equal keys therefore requires
+$$
+a==b \quad\Longrightarrow\quad \operatorname{hash}(a)=\operatorname{hash}(b).
+$$
+
+::: {.proof}
+The chained lookup algorithm computes $h(b)$ and examines only the bucket $h(b)$. The entry for $a$ is in the bucket $h(a)$. If the two hashes differ, that bucket is never examined, so the algorithm returns "absent" although an equal key is present. The contrapositive is the requirement: a correct table cannot have equal keys in different buckets. Open addressing starts its probe sequence at $h(b)$ rather than at $h(a)$, so the same requirement is necessary for a uniform guarantee; unequal keys may still collide.
+:::
+:::
+
+Python enforces the condition indirectly. A class that defines `__eq__` and does not define `__hash__` receives `__hash__ = None`, so its instances are unhashable and cannot be dictionary keys or set members. A class that defines both is responsible for keeping them consistent. Mutating an object after using it as a key changes its hash and strands the entry in the wrong bucket; the safe rule is that hashable objects used as keys are immutable with respect to equality and hashing.
+
+::: {.example #ex-alias title="Aliasing and rebinding, exactly"}
+Start with $N=\varnothing$. Execute:
+
+```text
+a = [1, 2]      # allocate list #2 with elements #0, #1; N[a] = #2
+b = a           # N[b] = #2
+a.append(3)     # payload of #2 becomes (#0, #1, #3)
+b[0] = 9        # payload of #2 becomes (#4, #1, #3)
+```
+
+After the four statements, $N[a]=N[b]=\#2$, so `a is b` is true and `a == b` is true; both names print `[9, 2, 3]`. The assignment `b[0] = 9` is a mutation of the shared list, not a rebinding of `b`. If the next statement is `a = [4]`, then $N[a]=\#5$ and $N[b]=\#2$: `a is b` is false and `a == b` is false, while the old list remains reachable through `b`.
+:::
+
+## Aliasing {#aliasing}
+
+::: {.definition #def-alias title="Alias"}
+Two names **alias** when they denote the same object identifier. A name aliases an object stored inside a container when the container's payload contains that object's identifier and the name denotes the same identifier.
+:::
+
+::: {.theorem #thm-alias title="Mutation is visible through every alias"}
+Let $N[a]=N[b]=i$, where $H[i]$ is mutable. If an operation changes the payload of $H[i]$, then every observation of $a$ and of $b$ that reads that payload observes the change. In particular, a function that mutates its argument mutates the caller's object when the caller passes an alias.
+
+::: {.proof}
+By [](#def-alias), both names resolve to the same identifier $i$. Evaluation of `a` and `b` returns $i$ in both cases, and every payload read follows $H[i]$. The mutation rule changes $H[i]$ and leaves $N$ unchanged, so the next read through either name sees the new payload. No copy is made at the call boundary: argument passing binds the callee's parameter name to the caller's identifier, which is the same alias relation.
+:::
+:::
+
+Aliasing is not an error by itself; it is the mechanism by which a function returns a modified structure without copying it. It becomes an error when a caller expects a value semantics and the callee provides reference semantics. The mutable-default pitfall below is the standard instance, and the `list` of lists in [](../arrays-and-hashing/arrays-and-strings.qmd) is another.
+
+## Copy depth {#copy-depth}
+
+::: {.definition #def-copy title="Shallow and deep copy"}
+A **shallow copy** of a container $o$ allocates a new container $o'$ of the same type whose payload is the same sequence of child identifiers as $o$'s payload. A **deep copy** allocates new objects for $o$ and for every container reachable from $o$, preserving the graph structure up to identifier renaming; immutable scalars may be shared. Both operations leave the original unchanged.
+:::
+
+::: {.theorem #thm-copy-depth title="Copy depth determines sharing"}
+Let $o$ be a container with a child $c$ that is itself a container. A shallow copy $o'$ satisfies: the outer containers differ ($o'\neq o$), but the child identifiers are equal, so a mutation of $c$ through $o'$ is visible through $o$. A deep copy $o''$ has a distinct child $c''$ with $c''\neq c$, so a mutation of $c''$ through $o''$ is not visible through $o$. For an acyclic object graph, the deep copy is finite and preserves the graph shape.
+
+::: {.proof}
+The shallow-copy rule copies only the top-level payload, which contains the identifier of $c$; hence the child reference is shared. The deep-copy rule recurses on every child container and allocates a fresh identifier at each visit, so the child of $o''$ is a new object. For acyclicity, the recursion visits each object once and terminates; the memo table that handles repeated references preserves sharing in the copy without creating a cycle.
+:::
+:::
+
+Slicing a list, `list(x)`, `dict(x)`, `set(x)` and `copy.copy(x)` are shallow. `copy.deepcopy(x)` is deep. For a list of integers the distinction is invisible because the elements are immutable; for a list of lists, a list of dictionaries or a graph represented by nested containers, it is the difference between an independent structure and a structure with shared interior nodes.
+
+## Default arguments {#default-arguments}
+
+::: {.theorem #thm-default title="Defaults are evaluated once, at definition"}
+The expression in a default argument is evaluated when the `def` statement executes, and the resulting object identifier is stored in the function object. A call that omits the argument binds the parameter to that same identifier on every call. Consequently a mutable default is shared across calls.
+
+::: {.proof}
+The `def` statement evaluates each default expression in the enclosing scope and constructs a function object whose defaults tuple contains the resulting identifiers. A call binds parameters left to right: supplied arguments use their identifiers, omitted arguments use the stored defaults. Since the stored identifier is reused, mutations of a mutable default are visible to later calls. The fix is to use an immutable sentinel such as `None` and allocate a fresh container inside the body when the argument is the sentinel.
+:::
+:::
+
+This is an aliasing result, not a scoping accident: the default object is created once and every call aliases it. The same rule explains why `functools.partial` binds argument values at construction time and why a loop variable captured by a closure is late-bound while a default argument is early-bound. Closures and the call stack are treated in [Control Flow, Functions and Scope](control-flow-and-functions.qmd).
+
+## The hashing contract {#hashing}
+
+::: {.definition #def-hashable title="Hashable"}
+An object is **hashable** if `hash(x)` returns an integer that is constant for the object's lifetime and if equality is consistent with it as in [](#thm-eq-hash). Instances of a class that defines `__eq__` but not `__hash__` are unhashable; instances of a class that defines neither use identity hash and identity equality.
+:::
+
+The contract has three practical consequences. First, a dictionary key must not change in a way that changes its hash; mutating a list used as a key is impossible because lists are unhashable, but mutating a custom object is possible and silently corrupts the table. Second, `__eq__` must be stable and must agree with `__hash__`; a class that compares by value and hashes by identity violates [](#thm-eq-hash). Third, equal objects must be interchangeable as keys: if `a == b`, then inserting with `a` and looking up with `b` must find the entry, which is exactly the condition proved above.
+
+:::: {.diagram #fig-reference module="dsa/python-foundations/reference-graph" title="Name table, heap and reference edges for preset statement sequences" height="680"}
+The figure runs a preset sequence one statement at a time. Names are drawn in the left column, objects in the right column; an arrow from a name is a binding, and an arrow from a container is an element reference. The alias readout counts groups of names that share an object. The default sequence is `a = [1, 2]; b = a; a.append(3); b[0] = 9`.
+
+::: {.fallback}
+Default sequence, final state: one list object with value `[9, 2, 3]`; names `a` and `b` both bind to it; `a is b` is true and `a == b` is true. The heap also retains the integer objects created by the literals, but no other list is reachable. After the rebinding preset, `a` and `b` refer to different list objects and `a is b` is false.
+:::
+::::
+
+## CPython implementation facts {#cpython-facts}
+
+CPython manages object lifetime with reference counting plus a cyclic garbage collector. Each object carries a count of the references to it; when the count reaches zero the object is deallocated immediately. A group of objects that reference one another can keep every count positive after the external references disappear, so the collector periodically detects unreachable cycles and frees them. `sys.getrefcount(x)` reports the count plus the temporary reference held by the call itself, and `gc.collect()` forces a collection cycle.
+
+These are implementation facts, not language guarantees. The reference count observed at a particular point depends on temporaries, interpreter optimisations and the version; no assertion in this track depends on a count. Small integers and some strings are interned or cached by CPython, so two equal immutable values may or may not have the same identity; identity is tested only for objects whose creation is explicit. The portable statements are the state-machine results above: rebinding replaces a name-table entry, mutation changes a shared object, and copies allocate the objects their definitions require.
+
+## Implementation {#implementation}
+
+The block checks the state-machine claims directly. It uses only the standard library and asserts the alias, copy, default and hash results; no assertion depends on small-integer or string interning, which are implementation details.
+
+```python
+import copy
+
+
+def alias_demo():
+    """Return the final values and identities of the four-statement alias trace."""
+    a = [1, 2]
+    b = a
+    a.append(3)
+    b[0] = 9
+    return a, b, a is b, a == b
+
+
+a, b, same, equal = alias_demo()
+assert a == [9, 2, 3] and b == [9, 2, 3]
+assert same is True and equal is True
+assert a is b
+
+# Rebinding detaches one name; the old object stays alive through the other.
+a = [4]
+assert a == [4] and b == [9, 2, 3]
+assert (a is b) is False and (a == b) is False
+
+# Shallow copy shares nested lists; deep copy does not.
+original = [[1], [2]]
+shallow = copy.copy(original)
+deep = copy.deepcopy(original)
+shallow[0].append(9)
+assert original[0] == [1, 9]
+assert shallow is not original and shallow[0] is original[0]
+assert deep[0] == [1] and deep[0] is not original[0]
+assert deep is not original and deep == [[1], [2]]
+
+# Slicing a list is shallow; slicing an immutable tuple may return the same tuple
+# in CPython, so identity is not asserted for the tuple case.
+sliced = original[:]
+assert sliced is not original and sliced[0] is original[0]
+
+# A tuple is immutable, but a mutable element remains mutable.
+box = [1]
+pair = (box,)
+box.append(2)
+assert pair[0] == [1, 2]
+try:
+    pair[0] = []
+except TypeError:
+    pass
+else:
+    raise AssertionError("tuple item assignment must fail")
+
+# Mutable default: both calls share the same list object.
+def append_bad(value, seen=[]):
+    seen.append(value)
+    return seen
+
+
+first = append_bad(1)
+second = append_bad(2)
+assert first is second and second == [1, 2]
+
+# The sentinel fix allocates a fresh list per call.
+def append_good(value, seen=None):
+    if seen is None:
+        seen = []
+    seen.append(value)
+    return seen
+
+
+assert append_good(1) == [1]
+assert append_good(2) == [2]
+assert append_good(1) is not append_good(2)
+
+# Equality and hashing must agree for dictionary keys.
+class Key:
+    def __init__(self, value):
+        self.value = value
+
+    def __eq__(self, other):
+        return isinstance(other, Key) and self.value == other.value
+
+    def __hash__(self):
+        return hash(self.value)
+
+
+table = {Key(7): "seven"}
+assert table[Key(7)] == "seven"
+assert Key(7) == Key(7) and hash(Key(7)) == hash(Key(7))
+
+
+class BadKey:
+    def __init__(self, value):
+        self.value = value
+
+    def __eq__(self, other):
+        return isinstance(other, BadKey) and self.value == other.value
+
+
+assert BadKey.__hash__ is None
+try:
+    hash(BadKey(7))
+except TypeError:
+    pass
+else:
+    raise AssertionError("a class with __eq__ and no __hash__ must be unhashable")
+
+# Mutating a key after insertion changes its hash and strands the entry.
+mutable_key = Key(1)
+table = {mutable_key: "one"}
+mutable_key.value = 2
+assert hash(mutable_key) == hash(2)
+assert table.get(mutable_key) is None
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Mutable default.** `def f(x, acc=[])` reuses one list for every call. The second call sees the first call's mutations. The failure is silent because the signature looks like a fresh empty list.
+:::
+
+::: {.pitfall}
+**Shallow copy of nested structures.** `grid = [[0] * 3] * 3` creates one inner list and three references to it; writing `grid[1][1] = 1` changes all three rows. The same happens with `copy.copy` on a list of lists.
+:::
+
+::: {.pitfall}
+**Equality without hash.** A class that defines `__eq__` but not `__hash__` is unhashable. If it inherits a hash from a base class whose equality differs, equal objects can land in different buckets and dictionary lookup fails.
+:::
+
+::: {.pitfall}
+**Mutating a key.** A custom key that changes a field used by `__eq__` or `__hash__` after insertion is no longer findable under the new value. The dictionary still holds the entry, but the probe reaches a different bucket.
+:::
+
+::: {.pitfall}
+**Identity assumptions.** `a is b` for two equal integers or strings may be true because of interning, but interning is a CPython implementation detail and must not be used as a semantic guarantee. Equality is the portable test.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Trace a tuple alias.** Start with `a = [1]`, `t = (a,)`, `a.append(2)`. Give the value of `t`, the truth of `t[0] is a`, and the effect of `t[0].append(3)`.
+
+::: {.solution title="Solution"}
+The tuple payload contains the identifier of the list, so `t == ([1, 2],)` and `t[0] is a` is true. `t[0].append(3)` mutates the list through the tuple reference, giving `a == [1, 2, 3]` and `t == ([1, 2, 3],)`. The tuple itself is unchanged: its payload still contains the same list identifier.
+:::
+
+**Problem 2 — Shallow copy of a matrix.** Let `m = [[1, 2], [3, 4]]` and `c = m[:]`. After `c[0][0] = 9` and `c[1] = [5, 6]`, give `m` and `c` and state which assignments were visible through the original.
+
+::: {.solution title="Solution"}
+`c[0][0] = 9` mutates the inner list shared by `m` and `c`, so `m[0]` becomes `[9, 2]`. `c[1] = [5, 6]` replaces the second top-level entry of `c` only, so `m[1]` remains `[3, 4]`. The final values are `m == [[9, 2], [3, 4]]` and `c == [[9, 2], [5, 6]]`.
+:::
+
+**Problem 3 — Default cache.** A function `memo(n, cache={})` stores `cache[n] = n * n` and returns the cache. Explain the observable result of `memo(2)`, then `memo(3)`, and give the corrected signature and body.
+
+::: {.solution title="Solution"}
+The first call returns `{2: 4}` and binds the shared default dictionary. The second call receives the same dictionary and returns `{2: 4, 3: 9}`. The corrected form uses `cache=None`, allocates `{}` when `cache is None`, and returns the new dictionary; each call without an explicit cache then starts empty. A caller that wants sharing passes the same dictionary explicitly.
+:::
+
+**Problem 4 — Hash consistency.** A class stores `name` and defines `__eq__` by case-insensitive comparison but `__hash__` as `hash(self.name)`. Give two equal instances with different hashes.
+
+::: {.solution title="Solution"}
+`Key("Ada")` and `Key("ada")` compare equal under case folding, but `hash("Ada")` and `hash("ada")` differ in general. The class violates [](#thm-eq-hash). A consistent implementation hashes a canonical form, for example `hash(self.name.casefold())`, so equal keys receive equal hashes.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| State | $(N,H)$: names map to object identifiers; containers store child identifiers. |
+| Identity | `a is b` iff both names map to the same identifier. |
+| Equality | `a == b` calls `__eq__`; the default compares identity. |
+| Rebinding | `a = e` replaces one name-table entry; no object changes. |
+| Aliasing | Names that share an identifier observe each other's mutations. |
+| Shallow copy | New outer container, shared child identifiers; nested mutation is visible through the original. |
+| Deep copy | New containers for the whole reachable graph, preserving shape; nested mutation is independent. |
+| Defaults | Evaluated once at definition; a mutable default is shared by every call. |
+| Hash contract | $a==b$ requires `hash(a)==hash(b)`; `__eq__` without `__hash__` makes instances unhashable. |
+
+::: {.quiz title="Check: identity and equality"}
+```json
+{
+  "question": "After `a = [1, 2]; b = a; b.append(3)`, which statement is true?",
+  "options": [
+    {"text": "`a == [1, 2, 3]` and `a is b`", "correct": true, "why": "Both names denote the same list object, which was mutated in place."},
+    {"text": "`a == [1, 2]` and `a is not b`", "correct": false, "why": "Assignment binds the same identifier; it does not copy the list."},
+    {"text": "`a == [1, 2, 3]` but `a is not b`", "correct": false, "why": "The two names were never separated by a rebinding or a copy."}
+  ],
+  "hint": "Assignment copies the reference, not the object."
+}
+```
+:::
+
+::: {.quiz title="Check: shallow copy"}
+```json
+{
+  "question": "`m = [[1], [2]]; c = m[:]; c[0].append(9)`. What is `m`?",
+  "options": [
+    {"text": "`[[1, 9], [2]]`", "correct": true, "why": "Slicing copies the outer list but shares the inner list objects."},
+    {"text": "`[[1], [2]]`", "correct": false, "why": "That would require a deep copy of the inner lists."},
+    {"text": "`[[9], [2]]`", "correct": false, "why": "append adds to the inner list; it does not replace its first element."}
+  ],
+  "hint": "A slice copies one level."
+}
+```
+:::
+
+::: {.quiz title="Check: hashing"}
+```json
+{
+  "question": "A class defines `__eq__` by value but no `__hash__`. What happens when an instance is used as a dict key?",
+  "options": [
+    {"text": "TypeError: the instance is unhashable", "correct": true, "why": "Python sets __hash__ = None when a class defines __eq__ without __hash__."},
+    {"text": "It is hashed by identity", "correct": false, "why": "Identity hashing is the default only when neither __eq__ nor __hash__ is defined."},
+    {"text": "It is hashed by value automatically", "correct": false, "why": "Python does not derive a hash from __eq__."}
+  ],
+  "hint": "Check `BadKey.__hash__` after defining `__eq__`."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "What does a name store?", "back": "A reference (object identifier), not the object's value."},
+    {"front": "Difference between `is` and `==`?", "back": "`is` compares identifiers; `==` invokes `__eq__` and compares program-defined values."},
+    {"front": "What does `a = b` do?", "back": "Binds the name `a` to the identifier currently bound to `b`; no object is copied."},
+    {"front": "Shallow copy of a list of lists?", "back": "A new outer list whose elements are the same inner list objects."},
+    {"front": "Deep copy of a list of lists?", "back": "New outer and inner list objects; mutations do not cross between original and copy."},
+    {"front": "When is a default argument evaluated?", "back": "Once, when the `def` statement runs; every omitted argument uses that same object."},
+    {"front": "State the hash consistency condition.", "back": "If a == b then hash(a) == hash(b); unequal keys may collide."},
+    {"front": "Why are tuples only shallowly immutable?", "back": "The tuple's payload cannot change, but it may reference mutable objects whose contents can change."}
+  ]
+}
+```
+:::

@@ -1,0 +1,490 @@
+---
+title: "Dynamic Arrays and Hash Tables in Python"
+subtitle: "A resizing array and an open-addressing mapping implemented against Python's protocols, with invariants, seeded oracle checks and counter-based costs."
+description: "DynamicArray with capacity doubling and a MutableMapping hash table with tombstones: the engineering choices, the invariants, and the built-ins a practitioner should use instead."
+toc: true
+toc-depth: 2
+---
+
+This page implements the two structures of the section in Python: a dynamic array with capacity doubling and an open-addressing hash map with linear probing and tombstones. The implementations are study references, not replacements for `list` and `dict`; the last section states which built-in to use and why. The cost model is the one CPython documents for its containers: $O(1)$ average for a `dict` lookup and $O(1)$ amortised for `list.append`, with the worst cases stated separately. The doubling argument is proved here and developed further in [Amortised Analysis](../analysis/amortized-analysis.qmd); the hash analysis is in [Hash Tables](hash-tables.qmd).
+
+## What the protocols require {#protocols}
+
+::: {.definition #def-dynarray title="Dynamic array invariant"}
+A `DynamicArray` has a Python list `_data` of length $c$ (the capacity) and an integer `_n` with $0\le n\le c$. The logical contents are `_data[0:n]`; positions `n..c-1` are unused. The invariant is
+$$
+0\le n\le c,\qquad \texttt{len(self)}=n,\qquad \texttt{self[i]}=\texttt{\_data[i]}\ \text{for }0\le i<n.
+$$
+When `n == c`, `append` allocates a new block of capacity $2c$ (or $1$ if $c=0$), copies the $n$ live values, and then writes the new value.
+:::
+
+::: {.definition #def-mapping title="Open-addressing map invariant"}
+A `HashMap` stores `(key, value)` pairs in `_slots`, a list of length $m$ whose entries are either a pair, `_EMPTY`, or `_TOMB`. `_size` counts live pairs and `_tomb` counts tombstones. The invariants are:
+
+1. `_size` equals the number of live pairs and equals the number of keys yielded by iteration;
+2. every live key is found by the probe sequence starting at `hash(key) % m`;
+3. `_size + _tomb` equals the number of non-empty slots;
+4. the table is rehashed before `_size / m` exceeds the configured load threshold.
+:::
+
+Python's data model supplies the syntax: `len(x)` calls `__len__`, `x[k]` calls `__getitem__`, `x[k] = v` calls `__setitem__`, `del x[k]` calls `__delitem__`, `for k in x` calls `__iter__`, and `k in x` uses `__contains__` when defined, otherwise `__iter__` or `__getitem__`. `collections.abc.MutableMapping` implements `get`, `pop`, `popitem`, `update`, `setdefault`, `keys`, `values` and `items` from the five abstract methods, so a correct `HashMap` gets the whole mapping interface. `collections.abc.MutableSequence` would similarly supply `append`, `extend`, `pop` and `remove` for the array, but the page implements them explicitly to count moves.
+
+## Amortised growth {#growth}
+
+::: {.theorem #thm-doubling title="Doubling gives constant amortised append"}
+Start with capacity $1$ and double whenever an append finds the array full. A sequence of $n$ appends performs fewer than $2n$ element copies in total, so the amortised cost per append is $O(1)$.
+
+::: {.proof title="Proof by charging"}
+Number the growth events. When capacity is $c$, a growth copies exactly $c$ elements and produces capacity $2c$. Capacities are $1,2,4,\dots,2^{k}$ for the last growth before $n$ appends, and the total copies are
+$$
+1+2+4+\cdots+2^{k}=2^{k+1}-1<2n.
+$$
+Each append also writes its own value once, so the total work is at most $3n$ writes and reads, i.e. $O(n)$ for $n$ appends. Dividing by $n$ gives $O(1)$ amortised. The bound is not a per-operation worst case: a single append that triggers growth costs $\Theta(n)$.
+:::
+:::
+
+With a starting capacity of $4$ the same geometric sum is $4+8+\cdots+2^k<2n$ for $n\ge4$. The implementation below uses `list` for `_data` and therefore inherits CPython's own over-allocation as well; the explicit `_capacity` is the capacity the page's algorithm reasons about, not `sys.getsizeof`.
+
+::: {.proposition #proposition-insert title="Insertion and deletion costs"}
+In a `DynamicArray` with $n$ live elements:
+
+- `append(x)` costs $O(1)$ amortised and $O(n)$ in the growth step;
+- `pop()` at the end costs $O(1)$;
+- `insert(i, x)` shifts $n-i$ elements and costs $\Theta(n-i)$;
+- `pop(i)` for $i<n-1$ shifts $n-i-1$ elements and costs $\Theta(n-i)$;
+- `x[i]` and `x[i] = v` cost $O(1)$ after the bounds and negative-index normalisation.
+:::
+
+## The hash map {#hash-map}
+
+The map uses linear probing with tombstones, doubling at load $2/3$. A lookup starts at `hash(key) % m` and scans forward until it finds the key or an empty slot; tombstones are skipped. Insertion records the first tombstone on the path, continues to an empty slot to prove the key absent, and then reuses the tombstone. Deletion marks the slot `_TOMB`. When `(_size + _tomb) / m` exceeds $3/4$, or `_size / m` exceeds $2/3$, the table doubles and reinserts every live pair, which clears the tombstones. Under the uniform hashing model of [Hash Tables](hash-tables.qmd), an unsuccessful search at load $\alpha$ costs at most $1/(1-\alpha)$ expected probes; at $\alpha=2/3$ that is $3$. The implementation's `probes` counter measures actual probes, not that expectation.
+
+::: {.proposition #proposition-rehash title="Rehash cost"}
+If the table doubles whenever the load reaches a fixed constant $\beta<1$, a sequence of $n$ insertions performs $O(n)$ rehash insertions and $O(n)$ expected probes in total.
+
+::: {.proof title="Sketch"}
+The argument is [](#thm-doubling) applied to slots: each rehash moves $m$ live pairs and the next rehash occurs only after $\Theta(m)$ further insertions, so the geometric sum of moved pairs is $O(n)$. Each moved pair costs $O(1)$ expected probes in the new table by [Hash Tables](hash-tables.qmd), and each ordinary insertion costs the same.
+:::
+:::
+
+## Worked example {#example}
+
+**Dynamic array.** Starting at capacity $4$, appending $1,\dots,9$ produces capacities
+$$
+4,4,4,4,8,8,8,8,16,16,\dots
+$$
+for the initial state plus the nine appends. The growth at the fifth append copies $4$ elements and the growth at the ninth copies $8$, so the total copy count is $12$; the final size is $9$ and the final capacity is $16$. An `insert(0, 9)` into `[1,2,3,4]` shifts four elements; an `insert(2, 9)` shifts two.
+
+**Hash map.** With capacity $7$ and load threshold $1$, inserting $10,22,31,4,15,28,17$ gives slots
+$$
+0:28,\;1:22,\;2:15,\;3:10,\;4:31,\;5:4,\;6:17.
+$$
+Deleting $31$ leaves a tombstone at slot $4$; looking up $17$ probes $3,4,5,6$ (four probes) and finds it, while $31$ is absent after scanning to the end. Rehashing into $14$ slots before inserting the next key clears the tombstone and reinserts the six live keys.
+
+## Diagram {#diagram}
+
+:::: {.diagram #fig-dynamic module="dsa/arrays-and-hashing/dynamic-trace" title="DynamicArray capacity and HashMap slots under one seeded sequence" height="640"}
+A seeded sequence of appends, inserts and pops drives both structures. The left panel shows the array's capacity cells, its size and its cumulative element moves; the right panel shows the map's slots, tombstones and probe path. Each panel has its own step control.
+
+::: {.fallback}
+Seed 3, starting capacity 4: the array reaches capacity 8 or 16 depending on the generated sequence, with the move counter equal to the sum of copied lengths at each growth plus shifted elements at each insert. The map starts at capacity 4 and doubles at load 1/2; every frame's live keys equal the result of replaying the same puts and deletes in a `dict`.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+from collections.abc import Iterator, MutableMapping
+import random
+
+
+class DynamicArray:
+    """A resizing array with explicit capacity, length and element-move counter."""
+
+    def __init__(self, capacity: int = 4) -> None:
+        self._data: list[int] = [0] * max(1, capacity)
+        self._n = 0
+        self._capacity = max(1, capacity)
+        self.moves = 0
+        self.resizes = 0
+
+    def __len__(self) -> int:
+        return self._n
+
+    def __getitem__(self, index: int) -> int:
+        if index < 0:
+            index += self._n
+        if not 0 <= index < self._n:
+            raise IndexError("DynamicArray index out of range")
+        return self._data[index]
+
+    def __setitem__(self, index: int, value: int) -> None:
+        if index < 0:
+            index += self._n
+        if not 0 <= index < self._n:
+            raise IndexError("DynamicArray assignment out of range")
+        self._data[index] = value
+
+    def __iter__(self) -> Iterator[int]:
+        for i in range(self._n):
+            yield self._data[i]
+
+    def _grow(self) -> None:
+        old = self._data[:self._n]
+        self._capacity *= 2
+        self._data = old + [0] * (self._capacity - self._n)
+        self.moves += self._n
+        self.resizes += 1
+
+    def append(self, value: int) -> None:
+        if self._n == self._capacity:
+            self._grow()
+        self._data[self._n] = value
+        self._n += 1
+
+    def pop(self, index: int = -1) -> int:
+        if self._n == 0:
+            raise IndexError("pop from empty DynamicArray")
+        if index < 0:
+            index += self._n
+        if not 0 <= index < self._n:
+            raise IndexError("pop index out of range")
+        value = self._data[index]
+        for i in range(index, self._n - 1):
+            self._data[i] = self._data[i + 1]
+        self.moves += self._n - index - 1
+        self._n -= 1
+        return value
+
+    def insert(self, index: int, value: int) -> None:
+        if index < 0:
+            index = max(0, index + self._n)
+        if index > self._n:
+            index = self._n
+        if self._n == self._capacity:
+            self._grow()
+        for i in range(self._n, index, -1):
+            self._data[i] = self._data[i - 1]
+        self._data[index] = value
+        self.moves += self._n - index
+        self._n += 1
+
+    def check_invariants(self) -> None:
+        assert 0 <= self._n <= self._capacity
+        assert self._capacity == len(self._data)
+        assert self._capacity >= 1
+        assert list(self) == self._data[:self._n]
+
+    def __repr__(self) -> str:
+        return f"DynamicArray({list(self)!r}, capacity={self._capacity})"
+
+
+_EMPTY = object()
+_TOMB = object()
+
+
+class HashMap(MutableMapping):
+    """Open addressing with linear probing, tombstones and doubling."""
+
+    def __init__(self, capacity: int = 8, max_load: float = 2 / 3) -> None:
+        self._slots: list[object] = [_EMPTY] * max(2, capacity)
+        self._size = 0
+        self._tomb = 0
+        self.max_load = max_load
+        self.probes = 0
+        self.rehashes = 0
+
+    def __len__(self) -> int:
+        return self._size
+
+    def _find(self, key: object) -> tuple[bool, int, int]:
+        start = hash(key) % len(self._slots)
+        first_tomb = -1
+        for step in range(len(self._slots)):
+            index = (start + step) % len(self._slots)
+            self.probes += 1
+            slot = self._slots[index]
+            if slot is _EMPTY:
+                return False, -1, first_tomb if first_tomb >= 0 else index
+            if slot is _TOMB:
+                if first_tomb < 0:
+                    first_tomb = index
+                continue
+            k, _ = slot
+            if k == key:
+                return True, index, index
+        return False, -1, first_tomb
+
+    def _rehash(self, capacity: int) -> None:
+        live = [slot for slot in self._slots if slot is not _EMPTY and slot is not _TOMB]
+        self._slots = [_EMPTY] * capacity
+        self._size = 0
+        self._tomb = 0
+        self.rehashes += 1
+        for key, value in live:
+            self[key] = value
+
+    def __getitem__(self, key: object) -> object:
+        found, index, _ = self._find(key)
+        if not found:
+            raise KeyError(key)
+        return self._slots[index][1]
+
+    def __setitem__(self, key: object, value: object) -> None:
+        if (self._size + 1) / len(self._slots) > self.max_load or self._tomb > len(self._slots) // 2:
+            self._rehash(len(self._slots) * 2)
+        found, index, target = self._find(key)
+        if found:
+            self._slots[index] = (key, value)
+            return
+        was_tomb = self._slots[target] is _TOMB
+        self._slots[target] = (key, value)
+        if was_tomb:
+            self._tomb -= 1
+        self._size += 1
+
+    def __delitem__(self, key: object) -> None:
+        found, index, _ = self._find(key)
+        if not found:
+            raise KeyError(key)
+        self._slots[index] = _TOMB
+        self._tomb += 1
+        self._size -= 1
+
+    def __iter__(self) -> Iterator[object]:
+        for slot in self._slots:
+            if slot is not _EMPTY and slot is not _TOMB:
+                yield slot[0]
+
+    def check_invariants(self) -> None:
+        live = [slot for slot in self._slots if slot is not _EMPTY and slot is not _TOMB]
+        assert self._size == len(live)
+        assert self._tomb == sum(1 for slot in self._slots if slot is _TOMB)
+        assert len(self) == self._size
+        for key, _ in live:
+            found, index, _ = self._find(key)
+            assert found and self._slots[index][0] == key
+
+
+# --- DynamicArray exact growth ----------------------------------------------------------
+arr = DynamicArray(4)
+for value in range(1, 10):
+    arr.append(value)
+assert list(arr) == list(range(1, 10))
+assert arr._capacity == 16
+assert arr.moves == 4 + 8
+assert arr.resizes == 2
+assert arr[0] == 1 and arr[-1] == 9
+assert arr.pop() == 9 and len(arr) == 8
+arr.insert(0, 99)
+assert list(arr)[:3] == [99, 1, 2]
+assert arr.moves == 12 + 8
+arr.check_invariants()
+
+# --- DynamicArray against list on seeded operations ------------------------------------
+rng = random.Random(99)
+for trial in range(6):
+    mine = DynamicArray(2)
+    oracle: list[int] = []
+    for step in range(200):
+        op = rng.randrange(4)
+        if op == 0:
+            value = rng.randint(-50, 50)
+            mine.append(value)
+            oracle.append(value)
+        elif op == 1 and oracle:
+            index = rng.randrange(len(oracle))
+            assert mine.pop(index) == oracle.pop(index)
+        elif op == 2:
+            index = rng.randrange(len(oracle) + 1)
+            value = rng.randint(-50, 50)
+            mine.insert(index, value)
+            oracle.insert(index, value)
+        else:
+            if oracle:
+                index = rng.randrange(len(oracle))
+                assert mine[index] == oracle[index]
+        mine.check_invariants()
+        assert list(mine) == oracle
+
+# --- HashMap exact layout and tombstone -------------------------------------------------
+mp = HashMap(7, max_load=1.0)
+for key in [10, 22, 31, 4, 15, 28, 17]:
+    mp[key] = key
+assert [slot[0] if isinstance(slot, tuple) else None for slot in mp._slots] == [28, 22, 15, 10, 31, 4, 17]
+assert mp[17] == 17
+before = mp.probes
+assert mp[17] == 17
+assert mp.probes - before == 4
+del mp[31]
+assert mp._tomb == 1
+assert mp[17] == 17
+try:
+    mp[31]
+    raise AssertionError("31 should be absent")
+except KeyError:
+    pass
+mp.check_invariants()
+assert isinstance(mp, MutableMapping)
+assert dict(mp) == {10: 10, 22: 22, 4: 4, 15: 15, 28: 28, 17: 17}
+
+# --- HashMap against dict on seeded operations -----------------------------------------
+for trial in range(8):
+    table = HashMap(5)
+    oracle_map: dict[int, int] = {}
+    for step in range(300):
+        key = rng.randrange(60)
+        action = rng.randrange(3)
+        if action == 0:
+            value = rng.randrange(1000)
+            table[key] = value
+            oracle_map[key] = value
+        elif action == 1:
+            try:
+                assert table[key] == oracle_map[key]
+            except KeyError:
+                assert key not in oracle_map
+        else:
+            try:
+                del table[key]
+                assert key in oracle_map
+                del oracle_map[key]
+            except KeyError:
+                assert key not in oracle_map
+        table.check_invariants()
+        assert dict(table) == oracle_map
+    assert 0 < len(table) <= len(table._slots)
+    assert table._size + table._tomb <= len(table._slots)
+
+# --- amortised copy bound ---------------------------------------------------------------
+big = DynamicArray(1)
+for value in range(1000):
+    big.append(value)
+assert big.moves < 2 * 1000
+assert big._capacity >= 1000
+
+# --- documented built-in behaviour is not asserted as a worst case ----------------------
+d: dict[int, int] = {}
+for key in range(100):
+    d[key] = key
+assert list(d.keys()) == list(range(100))       # insertion order, a language guarantee
+assert len(d) == 100
+```
+
+## Which built-in to use {#builtins}
+
+`list` is the correct dynamic array for almost all Python code: `append` is amortised $O(1)$, indexing is $O(1)$, slicing copies, and the implementation is C-level and battle-tested. `dict` is the correct mapping: average $O(1)$ lookup and insertion, guaranteed insertion order since Python 3.7, and a C implementation with an adaptive probing scheme. `DynamicArray` and `HashMap` here exist to expose the mechanism and the invariants; they are slower by a large constant and their `HashMap` yields keys in slot order rather than insertion order.
+
+| Task | Use | Avoid |
+|:--|:--|:--|
+| Growable sequence | `list` | repeated `list.insert(0, x)` for a queue |
+| LIFO stack | `list` with `append`/`pop` | a linked list with per-node allocation |
+| FIFO queue | `collections.deque` | `list.pop(0)` (quadratic) |
+| Mapping | `dict` | a hand-written open-addressing table unless tombstones and rehashing are understood |
+| Membership | `set`/`frozenset` | repeated `in list` scans |
+| Counting | `collections.Counter` | a manual `dict` count loop |
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Negative indexing and empty arrays.** `DynamicArray[-1]` must normalise by adding `len`; on an empty array the normalised index is still negative and must raise `IndexError`, not read `_data[-1]`. The same rule applies to `pop(-1)`.
+:::
+
+::: {.pitfall}
+**Inserting past the end.** `insert(index, value)` with `index > len` must clamp to `len` rather than write beyond the live prefix; negative indices normally count from the end, but an index below `-len` clamps to $0$. Writing at `_data[n]` without growing is an `IndexError`.
+:::
+
+::: {.pitfall}
+**Deleting the last live key.** A `HashMap` that shrinks on every deletion can thrash: delete, shrink, insert, grow. Shrink only at a much lower load threshold, or not at all; the page never shrinks.
+:::
+
+::: {.pitfall}
+**Mutating during iteration.** `for key in mp:` walks the slot array; inserting or deleting inside the loop can revisit or skip slots. `dict` raises `RuntimeError: dictionary changed size during iteration`; the hand-written map does not detect it, so take a snapshot (`list(mp)`) before mutating.
+:::
+
+::: {.pitfall}
+**Unhashable or mutable keys.** A key must have a stable `__hash__` and an equality consistent with it. A list key raises `TypeError`; a custom object whose hash depends on mutable state becomes unreachable after the state changes.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Capacity after appends.** Starting from capacity $1$, how many copies does $100$ appends perform, and what is the final capacity?
+
+::: {.solution title="Solution"}
+Growth occurs at sizes $1,2,4,8,16,32,64$, copying $1+2+4+8+16+32+64=127$ elements, and the final capacity is $128$. The total is less than $2\cdot100=200$, as [](#thm-doubling) predicts; the final capacity is the smallest power of two at least $100$.
+:::
+
+**Problem 2 — Insert cost.** A `DynamicArray` has $n=10$ elements and capacity $16$. Give the element moves for `insert(3, x)` and for `pop(0)`, and the resulting capacities.
+
+::: {.solution title="Solution"}
+`insert(3, x)` shifts indices $3,\dots,9$, i.e. $7$ moves, and does not grow (size becomes $11\le16$). `pop(0)` shifts $9$ elements and also does not shrink, so capacity stays $16$. Both are $\Theta(n)$; only appends and pops at the end are $O(1)$ amortised.
+:::
+
+**Problem 3 — Tombstone count.** A map has capacity $16$, $10$ live keys and $3$ tombstones. What is the load factor, the occupied fraction, and what does the implementation do on the next insertion?
+
+::: {.solution title="Solution"}
+Load factor $10/16=0.625$; occupied fraction $(10+3)/16=0.8125$. The next insertion would make `_size=11`, load $11/16=0.6875>2/3$, so the map doubles to $32$ and reinserts the $10$ live keys, clearing the tombstones before inserting the new key. The occupied threshold $3/4$ is also exceeded, so either condition triggers the rehash.
+:::
+
+**Problem 4 — Why a `dict` is not a hash table with chaining.** Give two observable differences between the page's `HashMap` and CPython's `dict`.
+
+::: {.solution title="Solution"}
+The page's map yields keys in slot order, while `dict` preserves insertion order; and deletion in the page's map leaves a tombstone until a rehash, while `dict` compacts its entries. A third difference is that `dict` uses a C-level open-addressing scheme with a different probe sequence, not the linear probing implemented here.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| DynamicArray invariant | $0\le n\le c$, `_data[0:n]` is the logical contents. |
+| Growth | double when full; total copies $<2n$; amortised $O(1)$ per append. |
+| Insert/pop middle | shifts $\Theta(n-i)$ elements. |
+| HashMap invariant | size equals live pairs; every live key is findable; size + tombstones equals occupied slots. |
+| Deletion | mark `_TOMB`; never set empty while a later probe may need the chain. |
+| Rehash | double before load $2/3$ or when tombstones exceed half the slots; clears tombstones. |
+| Built-ins | `list` and `dict` for production; `collections.deque` for queues. |
+
+::: {.quiz title="Check: amortised growth"}
+```json
+{
+  "question": "Starting at capacity 1, appending 8 values copies how many elements in total?",
+  "options": [
+    {"text": "7", "correct": true, "why": "Growth at sizes 1, 2 and 4 copies 1 + 2 + 4 = 7; the capacity sequence is 1,2,4,8."},
+    {"text": "8", "correct": false, "why": "That counts the values appended, not the old elements copied at each growth."},
+    {"text": "15", "correct": false, "why": "15 is the sum 1+2+4+8, which would include a growth to 16 that eight appends do not trigger."}
+  ],
+  "hint": "Growth copies exactly the old capacity before doubling."
+}
+```
+:::
+
+::: {.quiz title="Check: tombstones"}
+```json
+{
+  "question": "What happens if `__delitem__` writes `_EMPTY` instead of `_TOMB`?",
+  "options": [
+    {"text": "A later probe can stop early and miss a key beyond the deleted slot", "correct": true, "why": "Empty terminates the probe sequence; keys inserted after the deleted one may lie past it."},
+    {"text": "The table immediately raises KeyError for all missing keys", "correct": false, "why": "The failure is unreachable live keys, not a change in the exception type."},
+    {"text": "The size counter becomes negative", "correct": false, "why": "The size is decremented correctly; the probe-chain invariant is what breaks."}
+  ],
+  "hint": "Think about three keys that hash to the same slot."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "DynamicArray invariant?", "back": "0 ≤ n ≤ c and the logical contents are _data[0:n]."},
+    {"front": "Total copies for n appends with doubling?", "back": "Fewer than 2n; growth copies 1+2+4+…+2^k = 2^(k+1)−1."},
+    {"front": "Cost of insert in the middle?", "back": "Θ(n−i) element shifts."},
+    {"front": "HashMap deletion marker?", "back": "_TOMB, skipped by searches and reused only after scanning to an empty slot."},
+    {"front": "When does the page's map rehash?", "back": "When (size+1)/m > 2/3 or tombstones > m/2; it doubles and reinserts live keys."},
+    {"front": "Which abstract base gives the mapping API?", "back": "collections.abc.MutableMapping; five methods supply get, pop, update, items and more."},
+    {"front": "Production choices?", "back": "list for sequences, dict for mappings, collections.deque for FIFO."},
+    {"front": "Does dict guarantee insertion order?", "back": "Yes, since Python 3.7 it is a language guarantee."}
+  ]
+}
+```
+:::

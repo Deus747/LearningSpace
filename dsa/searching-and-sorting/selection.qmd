@@ -1,0 +1,392 @@
+---
+title: "Selection and Quickselect"
+subtitle: "Order statistics by partitioning: expected-linear quickselect and the deterministic median-of-medians recurrence with the 7n/10 bound."
+description: "The selection problem, Lomuto partitioning, the expected-linear quickselect proof, and the full worst-case median-of-medians recurrence, with exact traces and Python."
+toc: true
+toc-depth: 2
+---
+
+Selection asks for the element of a given rank in an unsorted array: the minimum, the maximum, the median, or the $k$-th smallest. Sorting solves it in $\Theta(n\log n)$, but the order-statistic problem has lower information content than sorting and admits linear-time algorithms. This page derives quickselect's expected linear cost from its partition recurrence, proves the deterministic median-of-medians bound with groups of five, and compares the two methods. The array is 0-indexed here and ranks are 0-based unless stated; a rank $k$ means the element that would sit at index $k$ after sorting, so $k=0$ is the minimum and $k=n-1$ the maximum. The partition is the same Lomuto scheme used in [](comparison-sorts.qmd); the cost model counts key comparisons and swaps.
+
+## Definitions {#definitions}
+
+::: {.definition #def-order-stat title="Order statistic and selection"}
+For a multiset of $n$ values and an integer $k\in\{0,\dots,n-1\}$, the **$k$-th order statistic** is the value at index $k$ of the nondecreasing sorted order. The **selection problem** takes an array and $k$ and returns that value without necessarily sorting the array.
+:::
+
+::: {.definition #def-partition-select title="Lomuto partition around a pivot"}
+For a subarray $a[lo..hi]$ and pivot $p=a_{hi}$, the partition rewrites the subarray so that some index $q$ satisfies $a_q=p$, every element of $a_{lo..q-1}$ is at most $p$, and every element of $a_{q+1..hi}$ is greater than $p$. The value $q$ is the **pivot rank** within the subarray. The partition of [](comparison-sorts.qmd) performs exactly $hi-lo$ comparisons.
+:::
+
+::: {.definition #def-quickselect title="Quickselect"}
+Quickselect partitions the active range. If the pivot index equals $k$, it returns the pivot. If $k<q$, it repeats on $a[lo..q-1]$; otherwise it repeats on $a[q+1..hi]$. Only one side is processed, which is the difference from quicksort.
+:::
+
+## Quickselect {#quickselect}
+
+::: {.theorem #thm-quickselect-correct title="Quickselect correctness"}
+Quickselect returns the $k$-th order statistic. Every iteration maintains the invariant that the requested rank lies in the active range and that every element outside the range is already known to be on the correct side of it.
+
+::: {.proof title="Proof by loop invariant"}
+Let the active range be $[lo,hi]$ and let $S$ be the multiset of its elements. The invariant is: the answer is the $(k-lo)$-th smallest element of $S$, and every element outside $[lo,hi]$ is either smaller than all elements that can still be the answer or larger than all of them, so discarding it is safe.
+
+Initially the range is the whole array, so the answer is the $k$-th smallest element. After a partition with pivot index $q$, the elements left of $q$ are at most $a_q$ and the elements right of $q$ are greater than $a_q$. If $q=k$, the pivot is the answer. If $k<q$, the answer lies among the $q-lo$ elements left of $q$, and its rank within that subarray is $k-lo$; every element to the right is larger than the pivot and hence larger than the answer. If $k>q$, the answer lies to the right with rank $k-q-1$. The loop strictly shrinks the range, so it terminates, and at termination the pivot index equals $k$ and the returned value is the order statistic.
+:::
+:::
+
+The expected cost depends on the pivot rank. A random pivot is equally likely to have any rank, and only the larger side is recursed into.
+
+::: {.theorem #thm-quickselect-expected title="Expected linear time of quickselect"}
+With a uniformly random pivot (or, equivalently, a uniformly random input permutation and the last element as pivot), the expected number of comparisons of quickselect on $n$ elements is at most $4n$. Hence the expected running time is $O(n)$.
+
+::: {.proof title="Recurrence and induction"}
+Let $T(n)$ be the expected comparison count, with $T(0)=T(1)=0$. If the pivot has rank $r$ (0-based), the partition costs $n-1$ comparisons and the algorithm recurses on a side of size $\max(r,n-1-r)$. Each rank is equally likely, so
+$$
+T(n)\le n-1+\frac1n\sum_{r=0}^{n-1}T(\max(r,n-1-r)).
+$$
+The maximum is at least $\lfloor n/2\rfloor$ only for the ranks near the ends; grouping the sum by the larger side gives
+$$
+T(n)\le n-1+\frac{2}{n}\sum_{j=\lfloor n/2\rfloor}^{n-1}T(j).
+$$
+Claim $T(n)\le4n$ for all $n$. The base $n\le1$ is immediate. For the induction step, apply the bound to each $T(j)$:
+$$
+T(n)\le n-1+\frac{2}{n}\cdot4\sum_{j=\lfloor n/2\rfloor}^{n-1}j.
+$$
+For $n=2m$, $\sum_{j=m}^{2m-1}j=\frac{m(3m-1)}2=\frac{3n^2}{8}-\frac n4$. For $n=2m+1$, $\sum_{j=m}^{2m}j=\frac{(m+1)(3m)}2\le\frac{3n^2}{8}$. In both cases the sum is at most $3n^2/8$, so
+$$
+T(n)\le n-1+\frac{2}{n}\cdot4\cdot\frac{3n^2}{8}=n-1+3n=4n-1\le4n.
+$$
+The induction is strong because both sides are strictly smaller than $n$ for $n\ge2$. The expected comparison count is therefore $O(n)$.
+:::
+:::
+
+The bound is on the expectation. Quickselect still has a $\Theta(n^2)$ worst case: an adversarial input with the minimum or maximum as pivot on every call discards one element per partition.
+
+### Partition trace {#partition-trace}
+
+Take $a=(5,1,8,3,7,2,6,4)$ and $k=2$ (the third smallest). The first pivot is $a_7=4$. The scan produces
+
+| Step | Value compared | $a_j\le4$? | Action | Array after the step |
+|:--|--:|:-:|:--|:--|
+| $j=0$ | 5 | no | leave | $(5,1,8,3,7,2,6,4)$ |
+| $j=1$ | 1 | yes | swap with $i=0$ | $(1,5,8,3,7,2,6,4)$ |
+| $j=2$ | 8 | no | leave | $(1,5,8,3,7,2,6,4)$ |
+| $j=3$ | 3 | yes | swap with $i=1$ | $(1,3,8,5,7,2,6,4)$ |
+| $j=4$ | 7 | no | leave | $(1,3,8,5,7,2,6,4)$ |
+| $j=5$ | 2 | yes | swap with $i=2$ | $(1,3,2,5,7,8,6,4)$ |
+| $j=6$ | 6 | no | leave | $(1,3,2,5,7,8,6,4)$ |
+| final | pivot 4 | — | swap $i=3$ with $hi=7$ | $(1,3,2,4,7,8,6,5)$ |
+
+The pivot lands at index $3$ after $7$ comparisons. Since $k=2<3$, the next range is $[0,2]$. Its pivot is $2$; one comparison moves $1$ before it, and the pivot lands at index $1$ after $2$ comparisons. Now $k=2>1$, so the range is $[2,2]$, whose pivot is $3$ at index $2$ after $0$ comparisons. The answer is $3$, with $7+2+0=9$ comparisons.
+
+:::: {.diagram #fig-quickselect module="dsa/searching-and-sorting/quickselect" title="Quickselect on a Lomuto partition" height="680"}
+The default array is $[5,1,8,3,7,2,6,4]$ with 1-based rank $3$. The pivot is purple with a diamond, the scan position $j$ is amber, and positions outside the active range are dashed. The readouts give the comparison and swap counts; the live line states the active range and the final rank. The array and rank are editable and the rank is checked against the array length.
+
+::: {.fallback}
+For $[5,1,8,3,7,2,6,4]$ and rank 3, the partitions are $[0,7]$ around $4$ (7 comparisons, pivot index 3), then $[0,2]$ around $2$ (2 comparisons, pivot index 1), then $[2,2]$ (0 comparisons). The answer is $3$ after 9 comparisons and 5 swaps.
+:::
+::::
+
+## Median of medians {#mom}
+
+The deterministic linear-time algorithm chooses a pivot whose rank is guaranteed to be away from both ends. It groups the elements into blocks of five, finds each block's median by a constant-size sort, recursively selects the median of those medians, and partitions around it.
+
+::: {.theorem #thm-mom-pivot title="The median-of-medians pivot leaves at most 7n/10 elements on either side"}
+Let $n$ be divisible by $5$ and let $m$ be the median of the $\lceil n/5\rceil$ group medians (with groups of exactly five). Then at least $3n/10$ elements are at most $m$ and at least $3n/10$ elements are at least $m$. Consequently each side of the partition has at most $7n/10$ elements.
+
+::: {.proof title="Counting groups"}
+There are $g=n/5$ groups. Order the group medians. The median of medians $m$ is at least $\lceil g/2\rceil$ of them and at most $\lceil g/2\rceil$ of them. Consider the groups whose median is at most $m$. Each such group contributes its median and the two smaller elements of the group, so it contributes at least $3$ elements at most $m$. The same argument on the other side counts at least $3$ elements at least $m$ for each group whose median is at least $m$. Hence each side contains at least
+$$
+3\left\lceil\frac g2\right\rceil\ge\frac{3g}{2}=\frac{3n}{10}
+$$
+elements. The larger side therefore has at most $n-3n/10=7n/10$ elements.
+:::
+:::
+
+For general $n$, the last group may be partial and contributes fewer than three guaranteed elements on one side. At most four elements are lost, so each side has at most $7n/10+4$ elements. The additive constant does not change the asymptotic recurrence.
+
+::: {.theorem #thm-mom-linear title="Median of medians runs in linear time"}
+Let $T(n)$ be the worst-case running time of median of medians on $n$ elements, with groups of five and constant-time median finding inside a group. Then
+$$
+T(n)\le T(n/5)+T(7n/10+4)+O(n),
+$$
+and $T(n)=O(n)$.
+
+::: {.proof title="Proof by induction with explicit constants"}
+The algorithm makes one recursive call on the $\lceil n/5\rceil$ group medians, one recursive call on the side of the partition that contains the requested rank, and linear work to form groups, find group medians, partition and count. By [](#thm-mom-pivot), the larger side has at most $7n/10+4$ elements. Absorbing the ceiling and the additive constant into the linear term, write
+$$
+T(n)\le T(n/5)+T(7n/10)+cn
+$$
+for a constant $c$ and all sufficiently large $n$; the $+4$ is handled by increasing the base threshold.
+
+Guess $T(n)\le Cn$ for a constant $C$ to be chosen. For $n$ above a threshold $n_0$,
+$$
+T(n)\le C\frac n5+C\frac{7n}{10}+cn=\frac{9}{10}Cn+cn.
+$$
+This is at most $Cn$ whenever $C\ge10c$. Choose $C\ge10c$ and also $C\ge\max_{n<n_0}T(n)/n$, which is finite because there are finitely many base sizes. Then induction on $n$ gives $T(n)\le Cn$ for every $n$: both recursive arguments $n/5$ and $7n/10$ are strictly smaller than $n$, so the induction hypothesis applies to them. Hence $T(n)=O(n)$.
+
+With the additive $+4$, the same calculation gives $\frac9{10}Cn+4C+cn$; taking $C\ge20c$ leaves a slack of $0.05Cn$ that covers $4C$ once $n\ge80$. The threshold is absorbed into the base case. The recurrence is therefore linear.
+:::
+:::
+
+The constant is large: the $O(n)$ bound hides the cost of sorting groups of five and the recursion, and quickselect is faster in practice. Median of medians matters when a worst-case guarantee is required, for example inside a real-time selector or as a pivot subroutine for a deterministic quicksort.
+
+:::: {.diagram #fig-mom module="dsa/searching-and-sorting/median-of-medians" title="Groups of five, their medians, and the median-of-medians pivot" height="760"}
+The default input is $1,\dots,25$ with rank $13$. Each row is a sorted group of five; the middle cell is its median (amber). The pivot, the median of the five medians, is purple. The three buckets below count the values below, equal to and above the pivot. The stepper adds groups one at a time, then shows the pivot and the partition counts.
+
+::: {.fallback}
+For $1,\dots,25$ the groups are $(1,2,3,4,5)$, $(6,\dots,10)$, $(11,\dots,15)$, $(16,\dots,20)$, $(21,\dots,25)$; the medians are $3,8,13,18,23$ and the pivot is $13$. There are $12$ values below, $1$ equal and $12$ above. Rank $13$ is the pivot itself, so the answer is $13$ with no recursive selection on a side.
+:::
+::::
+
+### Recurrence comparison {#recurrence-comparison}
+
+| Algorithm | Pivot guarantee | Recurrence | Worst case | Expected case |
+|:--|:--|:--|:--|:--|
+| Quickselect, random pivot | none | $T(n)\le n-1+\frac2n\sum_{j=\lfloor n/2\rfloor}^{n-1}T(j)$ | $\Theta(n^2)$ | $O(n)$ |
+| Median of medians | each side $\le 7n/10+4$ | $T(n)\le T(n/5)+T(7n/10+4)+O(n)$ | $O(n)$ | $O(n)$ |
+
+The two recurrences differ in what is summed. Quickselect's expectation averages over pivot ranks and keeps only the larger side, which produces the $2/n$ factor. Median of medians chooses a pivot whose rank is guaranteed to lie in the middle $40\%$ of the order, which produces two recursive calls but with coefficients $1/5$ and $7/10$ whose sum is $9/10$.
+
+## Applications {#applications}
+
+Selection is the primitive behind percentile and median queries: a median filter computes the median of every window, and a streaming summary maintains approximate quantiles when storing all values is impossible. Selection also appears inside quicksort implementations as a depth guard: introsort switches to heapsort when the partition recursion becomes too deep, which bounds the worst case without a median-of-medians pivot. In an order-statistic tree, each node stores a subtree size, and selection by rank descends in $O(\log n)$ without partitioning; the trade-off is the maintenance cost of the sizes on every update. The deterministic median-of-medians pivot is used when an adversarial input must not force quadratic behaviour, while quickselect is the practical choice when the input is random or the worst case is acceptable.
+
+## Implementation {#implementation}
+
+The block implements both selectors with comparison counters, checks the exact worked values, and compares both against a sorted oracle on seeded inputs.
+
+```python
+import random
+
+
+def quickselect(values, k):
+    """Return (k-th smallest value, comparisons) using Lomuto partitions."""
+    a = list(values)
+    if not 0 <= k < len(a):
+        raise IndexError("rank out of range")
+    lo, hi = 0, len(a) - 1
+    comparisons = 0
+    while True:
+        pivot = a[hi]
+        i = lo
+        for j in range(lo, hi):
+            comparisons += 1
+            if a[j] <= pivot:
+                a[i], a[j] = a[j], a[i]
+                i += 1
+        a[i], a[hi] = a[hi], a[i]
+        if i == k:
+            return a[i], comparisons
+        if k < i:
+            hi = i - 1
+        else:
+            lo = i + 1
+
+
+def partition(values, lo, hi):
+    """Lomuto partition of values[lo:hi+1]; returns (pivot index, comparisons)."""
+    a = list(values)
+    pivot = a[hi]
+    i = lo
+    comparisons = 0
+    for j in range(lo, hi):
+        comparisons += 1
+        if a[j] <= pivot:
+            a[i], a[j] = a[j], a[i]
+            i += 1
+    a[i], a[hi] = a[hi], a[i]
+    return i, comparisons
+
+
+def median_of_medians(values, k):
+    """Deterministic linear-time selection with groups of five."""
+    if not 0 <= k < len(values):
+        raise IndexError("rank out of range")
+    a = list(values)
+
+    def select(items, rank):
+        if len(items) <= 5:
+            return sorted(items)[rank]
+        medians = []
+        for start in range(0, len(items), 5):
+            group = sorted(items[start:start + 5])
+            medians.append(group[(len(group) - 1) // 2])
+        pivot = select(medians, (len(medians) - 1) // 2)
+        less = [v for v in items if v < pivot]
+        equal = [v for v in items if v == pivot]
+        greater = [v for v in items if v > pivot]
+        if rank < len(less):
+            return select(less, rank)
+        if rank < len(less) + len(equal):
+            return pivot
+        return select(greater, rank - len(less) - len(equal))
+
+    return select(a, k)
+
+
+# --- exact worked example ---------------------------------------------------------
+worked = [5, 1, 8, 3, 7, 2, 6, 4]
+assert quickselect(worked, 2) == (3, 9)
+assert partition(worked, 0, 7) == (3, 7)
+assert quickselect([7], 0) == (7, 0)
+assert median_of_medians([7], 0) == 7
+try:
+    quickselect([1, 2], 2)
+    raise AssertionError("expected IndexError")
+except IndexError:
+    pass
+
+consecutive = list(range(1, 26))
+assert median_of_medians(consecutive, 12) == 13
+assert median_of_medians(consecutive, 0) == 1
+assert median_of_medians(consecutive, 24) == 25
+
+# --- randomized comparison with the sorted oracle --------------------------------
+rng = random.Random(20240520)
+for _ in range(250):
+    n = rng.randrange(1, 40)
+    values = [rng.randrange(-20, 30) for _ in range(n)]
+    ordered = sorted(values)
+    for k in {0, n - 1, n // 2, rng.randrange(0, n)}:
+        assert quickselect(values, k)[0] == ordered[k]
+        assert median_of_medians(values, k) == ordered[k]
+
+# --- the deterministic pivot leaves at most 7n/10 + 4 on each side ----------------
+def mom_pivot_counts(values):
+    groups = [sorted(values[i:i + 5]) for i in range(0, len(values), 5)]
+    medians = [g[(len(g) - 1) // 2] for g in groups]
+    pivot = median_of_medians(medians, (len(medians) - 1) // 2)
+    below = sum(1 for v in values if v < pivot)
+    above = sum(1 for v in values if v > pivot)
+    return below, above
+
+for n in range(5, 101, 5):
+    values = [rng.randrange(0, 1000) for _ in range(n)]
+    below, above = mom_pivot_counts(values)
+    assert below <= 7 * n // 10 + 4
+    assert above <= 7 * n // 10 + 4
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Using a sorted input with a fixed last pivot.** Quickselect on $(1,2,\dots,n)$ with $k=n-1$ partitions around the maximum, discards one element, and repeats; the comparisons sum to $n(n-1)/2$. A random pivot removes this deterministic adversary but not the quadratic worst case.
+:::
+
+::: {.pitfall}
+**Recursing on both sides.** Quickselect must process only the side containing rank $k$. Recursing on both sides turns it into quicksort and loses the linear expected bound; the algorithm would do $\Theta(n\log n)$ expected work instead of $O(n)$.
+:::
+
+::: {.pitfall}
+**Off-by-one rank conversion.** A 1-based rank $r$ corresponds to 0-based $k=r-1$. Passing $r$ directly selects the next larger element; for $r=n$ it is out of range. The page's implementations use 0-based ranks and the diagrams convert explicitly.
+:::
+
+::: {.pitfall}
+**Group size one in median of medians.** If the groups have size $1$, the pivot bound becomes vacuous and the recurrence degrades. If the groups are too large, the constant-time median step is no longer constant. Groups of five are the smallest size for which the $7n/10$ bound and a constant-size median both hold.
+:::
+
+::: {.pitfall}
+**Assuming median of medians is fast in practice.** Its constant is large; for small arrays the recursion and group sorting dominate. Practical selectors use a deterministic fallback only when the quickselect recursion depth exceeds a threshold, which preserves the worst-case bound while keeping the average constants.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Partition arithmetic.** Partition $(3,8,1,5,2)$ around its last element. Give the array after each swap and the final pivot index and comparison count.
+
+::: {.solution title="Solution"}
+Pivot $2$. $j=0$: $3>2$, no swap. $j=1$: $8>2$, no swap. $j=2$: $1\le2$, swap with $i=0$: $(1,8,3,5,2)$, $i=1$. $j=3$: $5>2$, no swap. Final swap $i=1$ with $hi=4$: $(1,2,3,5,8)$. Pivot index $1$; four comparisons.
+:::
+
+**Problem 2 — Quickselect expectation.** For $n=4$, list the pivot ranks and the side sizes that enter the recurrence, and evaluate the right-hand side bound $n-1+\frac2n\sum_{j=2}^{3}4j$.
+
+::: {.solution title="Solution"}
+The pivot ranks are $0,1,2,3$; the larger side sizes are $3,2,2,3$. The grouped sum uses $j=2,3$, so the bound is $3+\frac24\cdot4(2+3)=3+2\cdot5=13$, which is below $4n=16$. The exact expected value is $C_4=29/6\approx4.83$ from [](comparison-sorts.qmd).
+:::
+
+**Problem 3 — Median-of-medians counting.** For $n=45$ with nine full groups, how many elements are guaranteed to be at most the median of medians, and what is the largest possible side?
+
+::: {.solution title="Solution"}
+There are $g=9$ medians; the median of medians is at least $\lceil9/2\rceil=5$ of them. Each of those five groups contributes $3$ elements at most the pivot, so at least $15$ elements are at most it. The same count holds above, and the larger side has at most $45-15=30$ elements, which is $2n/3<7n/10=31.5$.
+:::
+
+**Problem 4 — Why groups of five.** Explain why groups of three do not give a linear recurrence with the same argument.
+
+::: {.solution title="Solution"}
+With groups of three, each group median has only one element on each side, so the guaranteed side is $2\cdot g/2=g=n/3$, leaving a side of $2n/3$. The recurrence becomes $T(n)\le T(n/3)+T(2n/3)+O(n)$, whose coefficients sum to $1$; the induction with a constant $C$ fails because $\frac13C+\frac23C=C$ leaves no room for the linear term. Groups of five make the coefficients sum to $9/10<1$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Rank | 0-based $k$ is the element at index $k$ after sorting; 1-based rank $r$ means $k=r-1$. |
+| Partition | Lomuto puts the pivot at index $q$ with $\le$ values left and $>$ values right, in $hi-lo$ comparisons. |
+| Quickselect | Recurse only on the side containing $k$; expected $O(n)$, worst $\Theta(n^2)$. |
+| Expected bound | $T(n)\le n-1+\frac2n\sum_{j=\lfloor n/2\rfloor}^{n-1}T(j)\le4n$. |
+| MoM pivot | Groups of five, median of medians leaves at least $3n/10$ on each side, so a side has at most $7n/10$ (plus 4 for a partial group). |
+| MoM recurrence | $T(n)\le T(n/5)+T(7n/10+4)+O(n)=O(n)$. |
+| Trade-off | Quickselect has small constants and no worst-case guarantee; MoM has a guarantee and a large constant. |
+
+::: {.quiz title="Check: quickselect recursion"}
+```json
+{
+  "question": "After a partition returns pivot index q > k, which range does quickselect process next?",
+  "options": [
+    {"text": "The left side, [lo, q-1]", "correct": true, "why": "The k-th smallest lies below a pivot whose rank is greater than k; every element on the right is larger still."},
+    {"text": "The right side, [q+1, hi]", "correct": false, "why": "The rank k is smaller than q, so the answer is to the left."},
+    {"text": "Both sides", "correct": false, "why": "Processing both is quicksort; selection keeps only the side containing the rank."}
+  ],
+  "hint": "Compare the requested rank with the pivot's final index."
+}
+```
+:::
+
+::: {.quiz title="Check: median-of-medians bound"}
+```json
+{
+  "question": "Why do groups of five give a 7n/10 bound?",
+  "options": [
+    {"text": "At least half the group medians contribute three elements on each side of the pivot", "correct": true, "why": "Half of g = n/5 medians are on each side, and each contributes its median plus two group elements, giving 3n/10 per side."},
+    {"text": "Each group has five elements, so five groups are discarded", "correct": false, "why": "The bound counts elements, not whole groups; it comes from the medians' order."},
+    {"text": "The pivot is always the exact median", "correct": false, "why": "The median of medians need not be the true median; only its rank is bounded."}
+  ],
+  "hint": "Count three elements per group whose median is on the correct side."
+}
+```
+:::
+
+::: {.quiz title="Check: complexity"}
+```json
+{
+  "question": "Which statement about worst-case selection is correct?",
+  "options": [
+    {"text": "Median of medians is O(n) worst case; quickselect is O(n) expected but O(n^2) worst case", "correct": true, "why": "The deterministic pivot guarantees a 7n/10 side; a fixed pivot can be adversarial."},
+    {"text": "Both are O(n) worst case", "correct": false, "why": "Quickselect has a quadratic adversarial case."},
+    {"text": "Selection requires Omega(n log n) because sorting does", "correct": false, "why": "Selection has fewer possible answers than sorting and admits linear algorithms."}
+  ],
+  "hint": "Distinguish expected from worst-case guarantees."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Define the k-th order statistic.", "back": "The value at index k of the sorted order; k is 0-based unless stated."},
+    {"front": "What does quickselect do after partitioning?", "back": "It recurses only on the side containing rank k, or returns the pivot when its index is k."},
+    {"front": "Expected comparisons of quickselect?", "back": "At most 4n; the recurrence is T(n) <= n-1 + (2/n) sum_{j=floor(n/2)}^{n-1} T(j)."},
+    {"front": "Worst case of quickselect?", "back": "Theta(n^2), for example a sorted input with the last element as pivot."},
+    {"front": "Median-of-medians group size and pivot guarantee?", "back": "Groups of five; at least 3n/10 values on each side, so a recursive side has at most 7n/10 (+4 for a partial group)."},
+    {"front": "Median-of-medians recurrence?", "back": "T(n) <= T(n/5) + T(7n/10 + 4) + O(n) = O(n)."},
+    {"front": "Why do groups of three fail?", "back": "The coefficients become 1/3 + 2/3 = 1, leaving no slack for the linear work."},
+    {"front": "When is median of medians preferable?", "back": "When a worst-case linear guarantee is required; quickselect usually has better constants."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- M. Blum, R. W. Floyd, V. Pratt, R. L. Rivest, R. E. Tarjan. “Time bounds for selection”. *Journal of Computer and System Sciences* 7(4), 448–461, 1973. DOI: [10.1016/S0022-0000(73)80033-9](https://doi.org/10.1016/S0022-0000(73)80033-9).

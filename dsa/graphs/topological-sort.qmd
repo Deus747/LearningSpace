@@ -1,0 +1,379 @@
+---
+title: "Topological Sort and DAGs"
+subtitle: "Acyclic digraphs, Kahn's in-degree peeling and reverse finishing times, with proofs of correctness, cycle detection and exact counting of topological orders."
+description: "Topological ordering of a DAG: characterisation by back edges, Kahn's algorithm, DFS finishing times, cycle detection and counting linear extensions."
+toc: true
+toc-depth: 2
+---
+
+A topological order of a directed graph lists every vertex once so that every edge points forward. Such an order exists exactly when the graph has no directed cycle; the graph is then a directed acyclic graph (DAG). This page proves the acyclicity characterisation, both classical linear-time algorithms, and the subset dynamic program that counts topological orders of a small DAG. It builds on the traversal and edge-classification results of [Representations, BFS and DFS](graph-representations-and-traversal.qmd) and uses the recurrence vocabulary of [Recurrences and the Master Theorem](../analysis/recurrences.qmd). Costs are for the word-RAM model with an adjacency list.
+
+## DAGs and topological orders {#definitions}
+
+::: {.definition #def-dag title="Directed acyclic graph"}
+A directed graph $G=(V,E)$ is a *DAG* when it contains no directed cycle. A *topological order* is a bijection $\pi:V\to\{0,\dots,n-1\}$ such that $(u,v)\in E$ implies $\pi(u)<\pi(v)$. Equivalently, the order is a linear extension of the reachability partial order: if there is a directed path from $u$ to $v$, then $\pi(u)<\pi(v)$.
+:::
+
+::: {.definition #def-source title="Source and sink"}
+A vertex with in-degree zero is a *source*; a vertex with out-degree zero is a *sink*. In a nonempty DAG at least one source and at least one sink exist.
+:::
+
+::: {.lemma #lem-source title="Every nonempty DAG has a source"}
+If a finite directed graph has no source, it contains a directed cycle.
+
+::: {.proof title="Proof by walking backwards"}
+Start at any vertex $v_0$. Since it is not a source, it has an incoming edge from some $v_1$. Since $v_1$ is not a source, it has an incoming edge from $v_2$, and so on. The sequence $v_0,v_1,\dots$ visits $n+1$ vertices among $n$, so two indices $i<j$ satisfy $v_i=v_j$. The sequence $v_j,v_{j-1},\dots,v_i$ is a directed cycle: the edge chosen when $v_{k+1}$ was added points from $v_{k+1}$ to $v_k$, so every step follows an edge in its forward direction, and $v_j=v_i$.
+:::
+:::
+
+The lemma is the engine behind both algorithms: repeatedly removing a source cannot get stuck before all vertices are removed unless a cycle remains.
+
+## Characterisation and Kahn's algorithm {#kahn}
+
+::: {.theorem #thm-dag-topo title="Acyclic iff topologically orderable"}
+A finite directed graph has a topological order if and only if it is acyclic.
+
+::: {.proof title="Proof"}
+If $G$ has a cycle $v_0\to v_1\to\cdots\to v_k=v_0$, a topological order would give $\pi(v_0)<\pi(v_1)<\cdots<\pi(v_0)$, impossible. Conversely, if $G$ is acyclic, [](#lem-source) gives a source $s$. Put $s$ first, remove it, and order the remaining graph recursively. Every edge out of $s$ points forward by construction; every edge inside the remainder is ordered by the induction hypothesis. The recursion terminates because removing a vertex strictly decreases $n$.
+:::
+:::
+
+Kahn's algorithm implements this induction with a queue: it counts in-degrees, enqueues every source, and when a vertex is removed it decrements the in-degree of each out-neighbour, enqueuing any that reach zero.
+
+::: {.algorithm #alg-kahn title="Kahn's topological sort"}
+```text
+KAHN(adj):
+  indeg[v] <- number of incoming edges, for every v
+  Q <- every v with indeg[v] = 0
+  order <- empty list
+  while Q is not empty:
+    u <- dequeue(Q)
+    append u to order
+    for each v in adj[u]:
+      indeg[v] <- indeg[v] - 1
+      if indeg[v] = 0: enqueue(Q, v)
+  return order if |order| = n, otherwise "cycle"
+```
+:::
+
+::: {.theorem #thm-kahn title="Kahn's algorithm is correct"}
+When [](#alg-kahn) terminates, `order` contains a topological order if and only if the graph is acyclic. Its running time is $\Theta(n+m)$.
+
+::: {.proof title="Proof by loop invariant"}
+The invariant at the top of each iteration is: `order` is a topological order of the set $R$ of removed vertices, and $Q$ contains exactly the vertices outside $R$ whose in-degree within the remaining graph is zero.
+
+*Initialisation.* No vertex is removed, the empty order is topological, and $Q$ contains exactly the sources.
+
+*Maintenance.* Let $u$ be dequeued. By the invariant, every edge into $u$ comes from a removed vertex, because $u$ has in-degree zero in the remaining graph. Appending $u$ therefore keeps `order` topological on $R\cup\{u\}$. Each out-neighbour $v$ loses one incoming edge, so its remaining in-degree is one less; it enters $Q$ exactly when that count reaches zero. No other vertex changes.
+
+*Termination.* If the queue empties after all $n$ vertices are removed, the order is topological by the invariant. If $k<n$ vertices are removed, the remaining subgraph is nonempty and every remaining vertex has positive in-degree within it: the algorithm decremented exactly the edges out of removed vertices, and any vertex whose remaining in-degree reached zero would have entered the queue. By [](#lem-source), the remainder contains a cycle, so no topological order exists.
+
+*Cost.* Each vertex enters and leaves $Q$ once; each adjacency entry is examined once; the in-degree array costs $\Theta(n)$ to initialise and $\Theta(m)$ to fill. The total is $\Theta(n+m)$.
+:::
+:::
+
+The queue order is a choice. Enqueuing in increasing vertex order gives the lexicographically smallest topological order among those reachable by Kahn's rule; it does not enumerate all orders.
+
+## Depth-first ordering {#dfs-order}
+
+A depth-first search also produces a topological order: reverse the order in which vertices finish. The proof uses the [edge classification](graph-representations-and-traversal.qmd#thm-edge-class) of the traversal page, where a back edge is exactly a cycle.
+
+::: {.theorem #thm-dfs-topo title="Reverse finishing order"}
+If $G$ is a DAG, the vertices sorted by decreasing finish time form a topological order.
+
+::: {.proof title="Proof for every edge"}
+Let $(u,v)\in E$. When the edge is inspected, $v$ is white, grey or black. White makes $v$ a descendant of $u$, so $f(v)<f(u)$. Grey would make $v$ an ancestor of $u$ and the edge a back edge, contradicting acyclicity. Black means $v$ finished before $u$ was even discovered, so $f(v)<d(u)<f(u)$. In all three cases $f(v)<f(u)$, hence $u$ precedes $v$ in decreasing finish order.
+:::
+:::
+
+::: {.corollary #cor-dfs-cycle title="Cycle detection by DFS"}
+A directed graph is acyclic if and only if a depth-first search finds no back edge.
+:::
+
+The recursive implementation records finish times on return; the reverse of the finish sequence is the order. On a graph with a cycle, the back edge is reported and no order is returned.
+
+## Counting topological orders {#counting}
+
+Let $P(v)=\{u:(u,v)\in E\}$ be the predecessor set of $v$. A subset $S\subseteq V$ is *downward closed* when $v\in S$ implies $P(v)\subseteq S$. A topological order is exactly a chain of downward-closed subsets, each obtained by adding one vertex whose predecessors are already present.
+
+::: {.theorem #thm-count-topo title="Subset recurrence for the number of orders"}
+Let $N(S)$ be the number of topological orders of the subgraph induced by a downward-closed set $S$. Then $N(\varnothing)=1$ and
+
+$$
+N(S)=\sum_{\substack{v\in S\\ P(v)\subseteq S\setminus\{v\}}} N(S\setminus\{v\}).
+$$
+
+::: {.proof title="Proof by the last vertex"}
+In any topological order of $S$, the last vertex $v$ has no successor inside $S$ that must follow it; equivalently every predecessor of $v$ lies in $S\setminus\{v\}$, because otherwise an edge would point from $v$ to an earlier vertex. Removing the last vertex leaves a topological order of $S\setminus\{v\}$. Conversely, any topological order of $S\setminus\{v\}$ followed by $v$ is valid when $P(v)\subseteq S\setminus\{v\}$. The cases are disjoint and exhaustive over the choice of last vertex.
+:::
+:::
+
+Evaluating the recurrence by increasing subset size costs $O(2^n n)$ time and $O(2^n)$ space. For $n\le 20$ the count fits in a double for most inputs but can exceed it; the implementation returns an integer and is exact in Python.
+
+::: {.example #ex-dag title="A six-vertex build graph"}
+Take $V=\{0,\dots,5\}$ and edges $0\to1,0\to2,1\to3,2\to3,1\to4,3\to4,2\to5$. The in-degrees are $(0,1,1,2,1,1)$. Kahn starts with $Q=\{0\}$, removes 0, makes 1 and 2 ready, removes 1, then 2, then 3, then 4, then 5, giving $0,1,2,3,4,5$. DFS from 0 discovers $0,1,3,4$ and then $2,5$; the finish times are $f(4)=4,f(3)=5,f(1)=6,f(5)=9,f(2)=10,f(0)=11$, and decreasing finish order gives $0,2,5,1,3,4$. Both are valid. The seven topological orders are
+
+```text
+0 1 2 3 4 5      0 1 2 3 5 4      0 1 2 5 3 4
+0 2 1 3 4 5      0 2 1 3 5 4      0 2 1 5 3 4
+0 2 5 1 3 4
+```
+
+so [](#thm-count-topo) evaluates $N(V)=7$. Adding the edge $5\to0$ creates the cycle $0\to2\to5\to0$. Vertex 0 was the only source of the original DAG; the new edge gives it in-degree 1, so Kahn's queue is empty at the start and no vertex is removed.
+:::
+
+:::: {.diagram #fig-topo module="dsa/graphs/topological-sort" title="Kahn's in-degree peeling and DFS reverse finishing order" height="700"}
+The same DAG under both algorithms. Kahn shows the in-degree table and the ready queue; the DFS mode shows finish times and the order in which vertices are placed. The cyclic preset replaces the DAG with a three-cycle plus a sink.
+
+::: {.fallback}
+Default DAG: Kahn removes $0,1,2,3,4,5$; DFS finish times are $11,6,10,5,4,9$ for vertices $0,\dots,5$, so reverse finish order is $0,2,5,1,3,4$. The seven orders listed in the worked example are all of them. On the four-vertex cyclic preset every vertex has positive in-degree, so Kahn's queue starts empty and no order exists.
+:::
+::::
+
+## Implementation {#implementation}
+
+Both algorithms use `heapq` for a deterministic ready set. `count_orders` uses the subset recurrence with predecessor bitmasks. `valid_order` is the oracle: it checks every edge.
+
+```python
+import heapq
+
+
+def build_adj(n, edges):
+    """Sorted adjacency lists and in-degrees for a directed graph."""
+    adj = [[] for _ in range(n)]
+    indeg = [0] * n
+    for u, v in edges:
+        adj[u].append(v)
+        indeg[v] += 1
+    for row in adj:
+        row.sort()
+    return adj, indeg
+
+
+def kahn(n, edges):
+    """Return a topological order, or None when the graph has a cycle."""
+    adj, indeg = build_adj(n, edges)
+    ready = [v for v in range(n) if indeg[v] == 0]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        u = heapq.heappop(ready)
+        order.append(u)
+        for v in adj[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                heapq.heappush(ready, v)
+    return order if len(order) == n else None
+
+
+def dfs_order(n, edges):
+    """Reverse finishing order of a recursive DFS, or None on a back edge."""
+    adj, _ = build_adj(n, edges)
+    colour = [0] * n
+    finish = []
+    cycle = [False]
+
+    def visit(u):
+        colour[u] = 1
+        for v in adj[u]:
+            if colour[v] == 0:
+                visit(v)
+            elif colour[v] == 1:
+                cycle[0] = True
+        colour[u] = 2
+        finish.append(u)
+
+    for root in range(n):
+        if colour[root] == 0:
+            visit(root)
+    if cycle[0]:
+        return None
+    return finish[::-1]
+
+
+def valid_order(n, edges, order):
+    """True when order contains every vertex once and every edge points forward."""
+    if order is None or sorted(order) != list(range(n)):
+        return False
+    pos = {v: i for i, v in enumerate(order)}
+    return all(pos[u] < pos[v] for u, v in edges)
+
+
+def count_orders(n, edges):
+    """Number of topological orders by the subset recurrence."""
+    pred = [0] * n
+    for u, v in edges:
+        pred[v] |= 1 << u
+    dp = [0] * (1 << n)
+    dp[0] = 1
+    for mask in range(1 << n):
+        if dp[mask] == 0:
+            continue
+        for v in range(n):
+            if mask & (1 << v):
+                continue
+            if pred[v] & ~mask == 0:
+                dp[mask | (1 << v)] += dp[mask]
+    return dp[(1 << n) - 1]
+
+
+DAG = [(0, 1), (0, 2), (1, 3), (2, 3), (1, 4), (3, 4), (2, 5)]
+assert kahn(6, DAG) == [0, 1, 2, 3, 4, 5]
+assert dfs_order(6, DAG) == [0, 2, 5, 1, 3, 4]
+assert valid_order(6, DAG, kahn(6, DAG))
+assert valid_order(6, DAG, dfs_order(6, DAG))
+assert count_orders(6, DAG) == 7
+assert count_orders(4, []) == 24
+
+CYCLE = [(0, 1), (1, 2), (2, 0), (2, 3)]
+assert kahn(4, CYCLE) is None
+assert dfs_order(4, CYCLE) is None
+assert count_orders(4, CYCLE) == 0
+assert valid_order(4, CYCLE, [0, 1, 2, 3]) is False
+
+# Independent check: a topological order exists iff a brute-force permutation works.
+import itertools
+import random
+
+rng = random.Random(11)
+for _ in range(40):
+    n = 5
+    edges = [(u, v) for u in range(n) for v in range(u + 1, n) if rng.random() < 0.4]
+    found = None
+    for perm in itertools.permutations(range(n)):
+        if valid_order(n, edges, list(perm)):
+            found = list(perm)
+            break
+    got = kahn(n, edges)
+    assert (got is None) == (found is None)
+    if got is not None:
+        assert valid_order(n, edges, got)
+    # Every DAG admits at least one order; the count is positive exactly then.
+    assert (count_orders(n, edges) > 0) == (got is not None)
+```
+
+## Complexity and comparison {#complexity}
+
+| Task | Kahn | DFS finish times | Subset DP |
+|:--|:--|:--|:--|
+| Time | $\Theta(n+m)$ | $\Theta(n+m)$ | $O(2^n n)$ |
+| Space | $\Theta(n+m)$ | $\Theta(n+m)$ plus recursion | $O(2^n)$ |
+| Detects a cycle | Yes, by leftover vertices | Yes, by a back edge | Count is zero |
+| Produces one order | Yes | Yes | No |
+| Counts all orders | No | No | Yes |
+
+Kahn's algorithm is the usual choice when one order is needed and the in-degree structure is already available, as in build systems. DFS finishing order is preferable when a DFS is already running for another purpose, such as strongly connected components. The subset DP is exponential and is used only for small DAGs or as an oracle.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Counting duplicate edges twice.** If the input contains the same edge twice, the in-degree counts it twice and each copy decrements it once. Kahn remains correct, but initialising `indeg[v]` from a set is wrong: it loses a parallel edge and can enqueue a vertex too early. Decide whether the graph is simple or a multigraph and count consistently.
+:::
+
+::: {.pitfall}
+**Declaring a cycle from a nonempty queue.** Kahn's queue emptying is the cycle test, not the presence of vertices with positive in-degree after some prefix. A vertex can wait legitimately while its predecessors are processed; only the final count $k<n$ proves a cycle.
+:::
+
+::: {.pitfall}
+**Reversing the finish order incorrectly.** The topological order is decreasing finish time. Sorting by increasing finish time gives a reverse topological order, which puts every edge backwards. On the worked DAG the increasing order begins with vertex 4, which has an incoming edge from 1.
+:::
+
+::: {.pitfall}
+**Assuming a unique order.** The six-vertex DAG has seven topological orders even though Kahn's deterministic queue returns one. Uniqueness holds exactly when the order contains an edge between every consecutive pair, so that no adjacent pair can be swapped.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Lexicographic order.** For the worked DAG, give the lexicographically smallest topological order and verify it is topological.
+
+::: {.solution title="Solution"}
+Kahn with a min-heap starts with 0. Removing 0 makes 1 and 2 ready; the heap takes 1. Removing 1 makes 3 and 4 ready; the heap holds 2,3,4, so it takes 2. Removing 2 makes 5 ready; the heap holds 3,4,5, so the rest is 3,4,5. The order is $0,1,2,3,4,5$. Every edge has increasing position, so it is topological, and at each step the algorithm chose the smallest currently available vertex, which is the definition of lexicographically smallest.
+:::
+
+**Problem 2 — Unique order.** Show that a DAG has a unique topological order if and only if its vertices can be listed $v_0,\dots,v_{n-1}$ with $(v_i,v_{i+1})\in E$ for every $i$.
+
+::: {.solution title="Solution"}
+If such a path exists, every $v_i$ must precede $v_{i+1}$ in any topological order, so the whole order is forced. Conversely, if some consecutive pair $v_i,v_{i+1}$ in the unique order has no edge, then no edge points from $v_i$ to $v_{i+1}$; swapping the two adjacent vertices keeps every edge forward — edges incident to them either stay within the pair or connect to vertices outside, and the only possible edge between the pair is absent — so a second order exists, contradiction.
+:::
+
+**Problem 3 — Counting.** Count the topological orders of the DAG with vertices $0,1,2,3$ and edges $0\to2,1\to2,2\to3$.
+
+::: {.solution title="Solution"}
+The sources are 0 and 1; vertex 2 must follow both, and 3 must follow 2. The only freedom is the order of 0 and 1, so there are $2$ orders: $0,1,2,3$ and $1,0,2,3$. The recurrence gives $N(\{0,1\})=2$, then $N(\{0,1,2\})=2$ (only 2 can be last), then $N(V)=2$.
+:::
+
+**Problem 4 — Cycle diagnosis.** Kahn removes vertices $0,1,2$ from a six-vertex graph and stops. What can be concluded about the remaining graph, and where is a cycle?
+
+::: {.solution title="Solution"}
+The remaining three vertices each have positive in-degree within the remainder, because otherwise they would have entered the queue when their last incoming edge was removed. By [](#lem-source), the remainder contains a directed cycle. A concrete cycle is found by walking backwards from any remaining vertex until a vertex repeats; the repeated segment is a cycle. The removed prefix is not part of any cycle, because every removed vertex had all predecessors removed earlier.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| DAG | Directed graph with no directed cycle; equivalently, it has a topological order. |
+| Source lemma | Every nonempty DAG has a vertex of in-degree zero; a graph with no source has a cycle. |
+| Kahn | Count in-degrees, queue sources, decrement out-neighbours; $\Theta(n+m)$; leftover vertices mean a cycle. |
+| DFS order | Reverse finish times; an edge always goes from larger to smaller finish time in a DAG. |
+| Cycle test | A back edge exists iff the graph has a directed cycle. |
+| Counting | $N(S)=\sum_{v:P(v)\subseteq S\setminus\{v\}}N(S\setminus\{v\})$, $O(2^n n)$. |
+| Uniqueness | Unique iff consecutive vertices of the order are joined by an edge. |
+
+::: {.quiz title="Check: Kahn"}
+```json
+{
+  "question": "Kahn's algorithm removes 4 of 7 vertices and its queue becomes empty. What follows?",
+  "options": [
+    {"text": "The remaining three vertices contain a directed cycle", "correct": true, "why": "Every remaining vertex has positive in-degree in the remainder, and a finite graph with no source contains a cycle."},
+    {"text": "The graph is a DAG but the queue order was wrong", "correct": false, "why": "Kahn's queue order never affects whether all vertices are removed; only cycles block removal."},
+    {"text": "The graph has a self-loop at the last removed vertex", "correct": false, "why": "A self-loop would keep that vertex's in-degree positive and prevent its removal."}
+  ],
+  "hint": "Apply the source lemma to the remainder."
+}
+```
+:::
+
+::: {.quiz title="Check: finish times"}
+```json
+{
+  "question": "For an edge u→v in a DAG, which finish-time relation always holds?",
+  "options": [
+    {"text": "f(v) < f(u)", "correct": true, "why": "Tree and forward edges put v in u's subtree; a cross edge finishes v before u is discovered."},
+    {"text": "f(u) < f(v)", "correct": false, "why": "That would put u after v in reverse finish order, contradicting the edge."},
+    {"text": "f(u) = f(v)", "correct": false, "why": "Timestamps are distinct; no two events share a time."}
+  ],
+  "hint": "Classify the edge as tree, forward or cross."
+}
+```
+:::
+
+::: {.quiz title="Check: counting"}
+```json
+{
+  "question": "How many topological orders does an empty graph on 4 vertices have?",
+  "options": [
+    {"text": "24", "correct": true, "why": "With no constraints every permutation is a topological order: 4! = 24."},
+    {"text": "4", "correct": false, "why": "That counts choices of first vertex only."},
+    {"text": "1", "correct": false, "why": "That is the count when every consecutive pair is forced by an edge."}
+  ],
+  "hint": "No edge imposes any constraint."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "State the DAG–topological-order equivalence.", "back": "A finite directed graph has a topological order iff it has no directed cycle."},
+    {"front": "Why does every nonempty DAG have a source?", "back": "Walking backwards from any vertex must repeat one; the repeated segment is a cycle if no source exists."},
+    {"front": "Kahn's cycle test?", "back": "If fewer than n vertices are removed, the remainder has no source and therefore contains a cycle."},
+    {"front": "Which order does DFS give?", "back": "Decreasing finish time; every edge u→v has f(v) < f(u)."},
+    {"front": "Cost of Kahn?", "back": "Θ(n + m) with an adjacency list and an in-degree array."},
+    {"front": "Subset recurrence for the number of orders?", "back": "N(S) = Σ N(S∖{v}) over v ∈ S whose predecessors all lie in S∖{v}."},
+    {"front": "When is the topological order unique?", "back": "Exactly when every consecutive pair in the order is joined by a directed edge."}
+  ]
+}
+```
+:::

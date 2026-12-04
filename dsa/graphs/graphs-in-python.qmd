@@ -1,0 +1,492 @@
+---
+title: "Graph Algorithms in Python"
+subtitle: "An adjacency-map Graph class, deque BFS, iterative DFS with explicit frames, heapq Dijkstra with lazy deletion, union-find and topological sort, checked against oracles on seeded random graphs."
+description: "Python implementations of the graph structures of the track, with protocol methods, cost counters and oracle comparisons."
+toc: true
+toc-depth: 2
+---
+
+This page implements the graph structures of the section in Python and explains the engineering choices that the earlier pages abstracted: a dictionary of dictionaries instead of integer-indexed lists, `collections.deque` instead of a list as a queue, an explicit frame stack instead of recursion, and `heapq` with lazy deletion instead of a decrease-key operation. It assumes the algorithms and proofs of [Representations, BFS and DFS](graph-representations-and-traversal.qmd), [Topological Sort and DAGs](topological-sort.qmd) and [Shortest Paths](shortest-paths.qmd). Costs are CPython's documented container costs: average $O(1)$ dictionary lookup, amortised $O(1)$ `deque` operations at both ends, $O(\log n)$ `heapq` push and pop.
+
+## The Graph class {#graph-class}
+
+::: {.definition #def-graph-python title="Adjacency-map graph"}
+A `Graph` holds a dictionary `adj` mapping each hashable vertex to a dictionary of its out-neighbours and weights. For an undirected graph every edge is inserted in both directions. The class implements `__len__`, `__iter__`, `__contains__` and `add_edge`; iteration yields vertices, and `g[v]` yields the neighbour map.
+:::
+
+The choice of a dictionary keyed by arbitrary hashable objects, rather than a list indexed by $0,\dots,n-1$, buys two things: vertices can be strings, tuples or objects with a stable `__hash__`, and a graph can be built incrementally without knowing $n$. It costs the dictionary overhead per vertex and per edge. A list-of-lists adjacency structure is faster and smaller when vertices are already integers in a known range; the dictionary version is the general-purpose one.
+
+::: {.proposition #prop-graph-costs title="Costs of the adjacency map"}
+With $n$ vertices and $m$ directed edges, the adjacency map uses $\Theta(n+m)$ dictionary entries. Adding an edge is average $O(1)$, iterating the neighbours of $v$ is $\Theta(\deg(v))$, and testing $(u,v)\in E$ is average $O(1)$. These are average-case bounds for CPython dictionaries, not worst-case ones; a hostile hash function can degrade them.
+:::
+
+The protocol methods make the class usable with `len(g)`, `for v in g`, and `v in g`. `__iter__` must not expose the live dictionary iterator if the caller may mutate the graph during iteration; returning `iter(self.adj)` is acceptable only when mutation is forbidden, which the docstring states.
+
+## BFS and iterative DFS {#traversal-python}
+
+BFS uses `deque`. A list used as a queue with `pop(0)` shifts every remaining element, so one BFS on a star graph moves $\Theta(n^2)$ elements; `deque.popleft()` is $O(1)$.
+
+::: {.proposition #prop-deque title="Why deque for BFS"}
+A `list` queue with `pop(0)` performs $\Theta(n)$ element moves per dequeue in the worst case, so a BFS that dequeues $n$ vertices costs $\Theta(n^2)$ moves. `collections.deque.popleft()` is $O(1)$ amortised, so the BFS costs $\Theta(n+m)$ plus the per-vertex dictionary operations.
+:::
+
+The recursive DFS of the previous page fails on a path longer than the recursion limit. The iterative version stores explicit frames `(vertex, iterator over neighbours, discovery time)` on a Python list. A vertex is discovered when its frame is pushed and finished when its neighbour iterator is exhausted. The timestamps are identical to the recursive version because the order of neighbour inspection is identical.
+
+::: {.theorem #thm-iterative-dfs title="Iterative DFS reproduces recursive timestamps"}
+If both implementations inspect the neighbours of each vertex in the same order and the iterative one pushes a frame for the next unvisited neighbour before continuing, then the discovery and finish times are equal.
+
+::: {.proof title="Proof by simulation"}
+The recursion stack of the recursive version and the frame stack of the iterative version hold the same vertices in the same order at every point: both start a frame when a white vertex is first entered, both advance through the same neighbour sequence, and both pop a frame exactly when the sequence is exhausted. The clock increments at the same two events, discovery and finish, in the same order. Induction on the number of events gives equal timestamps.
+:::
+:::
+
+The iterative form uses $O(n)$ explicit frames, each holding a vertex and an iterator; this is the same asymptotic space as the recursion stack but is allocated on the heap and is not limited by `sys.setrecursionlimit`.
+
+## Dijkstra with lazy deletion {#dijkstra-python}
+
+`heapq` has no decrease-key. The standard replacement pushes a new `(distance, vertex)` entry whenever a distance improves and discards an entry when it is popped with a distance larger than the current one. Each edge relaxation pushes at most one entry, so the heap holds $O(m)$ entries and each operation is $O(\log m)$.
+
+::: {.proposition #prop-lazy title="Lazy-deletion Dijkstra"}
+With a binary heap and lazy deletion, Dijkstra runs in $O((n+m)\log m)\subseteq O((n+m)\log n)$ time and uses $O(n+m)$ space. Stale entries do not affect correctness because the first pop of a vertex at its final distance settles it, and every later pop is either stale or already settled.
+:::
+
+Vertices may be strings, so heap entries cannot be `(distance, vertex)`: two equal distances would compare vertices, which may not be orderable. The implementation uses `(distance, sequence_number, vertex)`, where the sequence number is a monotonically increasing integer; ties are broken by insertion order and no vertex comparison occurs.
+
+## Worked example {#example}
+
+:::: {.example #ex-lazy title="Heap history on the layered graph"}
+The layered graph has vertices $0,\dots,5$ and edges
+
+```text
+0->1 2    0->2 10   1->2 3    1->3 8
+2->3 1    3->4 2    4->5 1    2->5 12
+```
+
+Dijkstra from 0 settles $0,1,2,3,4,5$ at distances $0,2,5,6,8,9$. The heap receives nine entries: $(0,0)$, $(2,1)$, $(10,2)$, $(5,2)$, $(10,3)$, $(6,3)$, $(8,4)$, $(17,5)$, $(9,5)$. Of the nine pops, three are stale: $(10,2)$ after 2 was improved to 5, $(10,3)$ after 3 was improved to 6, and $(17,5)$ after 5 was improved to 9. The final heap is empty. The stale count is exactly the number of successful relaxations that were later superseded: 0→2 was superseded by 0→1→2, 1→3 by 1→2→3, and 2→5 by 3→4→5.
+::::
+
+:::: {.diagram #fig-lazy module="dsa/graphs/lazy-dijkstra" title="Heap history of lazy-deletion Dijkstra" height="700"}
+The history lists queued, settled and stale entries in order. Switch between the default six-vertex layered graph and the weighted network; the readout counts pushes, stale pops and the current heap size.
+
+::: {.fallback}
+Layered graph from 0: nine pushes, three stale pops, final distances $0,2,5,6,8,9$. The stale entries are $(10,2)$, $(10,3)$ and $(17,5)$; the settled order is $0,1,2,3,4,5$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block defines `Graph`, `bfs`, `dfs_iterative`, `dijkstra`, `UnionFind`, `topological_sort` and a Bellman-Ford oracle. A seeded random test compares every structure with a reference.
+
+```python
+import heapq
+import random
+from collections import deque
+
+
+class Graph:
+    """Adjacency-map graph; vertices are hashable, edges carry a weight."""
+
+    def __init__(self, directed=False):
+        self.adj = {}
+        self.directed = directed
+
+    def add_vertex(self, v):
+        self.adj.setdefault(v, {})
+
+    def add_edge(self, u, v, w=1):
+        self.add_vertex(u)
+        self.add_vertex(v)
+        self.adj[u][v] = w
+        if not self.directed:
+            self.adj[v][u] = w
+
+    def __len__(self):
+        return len(self.adj)
+
+    def __iter__(self):
+        return iter(self.adj)
+
+    def __contains__(self, v):
+        return v in self.adj
+
+    def __getitem__(self, v):
+        return self.adj[v]
+
+    def neighbours(self, v):
+        return self.adj[v].items()
+
+
+def bfs(g, source):
+    """Hop distances from source; unreachable vertices are absent."""
+    dist = {source: 0}
+    parent = {source: None}
+    q = deque([source])
+    while q:
+        u = q.popleft()
+        for v in g[u]:
+            if v not in dist:
+                dist[v] = dist[u] + 1
+                parent[v] = u
+                q.append(v)
+    return dist, parent
+
+
+def dfs_iterative(g):
+    """Discovery and finish times with an explicit frame stack."""
+    colour = {}
+    disc = {}
+    fin = {}
+    parent = {}
+    for v in g:
+        colour[v] = 0
+    clock = 0
+    for root in g:
+        if colour[root] != 0:
+            continue
+        colour[root] = 1
+        disc[root] = clock
+        clock += 1
+        parent[root] = None
+        stack = [(root, iter(g[root]))]
+        while stack:
+            u, it = stack[-1]
+            advanced = False
+            for v in it:
+                if colour[v] == 0:
+                    colour[v] = 1
+                    disc[v] = clock
+                    clock += 1
+                    parent[v] = u
+                    stack.append((v, iter(g[v])))
+                    advanced = True
+                    break
+                if colour[v] == 1 and parent.get(u) != v:
+                    pass  # back edge; timestamps do not depend on the classification
+            if not advanced:
+                colour[u] = 2
+                fin[u] = clock
+                clock += 1
+                stack.pop()
+    return disc, fin, parent
+
+
+def dijkstra(g, source):
+    """Distances, parents and lazy-deletion counters for non-negative weights."""
+    dist = {v: float("inf") for v in g}
+    parent = {v: None for v in g}
+    dist[source] = 0
+    heap = [(0, 0, source)]
+    counter = 1
+    settled = set()
+    pushes = 1
+    stale = 0
+    while heap:
+        du, _, u = heapq.heappop(heap)
+        if du > dist[u]:
+            stale += 1
+            continue
+        if u in settled:
+            stale += 1
+            continue
+        settled.add(u)
+        for v, w in g.neighbours(u):
+            if dist[u] + w < dist[v]:
+                dist[v] = dist[u] + w
+                parent[v] = u
+                heapq.heappush(heap, (dist[v], counter, v))
+                counter += 1
+                pushes += 1
+    return dist, parent, pushes, stale
+
+
+class UnionFind:
+    """Disjoint sets keyed by hashable vertices."""
+
+    def __init__(self):
+        self.parent = {}
+        self.rank = {}
+
+    def add(self, x):
+        if x not in self.parent:
+            self.parent[x] = x
+            self.rank[x] = 0
+
+    def find(self, x):
+        self.add(x)
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != x:
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.rank[ra] < self.rank[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
+        return True
+
+
+def topological_sort(g):
+    """Kahn's order with a deterministic min-heap of ready vertices."""
+    indeg = {v: 0 for v in g}
+    for u in g:
+        for v in g[u]:
+            indeg[v] += 1
+    ready = [v for v in g if indeg[v] == 0]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        u = heapq.heappop(ready)
+        order.append(u)
+        for v in g[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                heapq.heappush(ready, v)
+    return order if len(order) == len(g) else None
+
+
+def bellman_ford(g, source):
+    """Reference distances for graphs with arbitrary weights."""
+    dist = {v: float("inf") for v in g}
+    dist[source] = 0
+    for _ in range(len(g) - 1):
+        changed = False
+        for u in g:
+            for v, w in g.neighbours(u):
+                if dist[u] + w < dist[v]:
+                    dist[v] = dist[u] + w
+                    changed = True
+        if not changed:
+            break
+    return dist
+
+
+LAYERED = [(0, 1, 2), (0, 2, 10), (1, 2, 3), (1, 3, 8), (2, 3, 1), (3, 4, 2), (4, 5, 1), (2, 5, 12)]
+G = Graph(directed=True)
+for u, v, w in LAYERED:
+    G.add_edge(u, v, w)
+assert len(G) == 6 and sorted(G) == [0, 1, 2, 3, 4, 5]
+D, PARENT, PUSHES, STALE = dijkstra(G, 0)
+assert D == {0: 0, 1: 2, 2: 5, 3: 6, 4: 8, 5: 9}
+assert PARENT == {0: None, 1: 0, 2: 1, 3: 2, 4: 3, 5: 4}
+assert PUSHES == 9 and STALE == 3
+
+UNIT = Graph(directed=False)
+for u, v in [(0, 1), (1, 2), (2, 3), (0, 3)]:
+    UNIT.add_edge(u, v)
+BD, _ = bfs(UNIT, 0)
+UD = dijkstra(UNIT, 0)[0]
+assert BD == {0: 0, 1: 1, 3: 1, 2: 2}
+assert BD == UD
+
+# Iterative DFS timestamps equal a recursive reference.
+def dfs_recursive(g):
+    colour = {v: 0 for v in g}
+    disc, fin = {}, {}
+    clock = [0]
+
+    def visit(u):
+        colour[u] = 1
+        disc[u] = clock[0]
+        clock[0] += 1
+        for v in g[u]:
+            if colour[v] == 0:
+                visit(v)
+        colour[u] = 2
+        fin[u] = clock[0]
+        clock[0] += 1
+
+    for v in g:
+        if colour[v] == 0:
+            visit(v)
+    return disc, fin
+
+
+ID, IF, _ = dfs_iterative(UNIT)
+RD, RF = dfs_recursive(UNIT)
+assert ID == RD and IF == RF
+
+# Union-find and topological sort.
+UF = UnionFind()
+assert UF.union("a", "b") and UF.union("b", "c")
+assert UF.find("a") == UF.find("c")
+assert not UF.union("a", "c")
+assert UF.union("d", "e")
+assert len({UF.find(x) for x in "abcde"}) == 2
+
+DAG = Graph(directed=True)
+for u, v in [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4)]:
+    DAG.add_edge(u, v)
+ORDER = topological_sort(DAG)
+assert ORDER == [0, 1, 2, 3, 4]
+position = {v: i for i, v in enumerate(ORDER)}
+assert all(position[u] < position[v] for u in DAG for v in DAG[u])
+
+# Randomised oracle checks on seeded graphs.
+rng = random.Random(67)
+for _ in range(40):
+    n = 7
+    g = Graph(directed=True)
+    for v in range(n):
+        g.add_vertex(v)
+    for u in range(n):
+        for v in range(n):
+            if u != v and rng.random() < 0.3:
+                g.add_edge(u, v, rng.randint(0, 9))
+    dist, _, _, _ = dijkstra(g, 0)
+    ref = bellman_ford(g, 0)
+    assert all(dist[v] == ref[v] for v in g)
+    # Unit-weight BFS equals Dijkstra when every edge has weight 1.
+    unit = Graph(directed=True)
+    for v in range(n):
+        unit.add_vertex(v)
+    for u in g:
+        for v in g[u]:
+            unit.add_edge(u, v, 1)
+    bd, _ = bfs(unit, 0)
+    ud = dijkstra(unit, 0)[0]
+    assert all(bd[v] == ud[v] for v in bd)
+    # Iterative and recursive DFS agree on every seeded graph.
+    i_disc, i_fin, _ = dfs_iterative(g)
+    r_disc, r_fin = dfs_recursive(g)
+    assert i_disc == r_disc and i_fin == r_fin
+```
+
+## Complexity and comparison {#complexity}
+
+| Structure or operation | Implementation | Cost |
+|:--|:--|:--|
+| Graph storage | `dict` of `dict` | $\Theta(n+m)$ entries |
+| Neighbour iteration | `dict.items()` | $\Theta(\deg(v))$ average |
+| BFS queue | `collections.deque` | $O(1)$ amortised per end operation |
+| DFS | explicit frame list | $\Theta(n+m)$ time, $O(n)$ frames |
+| Dijkstra | `heapq` with lazy deletion | $O((n+m)\log n)$ |
+| Union-find | dict parent and rank | $O(\alpha(n))$ amortised |
+| Topological sort | Kahn with `heapq` | $\Theta(n+m+n\log n)$ with the heap |
+
+The heap in the topological sort is optional; a `deque` gives $\Theta(n+m)$ but an order that depends on insertion order. The heap makes the output deterministic for hashable vertices that are orderable; for non-orderable vertices, use a counter or insertion order instead. The graph class itself never copies the adjacency dictionaries, so `g[v]` exposes the live mapping; callers that need isolation must copy.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Using a list as a BFS queue.** `queue.pop(0)` shifts every remaining element. On a star with $10^4$ leaves the BFS performs about $5\cdot10^7$ element moves for $10^4$ dequeues; `deque.popleft()` performs $10^4$.
+:::
+
+::: {.pitfall}
+**Recursive DFS at scale.** CPython's default recursion limit is 1000 (query `sys.getrecursionlimit()`); a path of 5000 vertices raises `RecursionError`. The iterative version in this page is the fix, and it produces the same timestamps when neighbour order is preserved.
+:::
+
+::: {.pitfall}
+**Mutating a graph while iterating it.** `for v in g` iterates the live dictionary; adding a vertex during the loop raises `RuntimeError: dictionary changed size during iteration`. Iterate over `list(g)` or a snapshot when construction and traversal interleave.
+:::
+
+::: {.pitfall}
+**Heap entries that compare vertices.** With string vertices, `heapq` compares the second tuple element when distances tie. Use `(distance, counter, vertex)`; the counter is unique, so the vertex is never compared.
+:::
+
+::: {.pitfall}
+**Assuming dict lookup is worst-case constant.** CPython dictionary operations are average $O(1)$; adversarial hash collisions can degrade them. For untrusted vertices, use integer ids assigned at insertion, or a structure with a guaranteed bound.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Graph size.** A directed graph is stored in a `dict` of `dict` with 8 vertices and 15 edges. How many inner dictionary entries exist, and how many if the graph is made undirected?
+
+::: {.solution title="Solution"}
+A directed graph stores one entry per edge: 15. An undirected graph stores both directions: 30. The outer dictionary has 8 entries in both cases. The space is $\Theta(n+m)$ with $m$ counting directed entries.
+:::
+
+**Problem 2 — Stale entries.** In the layered example, why is $(10,3)$ stale even though 3 is eventually settled at distance 6?
+
+::: {.solution title="Solution"}
+The entry $(10,3)$ was pushed when vertex 1 relaxed $1\to3$ at distance $2+8=10$. Later, after 2 was settled at 5, the edge $2\to3$ relaxed 3 to $5+1=6$ and pushed $(6,3)$. When $(6,3)$ is popped, 3 is settled at 6; the older $(10,3)$ is then popped with `du=10 > dist[3]=6` and discarded. The stale entry records a path that was valid when pushed but is no longer shortest.
+:::
+
+**Problem 3 — Iterative DFS order.** Does the iterative DFS produce the same finish times if the neighbour iterator is reversed? Justify.
+
+::: {.solution title="Solution"}
+No. Reversing the neighbour order changes which white neighbour is pushed first, so the DFS tree and the order of discovery and finish events change. The set of intervals still satisfies the parenthesis theorem, and the classification of tree and back edges is still valid for the new order, but the numeric timestamps differ. [](#thm-iterative-dfs) requires the same neighbour order in both implementations.
+:::
+
+**Problem 4 — Topological order with strings.** A build graph has vertices `"parse"`, `"typecheck"`, `"codegen"` with edges `parse→typecheck`, `parse→codegen`, `typecheck→codegen`. What does `topological_sort` return, and why can a heap not be used directly?
+
+::: {.solution title="Solution"}
+The in-degrees are parse 0, typecheck 1, codegen 2. The heap starts with `parse`, then pushes `typecheck`; after `typecheck`, `codegen` becomes ready. The order is `parse, typecheck, codegen`. A heap of bare strings would compare strings, which is fine here, but for arbitrary hashable vertices with no ordering the comparison raises `TypeError`; the implementation must use a counter or preserve insertion order.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Graph storage | `dict` of `dict`: average $O(1)$ edge access, $\Theta(n+m)$ entries, arbitrary hashable vertices. |
+| BFS | `deque` with $O(1)$ `popleft`; distances in a dict. |
+| DFS | Explicit `(vertex, iterator)` frames; $O(n)$ stack; identical timestamps to recursion for the same neighbour order. |
+| Dijkstra | `heapq` lazy deletion; $O((n+m)\log n)$; count stale pops. |
+| Union-find | Dict keys, path compression, union by rank; $O(\alpha(n))$ amortised. |
+| Topological sort | Kahn with a heap for determinism; $\Theta(n+m+n\log n)$. |
+
+::: {.quiz title="Check: deque"}
+```json
+{
+  "question": "Why is collections.deque preferred over list for a BFS queue?",
+  "options": [
+    {"text": "popleft is O(1) amortised; list.pop(0) shifts the remaining elements", "correct": true, "why": "A list stores elements contiguously, so removing the first shifts all later ones."},
+    {"text": "deque supports indexing in O(1) at the middle", "correct": false, "why": "deque indexing is O(n) in the middle; BFS does not need it."},
+    {"text": "list cannot store vertices", "correct": false, "why": "A list stores any objects; the issue is the cost of pop(0)."}
+  ],
+  "hint": "Compare the cost of removing the first element."
+}
+```
+:::
+
+::: {.quiz title="Check: lazy deletion"}
+```json
+{
+  "question": "A heap entry (du, u) is popped with du > dist[u]. What should happen?",
+  "options": [
+    {"text": "Discard it and continue: it is stale", "correct": true, "why": "A better distance was found after this entry was pushed; the current dist is the only valid one."},
+    {"text": "Settle u at du", "correct": false, "why": "That would use a non-shortest path and break the invariant."},
+    {"text": "Push it back with the current distance", "correct": false, "why": "The better entry is already in the heap; re-pushing duplicates work."}
+  ],
+  "hint": "The heap has no decrease-key; old entries remain."
+}
+```
+:::
+
+::: {.quiz title="Check: iterative DFS"}
+```json
+{
+  "question": "What must the explicit frame store to reproduce recursive timestamps?",
+  "options": [
+    {"text": "The vertex and an iterator over its remaining neighbours", "correct": true, "why": "The iterator preserves the exact resume position of the recursive call."},
+    {"text": "Only the vertex", "correct": false, "why": "Without the neighbour position, the traversal restarts the adjacency list and can loop."},
+    {"text": "The entire adjacency list of the graph", "correct": false, "why": "That is already in the graph; the frame needs the per-vertex position."}
+  ],
+  "hint": "Recursion resumes in the middle of the for loop."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Why a dict-of-dicts graph?", "back": "Arbitrary hashable vertices, incremental construction, average O(1) edge access; Θ(n + m) entries."},
+    {"front": "Cost of list.pop(0) vs deque.popleft?", "back": "List: Θ(n) shifts; deque: O(1) amortised."},
+    {"front": "Iterative DFS frame contents?", "back": "The vertex and an iterator over its remaining neighbours; timestamps match recursion for the same order."},
+    {"front": "Lazy-deletion Dijkstra invariant?", "back": "Discard a popped entry whose distance exceeds dist[u]; the first pop at the current distance settles u."},
+    {"front": "Why (distance, counter, vertex) in the heap?", "back": "The counter breaks ties so vertices are never compared, allowing non-orderable hashable vertices."},
+    {"front": "Union-find costs in Python?", "back": "Path compression plus union by rank gives O(α(n)) amortised per operation."},
+    {"front": "Topological sort with heapq cost?", "back": "Θ(n + m + n log n); the heap adds a logarithmic factor for determinism."}
+  ]
+}
+```
+:::

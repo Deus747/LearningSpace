@@ -7,11 +7,11 @@ toc: false
 
 ```{=html}
 <div class="ls-meta" style="--ls-track:var(--ls-track-dsa)">
-<div class="ls-meta-row"><span class="ls-meta-label">Track</span><a class="ls-chip ls-chip-track" style="--c:var(--ls-track-dsa)" href="../index.html">DSA</a><span class="ls-meta-note">3 planned</span></div>
+<div class="ls-meta-row"><span class="ls-meta-label">Track</span><a class="ls-chip ls-chip-track" style="--c:var(--ls-track-dsa)" href="../index.html">DSA</a><span class="ls-meta-note">3 published · 0 planned</span></div>
 <div class="ls-meta-row"><span class="ls-meta-label">Other sections</span><a class="ls-chip" href="../python-foundations/index.html">Python Foundations</a><a class="ls-chip" href="../analysis/index.html">Analysis of Algorithms</a><a class="ls-chip" href="../arrays-and-hashing/index.html">Arrays, Strings and Hashing</a><a class="ls-chip" href="../linear-structures/index.html">Linear Structures</a><a class="ls-chip" href="../searching-and-sorting/index.html">Searching and Sorting</a><a class="ls-chip" href="../trees/index.html">Trees</a><a class="ls-chip" href="../graphs/index.html">Graphs</a><a class="ls-chip" href="../paradigms/index.html">Design Paradigms</a></div>
 </div>
 ```
 
 ```{=html}
-<div class="ls-cards"><div class="ls-card is-planned"><span class="ls-card-top"><span class="ls-badge is-planned">Planned</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">String Matching: KMP, Z-function, Rolling Hash</span></div><div class="ls-card is-planned"><span class="ls-card-top"><span class="ls-badge is-planned">Planned</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">Number-Theoretic Algorithms</span></div><div class="ls-card is-planned"><span class="ls-card-top"><span class="ls-badge is-planned">Planned</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">Randomised Algorithms</span></div></div>
+<div class="ls-cards"><a class="ls-card is-published" href="string-matching.html"><span class="ls-card-top"><span class="ls-badge is-published">Published</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">String Matching: KMP, Z-function, Rolling Hash</span></a><a class="ls-card is-published" href="number-theoretic-algorithms.html"><span class="ls-card-top"><span class="ls-badge is-published">Published</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">Number-Theoretic Algorithms</span></a><a class="ls-card is-published" href="randomized-algorithms.html"><span class="ls-card-top"><span class="ls-badge is-published">Published</span><span class="ls-level">Advanced</span></span><span class="ls-card-title">Randomised Algorithms</span></a></div>
 ```

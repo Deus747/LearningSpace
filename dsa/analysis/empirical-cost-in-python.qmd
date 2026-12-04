@@ -1,0 +1,350 @@
+---
+title: "Measuring Growth Empirically in Python"
+subtitle: "Doubling experiments with deterministic operation counts, ratio tests, log-log slope estimation, and the limits of empirical evidence for asymptotic claims."
+description: "How to measure growth in Python without wall-clock noise: instrumented counters, the T(2n)/T(n) ratio test, least-squares exponents, and the errors that finite measurements cannot rule out."
+toc: true
+toc-depth: 2
+---
+
+An empirical growth measurement answers a narrow question: on this implementation, with this input generator and this operation counter, how did the count change when the input size doubled? The answer is useful for detecting a wrong implementation, choosing between constants, and checking a derived bound, but it is not a proof of an asymptotic statement. This page defines the doubling experiment and the ratio test, proves when the ratio recovers an exponent, derives the log-log estimator and its finite-range bias, and measures three membership implementations with counters rather than timers. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the testing methodology is in [Assertions, Testing and Benchmarking](../python-foundations/testing-and-benchmarking.qmd).
+
+## Counts, not seconds {#counts}
+
+::: {.definition #def-empirical-count title="Empirical operation count"}
+An **empirical operation count** is a function $C(n)$ computed by running an implementation on inputs of size $n$ and incrementing a counter at each modelled operation. It is deterministic if the input sequence and the counter placement are fixed. It measures the implementation's behaviour under the chosen inputs, not the asymptotic cost of the algorithm on all inputs.
+:::
+
+Wall-clock time is a measurement of the whole system: interpreter dispatch, memory allocation, cache misses, CPU frequency and scheduling. Two runs of the same code can differ by a factor that is larger than the effect being studied. A counter removes that variance, at the price of modelling only the operations it counts. The counter must be placed at the operation that dominates the cost; counting loop iterations in a loop that calls a linear-time library function measures the wrong quantity.
+
+## Doubling experiments {#doubling}
+
+::: {.definition #def-doubling title="Doubling experiment"}
+A **doubling experiment** evaluates $C$ at sizes $n,2n,4n,\dots$ and forms the ratios $C(2n)/C(n)$. If $C(n)=\Theta(n^k)$, the ratios approach $2^k$; if $C(n)=\Theta(\log n)$, they approach $1$; if $C(n)=\Theta(1)$, they equal $1$ exactly. The experiment is repeated over a range large enough that lower-order terms and fixed overheads are small relative to the leading term.
+:::
+
+::: {.theorem #thm-ratio title="Ratio test for an exact power law"}
+If $C(n)=c\,n^k$ exactly with $c>0$ and $k\ge0$, then
+$$
+\frac{C(2n)}{C(n)}=2^k,\qquad \log_2\frac{C(2n)}{C(n)}=k.
+$$
+If $C(n)=c\,n^k+o(n^k)$, the ratio tends to $2^k$ as $n\to\infty$.
+
+::: {.proof}
+Substitute: $C(2n)=c(2n)^k=c2^kn^k=2^kC(n)$. Dividing by $C(n)$ gives the ratio, and taking $\log_2$ gives $k$. For the asymptotic form, write $C(n)=n^k(c+o(1))$; the ratio is $2^k(c+o(1))/(c+o(1))\to2^k$.
+:::
+:::
+
+The ratio test is local: it compares adjacent sizes and is sensitive to lower-order terms. For $C(n)=n^2+n$, the ratio is
+$$
+\frac{4n^2+2n}{n^2+n}=4-\frac{2n}{n^2+n}=4-\frac{2}{n+1},
+$$
+which approaches $4$ from below; at $n=16$ it is $4-2/17\approx3.882$, and the implied exponent is $\log_2 3.882\approx1.957$, not $2$. A log-log fit over the whole range gives a similar downward bias.
+
+## Log-log fitting {#fit}
+
+::: {.theorem #thm-empirical-fit title="Least-squares exponent"}
+For positive points $(n_i,C_i)$, set $x_i=\ln n_i$ and $y_i=\ln C_i$. The least-squares slope is
+$$
+\hat k=\frac{\sum_i(x_i-\bar x)(y_i-\bar y)}{\sum_i(x_i-\bar x)^2}.
+$$
+If $C_i=c\,n_i^k$ exactly, then $\hat k=k$; if $C_i=c\,n_i^k(1+o(1))$, the estimator converges to $k$ as the range grows.
+
+::: {.proof}
+For the exact power law, $y_i=\ln c+kx_i$, so $y_i-\bar y=k(x_i-\bar x)$ and the numerator is $k\sum_i(x_i-\bar x)^2$; division gives $k$. For the asymptotic form, $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero when the errors become negligible over the range.
+:::
+:::
+
+::: {.theorem #thm-empirical-bias title="Lower-order terms bias the fit"}
+Let $C(n)=c n^k+d n^{k-1}$ with $c,d>0$ and $k>0$. On a finite range $[n_1,n_2]$, the secant slope of $\ln C$ against $\ln n$ is strictly less than $k$.
+
+::: {.proof}
+$\ln C(n)=k\ln n+\ln c+\ln(1+(d/c)n^{-1})$. The correction is strictly decreasing in $n$, so its secant slope over $[n_1,n_2]$ is negative; adding it to $k$ gives a slope below $k$. The least-squares slope is a weighted average of secant slopes and inherits the inequality. A negative lower-order term reverses the sign of the bias.
+:::
+:::
+
+## What the evidence cannot show {#limits}
+
+::: {.theorem #thm-no-proof title="Finite measurements do not prove an asymptotic bound"}
+For any finite set of sizes $n_1<\cdots<n_m$ and any measured values, there are infinitely many functions that agree with those values and have a different asymptotic growth. A finite experiment can refute a claimed bound on the tested inputs, but it cannot establish the bound for all $n$.
+
+::: {.proof}
+Let $C$ be the measured function and $D$ any function with $D(n_i)=C(n_i)$ for $i=1,\dots,m$ and $D(n)=n^{k+1}$ for all other $n$. Then $D$ agrees with $C$ on the entire test set and grows faster than any $n^k$ bound. The measurement cannot distinguish $C$ from $D$; only an argument about the algorithm's structure can. This is the empirical analogue of the oracle-testing gap in [](../python-foundations/testing-and-benchmarking.qmd#thm-oracle).
+:::
+:::
+
+Four specific limits matter in Python. Constants: a fit cannot compare implementations that differ by a fixed factor, because the factor is absorbed into the intercept. Hidden logarithms: $\log n$ grows slower than every positive power, so a finite range can assign it a small positive exponent that shrinks as the range grows. Cache effects: a list scan and a set lookup have different memory-access patterns; the operation counts can be equal while the wall-clock times differ by a large factor. Input distribution: a membership test on a list is linear in the worst case but can stop early on a present key; counting the worst case and counting the average present case measure different functions.
+
+## Worked example {#example}
+
+::: {.example #ex-membership title="Three membership counts"}
+Three implementations test membership in a collection of $n$ consecutive integers:
+
+1. a list scan, which compares the target with each element: $n$ comparisons for an absent target;
+2. binary search on a sorted list, which halves the interval: $\lceil\log_2(n+1)\rceil$ comparisons including the final equality check;
+3. an open-addressing hash set with a collision-free hash for this key set, which probes one slot.
+
+For $n=256,512,1024$, the counts are:
+
+| $n$ | list | binary search | hash |
+|--:|--:|--:|--:|
+| 256 | 256 | 9 | 1 |
+| 512 | 512 | 10 | 1 |
+| 1024 | 1024 | 11 | 1 |
+
+The list ratios are $2,2$; the binary-search ratios are $10/9\approx1.111$ and $11/10=1.1$; the hash ratios are $1,1$. The implied exponents are $1$ for the list, $\log_2(10/9)\approx0.152$ and $\log_2(11/10)\approx0.138$ for the two binary-search intervals, and $0$ for the hash. The binary-search exponent is not zero on this range: a logarithmic function has a positive finite-range slope, which decreases as the range grows. A fit over $2^{10}$ to $2^{20}$ would give a smaller value; only the limit statement $\log n=o(n^\varepsilon)$ identifies it as sublinear.
+:::
+
+:::: {.diagram #fig-ratio module="dsa/analysis/doubling-ratio" title="Doubling ratios and fitted exponents for three membership implementations" height="620"}
+The plot shows the operation counts for the list scan, binary search and collision-free hash lookup on log-log axes; the table gives $n$, the count for the selected implementation, and the ratio to the previous size. The readouts report the fitted exponent of each series. The counts are formulas, not timings.
+
+::: {.fallback}
+At $n=1024$: list count $1024$, fitted exponent $1.000$; binary-search count $11$ ($\lceil\log_2 1025\rceil$), fitted exponent $0.174$ over $32$ to $1024$; hash count $1$, fitted exponent $0$. The list ratio is $2$ at every doubling; the hash ratio is $1$; the binary-search ratio is between $1.1$ and $1.2$ on the displayed range.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements the three membership tests with counters, forms the doubling table, fits the exponents, and asserts the exact counts and the qualitative exponent classes. The hash set uses a collision-free configuration for the consecutive keys so that the probe count is exactly one; this is a model of the expected case, not a claim about arbitrary keys.
+
+```python
+import math
+
+
+def list_membership_count(values, target):
+    """Linear scan; return (found, comparisons)."""
+    comparisons = 0
+    for value in values:
+        comparisons += 1
+        if value == target:
+            return True, comparisons
+    return False, comparisons
+
+
+def binary_membership_count(values, target):
+    """Upper-bound binary search; comparisons include the final equality check."""
+    lo, hi = 0, len(values)
+    comparisons = 0
+    while lo < hi:
+        mid = (lo + hi) // 2
+        comparisons += 1
+        if values[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    comparisons += 1
+    return lo < len(values) and values[lo] == target, comparisons
+
+
+class OpenAddressedSet:
+    """Linear-probing set with identity hashing; counts slot probes."""
+
+    def __init__(self, keys):
+        capacity = 1
+        while capacity < 2 * len(keys) + 1:
+            capacity *= 2
+        self.table = [None] * capacity
+        self.mask = capacity - 1
+        for key in keys:
+            self._insert(key)
+
+    def _insert(self, key):
+        index = key & self.mask
+        while self.table[index] is not None:
+            index = (index + 1) & self.mask
+        self.table[index] = key
+
+    def contains(self, key):
+        index = key & self.mask
+        probes = 0
+        while True:
+            probes += 1
+            value = self.table[index]
+            if value is None:
+                return False, probes
+            if value == key:
+                return True, probes
+            index = (index + 1) & self.mask
+
+
+def fit_exponent(points):
+    """Least-squares slope of log(y) on log(x)."""
+    xs = [math.log(x) for x, _ in points]
+    ys = [math.log(y) for _, y in points]
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    numerator = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    denominator = sum((x - mx) ** 2 for x in xs)
+    assert denominator > 0
+    return numerator / denominator
+
+
+ns = [256, 512, 1024]
+counts = {"list": [], "binary": [], "hash": []}
+for n in ns:
+    values = list(range(n))
+    found, list_count = list_membership_count(values, n)       # absent target
+    assert not found and list_count == n
+    found, binary_count = binary_membership_count(values, n)
+    assert not found and binary_count == math.ceil(math.log2(n + 1))
+    table = OpenAddressedSet(values)
+    found, hash_count = table.contains(n)
+    assert not found and hash_count == 1
+    counts["list"].append(list_count)
+    counts["binary"].append(binary_count)
+    counts["hash"].append(hash_count)
+
+assert counts == {"list": [256, 512, 1024], "binary": [9, 10, 11], "hash": [1, 1, 1]}
+
+ratios = {
+    name: [values[i] / values[i - 1] for i in range(1, len(values))]
+    for name, values in counts.items()
+}
+assert ratios["list"] == [2.0, 2.0]
+assert ratios["hash"] == [1.0, 1.0]
+assert all(1.05 < ratio < 1.2 for ratio in ratios["binary"])
+
+fits = {
+    name: fit_exponent([(n, count) for n, count in zip(ns, values)])
+    for name, values in counts.items()
+}
+assert abs(fits["list"] - 1.0) < 1e-12
+assert abs(fits["hash"]) < 1e-12
+assert 0.0 < fits["binary"] < 0.25
+
+# A quadratic counter and a logarithmic counter for comparison.
+quadratic = [(n, n * n) for n in [16, 32, 64, 128, 256]]
+logarithmic = [(n, math.log2(n)) for n in [16, 32, 64, 128, 256]]
+assert abs(fit_exponent(quadratic) - 2.0) < 1e-12
+assert 0.0 < fit_exponent(logarithmic) < 0.5
+assert abs(fit_exponent([(n, n) for n in [16, 32, 64]]) - 1.0) < 1e-12
+
+# The ratio test on n^2 + n approaches 4 from below.
+for n in [16, 64, 256, 1024]:
+    ratio = ((2 * n) ** 2 + 2 * n) / (n ** 2 + n)
+    assert ratio < 4.0
+    assert ratio > 3.8
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Timing a single run.** A single `timeit` value includes interpreter warm-up and scheduler noise. Repeating and reporting a distribution is better, but a counter is the only way to make the claim deterministic.
+:::
+
+::: {.pitfall}
+**Measuring too small.** At small $n$, constants and lower-order terms dominate; a linear scan can look constant and a quadratic can look linear. Start where the leading term is visible and state the range.
+:::
+
+::: {.pitfall}
+**Counting the wrong operation.** Counting Python loop iterations around a library call measures the number of calls, not the work inside the call. Place the counter at the operation named in the cost model.
+:::
+
+::: {.pitfall}
+**Extrapolating from a narrow range.** A fitted exponent is a local summary. A logarithmic curve can look like a small power over one decade, and a function with a large constant can look linear until the constant is negligible.
+:::
+
+::: {.pitfall}
+**Ignoring input distribution.** A list membership test that stops at the first element is $O(1)$ on that input. The worst case is $n$; the average present case is $(n+1)/2$ under a uniform position assumption. State which function is measured.
+:::
+
+::: {.pitfall}
+**Assuming the fit proves the model.** A good fit is consistent with a model, not a proof of it; a different model with the same values on the range can fit equally well. Use the structural argument for the asymptotic claim and the fit as evidence.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Ratio test.** For $C(n)=3n^2+2n$, compute $C(2n)/C(n)$ at $n=10$ and compare with $4$.
+
+::: {.solution title="Solution"}
+$C(10)=300+20=320$; $C(20)=1200+40=1240$; ratio $1240/320=3.875<4$. The lower-order term $2n$ makes the ratio approach $4$ from below; the implied exponent is $\log_2 3.875\approx1.954$.
+:::
+
+**Problem 2 — Fit.** Four points are $(1,2),(2,8),(4,32),(8,128)$. What is the fitted exponent?
+
+::: {.solution title="Solution"}
+The points satisfy $C(n)=2n^2$: $2\cdot1^2=2$, $2\cdot2^2=8$, $2\cdot4^2=32$, $2\cdot8^2=128$. Taking logarithms gives $\ln C=\ln2+2\ln n$, a line of slope $2$, so the fitted exponent is exactly $2$.
+:::
+
+**Problem 3 — Counter placement.** A function calls `sorted` inside a loop over $n$ elements. Which counter should measure its cost, and why is counting loop iterations wrong?
+
+::: {.solution title="Solution"}
+The dominant cost is the sorting work, which is $\Theta(n\log n)$ per call (or the sum of the sizes of the sorted sublists). A comparison counter passed to the sort, or a count of the total elements sorted, measures it. Counting only the $n$ loop iterations misses the $n\log n$ work inside each call and reports $\Theta(n)$.
+:::
+
+**Problem 4 — What a fit cannot show.** A fit over $n=2^8$ to $2^{12}$ gives exponent $0.12$. Can the implementation be $\Theta(\log n)$? Can it be $\Theta(n^{0.12})$? Explain.
+
+::: {.solution title="Solution"}
+Both are consistent with the finite fit: a logarithmic function has a small positive finite-range slope, and a power $n^{0.12}$ has slope $0.12$ exactly. The fit cannot distinguish them on that range; a larger range would show the logarithmic slope decreasing, while the power-law slope would remain $0.12$. Only a structural argument settles the asymptotic class.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Counter | Deterministic count of the modelled operation; the basis of an empirical claim. |
+| Doubling | Evaluate at $n,2n,4n,\dots$; form $C(2n)/C(n)$. |
+| Power law | $C=cn^k$ gives ratio $2^k$ and fitted slope $k$. |
+| Log growth | Ratios approach $1$; a finite range gives a small positive slope. |
+| Fit | Least-squares slope of $\ln C$ against $\ln n$. |
+| Bias | Positive lower-order terms bias the slope downward. |
+| Constants | Absorbed into the intercept; a fit cannot compare constant factors. |
+| Limits | Finite evidence cannot prove an asymptotic bound; range, distribution and cache matter. |
+
+::: {.quiz title="Check: ratio"}
+```json
+{
+  "question": "If C(n) = 5n³ exactly, what is C(2n)/C(n)?",
+  "options": [
+    {"text": "8", "correct": true, "why": "(2n)³/n³ = 8; the constant 5 cancels."},
+    {"text": "2", "correct": false, "why": "That is the ratio for a linear function."},
+    {"text": "5", "correct": false, "why": "The constant cancels in the ratio."}
+  ],
+  "hint": "Substitute 2n into the cubic."
+}
+```
+:::
+
+::: {.quiz title="Check: fitting"}
+```json
+{
+  "question": "What does a log-log least-squares slope estimate?",
+  "options": [
+    {"text": "The exponent k in a power-law model C = cn^k", "correct": true, "why": "log C = log c + k log n, so the slope is k."},
+    {"text": "The constant c", "correct": false, "why": "The constant becomes the intercept, not the slope."},
+    {"text": "The exact running time in seconds", "correct": false, "why": "The fit uses operation counts, not time."}
+  ],
+  "hint": "Take logarithms of both sides of the power law."
+}
+```
+:::
+
+::: {.quiz title="Check: evidence"}
+```json
+{
+  "question": "What can a finite doubling experiment establish?",
+  "options": [
+    {"text": "That the measured counts are consistent or inconsistent with a claimed bound on the tested range", "correct": true, "why": "It is evidence on a finite set, not a universal proof."},
+    {"text": "A proof of the asymptotic bound for all n", "correct": false, "why": "Infinitely many functions agree on a finite sample."},
+    {"text": "The exact wall-clock time of the implementation", "correct": false, "why": "Counters measure operations, not time."}
+  ],
+  "hint": "A finite sample cannot distinguish all functions."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Why use counters instead of timers?", "back": "Counts are deterministic and tied to the cost model; timers include machine and scheduling noise."},
+    {"front": "What is a doubling experiment?", "back": "Measure at n, 2n, 4n, … and compare consecutive counts."},
+    {"front": "Ratio for C(n) = cn^k?", "back": "C(2n)/C(n) = 2^k, so log₂ of the ratio is k."},
+    {"front": "Ratio for a logarithmic function?", "back": "It approaches 1; a finite range gives a small positive exponent."},
+    {"front": "Log-log slope formula?", "back": "Σ(x−x̄)(y−ȳ)/Σ(x−x̄)² with x = ln n, y = ln C."},
+    {"front": "Why can a fit underestimate k?", "back": "A positive lower-order term adds a decreasing correction to log C."},
+    {"front": "What can a finite experiment not show?", "back": "A universal asymptotic bound; infinitely many functions agree on a finite sample."},
+    {"front": "Why does input distribution matter?", "back": "A membership test can stop early on a present key, so worst-case and average counts differ."}
+  ]
+}
+```
+:::

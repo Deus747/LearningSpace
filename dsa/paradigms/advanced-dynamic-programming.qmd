@@ -1,0 +1,514 @@
+---
+title: "Advanced Dynamic Programming"
+subtitle: "Bitmask DP for the travelling salesman, interval DP for matrix-chain multiplication, tree DP for independent sets, and the monotone-queue optimisation with its preconditions."
+description: "Held–Karp, matrix-chain parenthesisation, tree independent set and one fully worked DP optimisation, with state-space analysis and brute-force checks."
+toc: true
+toc-depth: 2
+---
+
+The dynamic-programming pattern extends in three directions that this page treats: the state is a subset encoded as a bitmask, the state is an interval, or the state lives on a tree. Each extension changes the state-space size and the order of evaluation, not the underlying optimal-substructure principle. A fourth direction, optimisation of the transition itself, is shown on one recurrence with its precondition proved. The page assumes [Dynamic Programming](dynamic-programming.qmd) and the tree traversal vocabulary of [Binary Trees and Binary Search Trees](../trees/binary-search-trees.qmd). Costs count states and transitions.
+
+## Bitmask dynamic programming: Held–Karp {#tsp}
+
+Input: a complete directed graph on $n$ cities with weights $w(u,v)\ge0$; find a minimum-weight tour that visits every city once and returns to the start. Fix city 0 as the start.
+
+::: {.definition #def-bitmask-state title="Held–Karp state"}
+For a subset $S\subseteq\{0,\dots,n-1\}$ containing 0 and a city $v\in S$, let $D(S,v)$ be the minimum weight of a path that starts at 0, visits exactly the cities of $S$, and ends at $v$. The base state is $D(\{0\},0)=0$.
+:::
+
+::: {.theorem #thm-held-karp title="Held–Karp recurrence"}
+For $\lvert S\rvert\ge2$ and $v\in S\setminus\{0\}$,
+
+$$
+D(S,v)=\min_{u\in S\setminus\{v\}}\bigl(D(S\setminus\{v\},u)+w(u,v)\bigr).
+$$
+
+The optimal tour weight is $\min_{v\ne0}\bigl(D(\{0,\dots,n-1\},v)+w(v,0)\bigr)$.
+
+::: {.proof title="Proof by the last edge"}
+A path of the state $(S,v)$ ends with an edge $(u,v)$ for some $u\in S\setminus\{v\}$. Removing that edge leaves a path that starts at 0, visits exactly $S\setminus\{v\}$, and ends at $u$; it must be optimal for that state, because replacing it by a cheaper path would lower the whole path. Conversely, any optimal path for $(S\setminus\{v\},u)$ extended by $(u,v)$ is a valid path for $(S,v)$. The minimum over $u$ is therefore the optimum. The final return edge closes the tour; taking the minimum over the last city gives the best tour.
+:::
+:::
+
+There are $O(n2^n)$ states containing city 0 and each has at most $n-1$ transitions, so the time is $O(n^2 2^n)$ and the space $O(n2^n)$. Reconstruction stores a parent city for each finite state and walks backwards from the best final state.
+
+::: {.example #ex-tsp title="Four cities"}
+With weight matrix
+
+$$
+w=\begin{pmatrix}
+0&3&8&6\\
+3&0&5&4\\
+8&5&0&7\\
+6&4&7&0
+\end{pmatrix},
+$$
+
+the finite states number 13 and the optimum is $21$. One optimal tour is $0\to3\to2\to1\to0$ with weights $6+7+5+3=21$; the tour $0\to1\to2\to3\to0$ also has weight $3+5+7+6=21$, so the optimum is not unique. Held–Karp evaluates $D(\{0,1\},1)=3$, $D(\{0,2\},2)=8$, $D(\{0,3\},3)=6$, then the six two-city extensions, and finally the full set.
+:::
+
+## Interval dynamic programming: matrix chain {#matrix-chain}
+
+Input: matrices $A_1,\dots,A_n$ with dimensions $p_0\times p_1,\dots,p_{n-1}\times p_n$. Matrix multiplication is associative but not commutative, so the parenthesisation determines the scalar multiplication count. Multiplying a $p\times q$ by a $q\times r$ matrix costs $pqr$.
+
+::: {.theorem #thm-matrix-chain title="Matrix-chain recurrence"}
+Let $M(i,j)$ be the minimum cost of multiplying $A_i\cdots A_j$ for $1\le i\le j\le n$. Then $M(i,i)=0$ and for $i<j$,
+
+$$
+M(i,j)=\min_{i\le k<j}\bigl(M(i,k)+M(k+1,j)+p_{i-1}p_k p_j\bigr).
+$$
+
+::: {.proof title="Proof by the last multiplication"}
+The final multiplication combines a parenthesisation of $A_i\cdots A_k$ with one of $A_{k+1}\cdots A_j$; the resulting matrices have dimensions $p_{i-1}\times p_k$ and $p_k\times p_j$, so the final cost is $p_{i-1}p_kp_j$. For a fixed $k$, the two sub-parenthesisations must be optimal, otherwise replacing either lowers the total. Every full parenthesisation has a unique top-level split $k$, so minimising over $k$ covers all of them.
+:::
+:::
+
+The table has $n(n+1)/2$ intervals and each considers up to $n$ splits: $\Theta(n^3)$ time and $\Theta(n^2)$ space. A separate `split` table records the minimising $k$; recursively parenthesising the two halves reconstructs the order.
+
+::: {.example #ex-chain title="Four matrices"}
+For dimensions $10,30,5,60$, the matrices are $10\times30$, $30\times5$ and $5\times60$. The two top-level splits of the full product cost
+
+$$
+10\cdot30\cdot60+30\cdot5\cdot60=18{,}000+9{,}000=27{,}000
+$$
+
+for $A_1(A_2A_3)$, and
+
+$$
+10\cdot30\cdot5+10\cdot5\cdot60=1{,}500+3{,}000=4{,}500
+$$
+
+for $(A_1A_2)A_3$. The optimum is 4,500 with split $k=2$, order `((A1A2)A3)`.
+:::
+
+## Tree dynamic programming: independent set {#tree-dp}
+
+Input: a rooted tree with vertex weights $w_v\ge0$; find a maximum-weight set of vertices with no edge between two chosen vertices.
+
+::: {.theorem #thm-tree-is title="Tree independent-set recurrence"}
+For each vertex $v$, let $T(v)$ be the maximum weight of an independent set in the subtree of $v$ when $v$ is chosen, and $S(v)$ the maximum when $v$ is not chosen. Then
+
+$$
+T(v)=w_v+\sum_{c\text{ child of }v}S(c),\qquad
+S(v)=\sum_{c\text{ child of }v}\max(T(c),S(c)).
+$$
+
+The answer at the root is $\max(T(\mathrm{root}),S(\mathrm{root}))$.
+
+::: {.proof title="Proof by the root of the subtree"}
+If $v$ is chosen, no child can be chosen, so each child's subtree contributes its best solution with the child excluded, $S(c)$. If $v$ is not chosen, each child is free to be chosen or not, contributing $\max(T(c),S(c))$. The subtrees are disjoint, so the contributions add. Every independent set of the subtree falls into one of the two cases according to whether it contains $v$, and the choices in different child subtrees are independent. Induction on height gives correctness.
+:::
+:::
+
+A postorder traversal computes both values for every vertex in $\Theta(n)$ time and space. Reconstruction records which case attained the maximum at each vertex and recurses accordingly.
+
+::: {.example #ex-tree-is title="Seven vertices"}
+Parent array $[-1,0,0,1,1,2,2]$, weights $[3,2,1,10,1,4,2]$. The root 0 has children 1 and 2; 1 has children 3 and 4; 2 has children 5 and 6. Postorder gives $T(3)=10,S(3)=0$, $T(4)=1,S(4)=0$, hence $S(1)=11$ and $T(1)=2+0+0=2$. Similarly $T(5)=4,S(5)=0$, $T(6)=2,S(6)=0$, so $S(2)=6$ and $T(2)=1$. At the root, $T(0)=3+S(1)+S(2)=3+11+6=20$ and $S(0)=\max(2,11)+\max(1,6)=11+6=17$, so the optimum is 20 with vertices $\{0,3,4,5,6\}$.
+:::
+
+## Optimising a transition: monotone queue {#monotone-queue}
+
+Many DPs have the form $D(i)=g(i)+\min_{j\in[i-k,i-1]}D(j)$. The naive transition scans $k$ predecessors; a monotone deque maintains the minimum in the sliding window in amortised $O(1)$.
+
+::: {.theorem #thm-monotone title="Sliding-window minimum by a monotone deque"}
+Maintain a deque of indices with strictly increasing $D$ values. Before computing $D(i)$, discard indices below $i-k$ from the front, and discard from the back every index with $D\ge D(i)$ after computing $D(i)$. Then the front is the minimum over $[i-k,i-1]$, and the total cost over $n$ states is $O(n)$.
+
+::: {.proof title="Proof of the invariant and the bound"}
+The deque invariant is: its indices lie in the current window, their $D$ values strictly increase from front to back, and the front is the minimum of the window. When an index leaves the window, it can only be at the front, because indices are inserted in increasing order; removing it preserves the invariant. When a new index $i$ is inserted, every index at the back with $D\ge D(i)$ can never be the minimum of any future window containing $i$: $i$ is later and no larger, so it dominates. Removing those indices and appending $i$ restores the increasing order. Thus the front is the window minimum.
+
+Each index enters the deque once and leaves at most once, from either end, so the total number of operations is $O(n)$. The recurrence itself is $D(i)=g(i)+\text{front}$, evaluated in constant amortised time.
+:::
+:::
+
+The precondition is that the window has a fixed width $k$ and the transition minimum is over a contiguous range of indices. If the window width varies with $i$, a different structure is needed. For the recurrence $D(i)=\mathit{cost}(i)+\min_{i-k\le j<i}D(j)$ with $D(0)=\mathit{cost}(0)$, the deque starts with index 0; before computing $D(i)$ it removes indices below $i-k$, reads the front, computes $D(i)$, then pops dominated back entries and appends $i$.
+
+::: {.example #ex-monotone title="Sliding-window DP"}
+Take $\mathit{cost}=(0,3,2,5,1,4)$ and $k=2$. $D(0)=0$. For $i=1$, the window is $\{0\}$, so $D(1)=3+0=3$. For $i=2$, the window is $\{0,1\}$ with values $0,3$, so $D(2)=2+0=2$. For $i=3$, the window is $\{1,2\}$ with values $3,2$, so $D(3)=5+2=7$. For $i=4$, indices below 2 leave, the window is $\{2,3\}$ with values $2,7$, so $D(4)=1+2=3$. For $i=5$, the window is $\{3,4\}$ with values $7,3$, so $D(5)=4+3=7$. The deque never holds more than $k$ indices, and each index is pushed and popped once.
+:::
+
+Two further optimisations are named with their preconditions. The *convex-hull trick* applies when the transition is a minimum of lines evaluated at a monotone query point, $D(i)=\min_j(m_j x_i+b_j)$, with monotone slopes or monotone queries so that a deque of lines supports amortised $O(1)$ queries. *Divide-and-conquer optimisation* applies when the optimal split $opt(i)$ is monotone in $i$, so a recursive solve over the transition range computes each layer in $O(n\log n)$ instead of $O(n^2)$; the monotonicity of $opt$ must be proved for the specific recurrence. Neither is used without its precondition.
+
+## State-space analysis {#state-space}
+
+| DP | State | Number of states | Transitions per state | Time | Space |
+|:--|:--|:--|:--|:--|:--|
+| Held–Karp | $(S,v)$ | $O(n2^n)$ | $n$ | $O(n^2 2^n)$ | $O(n2^n)$ |
+| Matrix chain | $(i,j)$ | $n(n+1)/2$ | $j-i$ | $\Theta(n^3)$ | $\Theta(n^2)$ |
+| Tree independent set | $v$ with two cases | $2n$ | degree | $\Theta(n)$ | $\Theta(n)$ |
+| Monotone-queue DP | $i$ | $n$ | amortised $O(1)$ | $\Theta(n)$ | $\Theta(n)$ |
+
+The state count is the product of the ranges of its parameters. Bitmask states are exponential because a subset has $2^n$ values; interval states are quadratic because an interval is a pair of endpoints; tree states are linear because each vertex is processed once in postorder.
+
+:::: {.diagram #fig-advanced module="dsa/paradigms/advanced-dp" title="Held–Karp bitmask table and matrix-chain interval table" height="760"}
+Switch between the two DPs. Held–Karp shows the table indexed by subsets and ending city; matrix chain shows the interval table and the reconstructed parenthesisation tree. The instance selector changes the size.
+
+::: {.fallback}
+Default Held–Karp instance (four cities, weights 0/3/8/6, 3/0/5/4, 8/5/0/7, 6/4/7/0): optimum 21, tour 0→3→2→1→0, 13 finite states. Matrix-chain instance dimensions 10,30,5,60: optimum 4,500, order ((A1A2)A3).
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements Held–Karp, matrix chain, tree independent set and the monotone-queue recurrence, with brute-force or direct oracles.
+
+```python
+import itertools
+import random
+
+
+def tsp_bitmask(w):
+    """Held–Karp: return (cost, tour, finite state count) for a complete graph."""
+    n = len(w)
+    if n == 0:
+        return 0, [], 0
+    if n == 1:
+        return 0, [0, 0], 1
+    size = 1 << n
+    inf = float("inf")
+    dp = [[inf] * n for _ in range(size)]
+    parent = [[-1] * n for _ in range(size)]
+    dp[1][0] = 0
+    finite = 0
+    for mask in range(size):
+        for last in range(n):
+            if dp[mask][last] == inf:
+                continue
+            finite += 1
+            for nxt in range(n):
+                if mask & (1 << nxt):
+                    continue
+                nm = mask | (1 << nxt)
+                cand = dp[mask][last] + w[last][nxt]
+                if cand < dp[nm][nxt]:
+                    dp[nm][nxt] = cand
+                    parent[nm][nxt] = last
+    best = inf
+    last = -1
+    for v in range(1, n):
+        cand = dp[size - 1][v] + w[v][0]
+        if cand < best:
+            best = cand
+            last = v
+    tour = []
+    mask = size - 1
+    cur = last
+    while cur != -1:
+        tour.append(cur)
+        prev = parent[mask][cur]
+        mask ^= 1 << cur
+        cur = prev
+    tour.reverse()
+    tour.append(0)
+    return best, tour, finite
+
+
+def tsp_brute(w):
+    """Minimum tour by enumerating permutations of cities 1..n-1."""
+    n = len(w)
+    if n <= 1:
+        return 0
+    best = float("inf")
+    for perm in itertools.permutations(range(1, n)):
+        cost = w[0][perm[0]] + sum(w[perm[i]][perm[i + 1]] for i in range(len(perm) - 1)) + w[perm[-1]][0]
+        best = min(best, cost)
+    return best if n > 1 else 0
+
+
+def matrix_chain(dims):
+    """Return (minimum cost, split table, parenthesisation)."""
+    n = len(dims) - 1
+    cost = [[0] * n for _ in range(n)]
+    split = [[-1] * n for _ in range(n)]
+    for length in range(2, n + 1):
+        for i in range(0, n - length + 1):
+            j = i + length - 1
+            cost[i][j] = float("inf")
+            for k in range(i, j):
+                cand = cost[i][k] + cost[k + 1][j] + dims[i] * dims[k + 1] * dims[j + 1]
+                if cand < cost[i][j]:
+                    cost[i][j] = cand
+                    split[i][j] = k
+
+    def order(i, j):
+        if i == j:
+            return "A" + str(i + 1)
+        k = split[i][j]
+        return "(" + order(i, k) + order(k + 1, j) + ")"
+
+    return cost[0][n - 1] if n else 0, split, order(0, n - 1) if n else ""
+
+
+def matrix_chain_brute(dims):
+    """Minimum cost by recursive enumeration of all parenthesizations."""
+    n = len(dims) - 1
+
+    def rec(i, j):
+        if i == j:
+            return 0
+        return min(rec(i, k) + rec(k + 1, j) + dims[i] * dims[k + 1] * dims[j + 1] for k in range(i, j))
+
+    return rec(0, n - 1) if n else 0
+
+
+def tree_independent_set(parent, weights):
+    """Return (value, chosen vertices) for a rooted tree; parent[root] = -1."""
+    n = len(parent)
+    children = [[] for _ in range(n)]
+    root = 0
+    for v in range(n):
+        if parent[v] == -1:
+            root = v
+        else:
+            children[parent[v]].append(v)
+    take = [0] * n
+    skip = [0] * n
+
+    def visit(v):
+        take[v] = weights[v]
+        skip[v] = 0
+        for c in children[v]:
+            visit(c)
+            take[v] += skip[c]
+            skip[v] += max(take[c], skip[c])
+
+    visit(root)
+    chosen = []
+
+    def collect(v, parent_taken):
+        if parent_taken:
+            for c in children[v]:
+                collect(c, False)
+        elif take[v] > skip[v]:
+            chosen.append(v)
+            for c in children[v]:
+                collect(c, True)
+        else:
+            for c in children[v]:
+                collect(c, False)
+
+    collect(root, False)
+    return max(take[root], skip[root]), chosen
+
+
+def tree_brute(parent, weights):
+    """Maximum independent-set weight by enumerating vertex subsets."""
+    n = len(parent)
+    best = 0
+    for mask in range(1 << n):
+        ok = True
+        total = 0
+        for v in range(n):
+            if mask & (1 << v):
+                total += weights[v]
+                if parent[v] != -1 and (mask & (1 << parent[v])):
+                    ok = False
+        if ok:
+            best = max(best, total)
+    return best
+
+
+def monotone_jumps(cost, k):
+    """dp[i] = cost[i] + min(dp[j]) over i-k <= j < i, using a monotone deque."""
+    from collections import deque
+    n = len(cost)
+    dp = [float("inf")] * n
+    parent = [-1] * n
+    if n == 0:
+        return dp, parent
+    dp[0] = cost[0]
+    dq = deque([0])
+    for i in range(1, n):
+        while dq and dq[0] < i - k:
+            dq.popleft()
+        dp[i] = dp[dq[0]] + cost[i]
+        parent[i] = dq[0]
+        while dq and dp[dq[-1]] >= dp[i]:
+            dq.pop()
+        dq.append(i)
+    return dp, parent
+
+
+W = [[0, 3, 8, 6], [3, 0, 5, 4], [8, 5, 0, 7], [6, 4, 7, 0]]
+COST, TOUR, FINITE = tsp_bitmask(W)
+assert COST == 21 and TOUR == [0, 3, 2, 1, 0]
+assert FINITE == 13
+assert tsp_brute(W) == 21
+
+DIMS = [10, 30, 5, 60]
+assert matrix_chain(DIMS)[0] == 4500
+assert matrix_chain(DIMS)[2] == "((A1A2)A3)"
+assert matrix_chain_brute(DIMS) == 4500
+for dims in ([5, 10, 3, 12, 5], [2, 3, 4, 5], [10, 20, 30]):
+    assert matrix_chain(dims)[0] == matrix_chain_brute(dims)
+
+PARENT = [-1, 0, 0, 1, 1, 2, 2]
+WEIGHTS = [3, 2, 1, 10, 1, 4, 2]
+VALUE, CHOSEN = tree_independent_set(PARENT, WEIGHTS)
+assert VALUE == 20 and sorted(CHOSEN) == [0, 3, 4, 5, 6]
+assert tree_brute(PARENT, WEIGHTS) == 20
+
+DP, PAR = monotone_jumps([0, 3, 2, 5, 1, 4], 2)
+assert DP == [0, 3, 2, 7, 3, 7]
+assert PAR == [-1, 0, 0, 2, 2, 4]
+
+rng = random.Random(113)
+for _ in range(15):
+    n = 5
+    w = [[0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                w[i][j] = rng.randint(1, 20)
+    assert tsp_bitmask(w)[0] == tsp_brute(w)
+    dims = [rng.randint(2, 9) for _ in range(4)]
+    assert matrix_chain(dims)[0] == matrix_chain_brute(dims)
+    parent = [-1] + [rng.randrange(v) for v in range(1, 7)]
+    weights = [rng.randint(0, 9) for _ in range(7)]
+    value, chosen = tree_independent_set(parent, weights)
+    assert value == tree_brute(parent, weights)
+    chosen_set = set(chosen)
+    for v in range(7):
+        if v in chosen_set and parent[v] != -1:
+            assert parent[v] not in chosen_set
+
+for _ in range(20):
+    n = rng.randint(1, 12)
+    k = rng.randint(1, 4)
+    cost = [rng.randint(0, 9) for _ in range(n)]
+    dp, _ = monotone_jumps(cost, k)
+    ref = [float("inf")] * n
+    ref[0] = cost[0]
+    for i in range(1, n):
+        ref[i] = min(ref[j] for j in range(max(0, i - k), i)) + cost[i]
+    assert dp == ref
+```
+
+## Complexity and comparison {#complexity}
+
+| Technique | State | Time | Space | Precondition |
+|:--|:--|:--|:--|:--|
+| Held–Karp | subset and last city | $O(n^2 2^n)$ | $O(n2^n)$ | complete graph, additively separable tour |
+| Matrix chain | interval | $\Theta(n^3)$ | $\Theta(n^2)$ | associative multiplication, linear cost per split |
+| Tree DP | vertex and chosen/not | $\Theta(n)$ | $\Theta(n)$ | tree structure, local constraints |
+| Monotone queue | index | $\Theta(n)$ | $\Theta(n)$ | fixed-width window, contiguous range minimum |
+| Convex-hull trick | index | $O(n)$ amortised | $O(n)$ | transition is a line, monotone queries or slopes |
+| Divide-and-conquer optimisation | layer and index | $O(n\log n)$ | $O(n)$ | monotone optimal split |
+
+The exponential Held–Karp bound is the best known general exact algorithm for the travelling salesman without additional structure; $n=20$ already has about $10^7$ states. Matrix chain is cubic and practical for $n$ in the hundreds. Tree DP is linear and is the prototype for all tree-shaped DPs. The optimisations trade generality for structure: each requires a property that must be proved for the recurrence at hand.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Forgetting the return edge in Held–Karp.** The table gives the best path ending at $v$ over all cities; the tour must add $w(v,0)$. Omitting it returns a Hamiltonian path, which can be cheaper. On the four-city example the path $0\to3\to2\to1$ costs 18, while the tour costs 21.
+:::
+
+::: {.pitfall}
+**Matrix-chain dimension off by one.** The matrix $A_i$ has dimensions $p_{i-1}\times p_i$; the final multiplication at split $k$ costs $p_{i-1}p_kp_j$, not $p_ip_kp_j$. Shifting the indices by one produces plausible but wrong costs.
+:::
+
+::: {.pitfall}
+**Wrong root or traversal order in tree DP.** The recurrence needs children's values before the parent's; a preorder loop reads zeros. Use postorder (or the recursive `visit` above). A forest, not a tree, needs a virtual root or a loop over all roots.
+:::
+
+::: {.pitfall}
+**Monotone deque with the wrong inequality.** Keeping equal values at the back is harmless for the minimum but storing indices in decreasing order breaks the front-minimum invariant. Pop while `dp[back] >= dp[new]` and remove indices `< i-k` before reading the front.
+:::
+
+::: {.pitfall}
+**Using an optimisation outside its precondition.** The convex-hull trick assumes the transition is a minimum of lines; the divide-and-conquer optimisation assumes a monotone optimal split. Applying either without proving the property can return a non-optimal table, and the error is invisible on small random tests.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Held–Karp state count.** How many subsets contain city 0 for $n=6$, and how many states does Held–Karp store?
+
+::: {.solution title="Solution"}
+A subset containing 0 is determined by the other five cities, so there are $2^5=32$ subsets. The exact number of valid pairs $(S,v)$ with $v\in S$ is $(n+1)2^{n-2}=7\cdot16=112$ for $n=6$: for $v=0$ there are $2^{n-1}=32$ subsets, and for each of the other five cities there are $2^{n-2}=16$ subsets containing both 0 and that city. The implementation allocates $2^6\cdot6=384$ entries including invalid ones and skips them.
+:::
+
+**Problem 2 — Matrix chain split.** For dimensions $2,3,4,5$, compute both parenthesisation costs.
+
+::: {.solution title="Solution"}
+$((A_1A_2)A_3)$: $2\cdot3\cdot4=24$ for the first product, then $2\cdot4\cdot5=40$, total 64. $(A_1(A_2A_3))$: $3\cdot4\cdot5=60$ then $2\cdot3\cdot5=30$, total 90. The optimum is 64, split after $A_2$.
+:::
+
+**Problem 3 — Tree DP.** For a path of three vertices with weights $5,4,3$ and root 0, compute $T$ and $S$ at every vertex.
+
+::: {.solution title="Solution"}
+Leaves: vertex 2 has $T=3,S=0$. Vertex 1 has child 2: $T(1)=4+S(2)=4$, $S(1)=\max(3,0)=3$. Root 0 has child 1: $T(0)=5+S(1)=8$, $S(0)=\max(4,3)=4$. The optimum is 8, choosing vertices 0 and 2.
+:::
+
+**Problem 4 — Monotone queue.** For cost $1,4,2,8,3$ and $k=2$, compute the DP values and the deque contents after each step.
+
+::: {.solution title="Solution"}
+$D(0)=1$, deque $[0]$. $i=1$: window $\{0\}$, $D(1)=4+1=5$; deque $[0,1]$ (values 1,5). $i=2$: window $\{0,1\}$, minimum 1 at 0, $D(2)=2+1=3$; index 1 is dominated by 2 (5≥3), so deque $[0,2]$ (1,3). $i=3$: index 0 leaves ($0<3-2=1$), window $\{1,2\}$ in range but 1 was removed as dominated; deque $[2]$, $D(3)=8+3=11$; deque $[2,3]$ (3,11). $i=4$: window $\{2,3\}$, minimum 3 at 2, $D(4)=3+3=6$; 3 is dominated, deque $[2,4]$ (3,6). The values are $1,5,3,11,6$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Held–Karp | $D(S,v)=\min_{u\in S\setminus\{v\}}D(S\setminus\{v\},u)+w(u,v)$; add the return edge; $O(n^2 2^n)$. |
+| Matrix chain | $M(i,j)=\min_k M(i,k)+M(k+1,j)+p_{i-1}p_kp_j$; $\Theta(n^3)$. |
+| Tree DP | $T(v)=w_v+\sum S(c)$, $S(v)=\sum\max(T(c),S(c))$; postorder, $\Theta(n)$. |
+| Monotone queue | Fixed-width window minimum; deque with increasing values; amortised $O(1)$ per state. |
+| Convex-hull trick | Transition is a line; needs monotone slopes or queries. |
+| D&C optimisation | Monotone optimal split; $O(n\log n)$ per layer. |
+
+::: {.quiz title="Check: Held–Karp"}
+```json
+{
+  "question": "Why does Held–Karp need the subset in the state?",
+  "options": [
+    {"text": "The cheapest path to a city depends on which cities have already been visited", "correct": true, "why": "The same last city with different visited sets has different allowed continuations and different costs."},
+    {"text": "Because the graph is complete", "correct": false, "why": "Completeness does not remove the need to know the visited set."},
+    {"text": "To make the algorithm exponential", "correct": false, "why": "The subset is forced by the problem, not chosen for complexity."}
+  ],
+  "hint": "A path is determined by its set of visited cities and its endpoint."
+}
+```
+:::
+
+::: {.quiz title="Check: matrix chain"}
+```json
+{
+  "question": "What does the split table record?",
+  "options": [
+    {"text": "The k that minimises the cost of each interval", "correct": true, "why": "Reconstruction recursively splits at that k to recover the parenthesisation."},
+    {"text": "The dimensions of each matrix", "correct": false, "why": "Those are the input array p."},
+    {"text": "The number of multiplications for the identity matrix", "correct": false, "why": "The identity plays no role in the recurrence."}
+  ],
+  "hint": "It is the argmin of the recurrence."
+}
+```
+:::
+
+::: {.quiz title="Check: monotone queue"}
+```json
+{
+  "question": "Why can an index be discarded from the back of the deque?",
+  "options": [
+    {"text": "A later index with a smaller or equal value dominates it for every future window", "correct": true, "why": "The later index stays in the window longer and is never larger, so it wins any comparison."},
+    {"text": "It has left the window", "correct": false, "why": "Leaving the window is handled at the front."},
+    {"text": "The deque must be empty before every step", "correct": false, "why": "The deque holds the current window's candidates."}
+  ],
+  "hint": "Compare expiry time and value."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Held–Karp state and recurrence?", "back": "D(S,v) = min over u in S∖{v} of D(S∖{v},u) + w(u,v); base D({0},0)=0."},
+    {"front": "Held–Karp complexity?", "back": "O(n²2ⁿ) time and O(n2ⁿ) space; add the return edge w(v,0)."},
+    {"front": "Matrix-chain recurrence?", "back": "M(i,j) = min_k M(i,k)+M(k+1,j)+p_{i−1}p_kp_j."},
+    {"front": "Tree independent-set recurrence?", "back": "T(v)=w_v+ΣS(c); S(v)=Σmax(T(c),S(c))."},
+    {"front": "Monotone-queue invariant?", "back": "Indices in the window, values strictly increasing, front is the minimum."},
+    {"front": "Precondition for divide-and-conquer optimisation?", "back": "The optimal split opt(i) is monotone in i."},
+    {"front": "Precondition for the convex-hull trick?", "back": "The transition is a minimum of lines at query points, with monotone slopes or queries."}
+  ]
+}
+```
+:::

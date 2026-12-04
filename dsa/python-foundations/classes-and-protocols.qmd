@@ -1,0 +1,453 @@
+---
+title: "Classes and Protocols for Data Structures"
+subtitle: "How Python syntax dispatches to special methods, which fallbacks apply, and how to implement a container against the protocols and abstract base classes."
+description: "Special-method dispatch, the __contains__/__iter__/__getitem__ fallback order, equality and hashing, total_ordering, dataclasses, __slots__ and collections.abc mixins."
+toc: true
+toc-depth: 2
+---
+
+A data structure in Python is a class that participates in the language's protocols: `len(x)` calls `__len__`, `x[i]` calls `__getitem__`, `for v in x` calls `__iter__`, and `x == y` calls `__eq__`. The rules are not uniform: some operations have fallbacks, some raise `TypeError`, and special methods are looked up on the type rather than on the instance. This page states the dispatch table, proves the fallback order and the equality/hash contract, and uses `functools.total_ordering`, `dataclasses`, `__slots__`, properties and `collections.abc` to implement a container with the behaviour of a built-in. The object model is assumed from [Objects, References and the Data Model](data-model.qmd); iterators are assumed from [Iterators, Generators and Comprehensions](iterators-and-generators.qmd).
+
+## Special methods and dispatch {#dispatch}
+
+::: {.definition #def-special title="Special method and protocol"}
+A **special method** is a method whose name begins and ends with two underscores, such as `__len__` or `__getitem__`. A **protocol** is a set of special methods that an object implements to support a family of syntax. The interpreter looks up a special method on the type, not on the instance: `len(x)` calls `type(x).__len__(x)`, and an attribute `x.__len__` assigned on the instance is ignored.
+:::
+
+::: {.theorem #thm-type-lookup title="Special methods bypass the instance dictionary"}
+For an expression whose semantics is defined by special method $m$, the interpreter resolves $m$ on `type(x)` and calls it with `x` as the first argument. An instance attribute with the same name does not intercept the operation.
+
+::: {.proof}
+The bytecode for `len(x)` loads the type of `x` and looks up the `__len__` slot on the type's method-resolution order, then calls the slot with `x`. The instance dictionary is consulted for ordinary attribute access, not for the implicit invocation of special methods. Assigning `x.__len__ = lambda: 5` creates an instance attribute but leaves the type slot unchanged, so `len(x)` still calls the class method. The same rule applies to `__getitem__`, `__iter__`, `__eq__` and the arithmetic methods.
+:::
+:::
+
+::: {.definition #def-dispatch title="Dispatch table"}
+For an object $x$, a key or index $i$ and a value $v$, the following table gives the method used and the fallback. "Reflected" means the method on the right operand is tried when the left returns `NotImplemented`.
+
+| Expression | Method | Fallback or failure |
+|:--|:--|:--|
+| `len(x)` | `type(x).__len__` | `TypeError` if absent |
+| `x[i]` | `__getitem__` | `TypeError` if absent |
+| `x[i] = v` | `__setitem__` | `TypeError` if absent |
+| `del x[i]` | `__delitem__` | `TypeError` if absent |
+| `i in x` | `__contains__` | `__iter__`, then `__getitem__` sequence protocol, then `TypeError` |
+| `for v in x` | `__iter__` | `__getitem__` sequence protocol, then `TypeError` |
+| `x == y` | `__eq__` | reflected `__eq__`; default identity |
+| `x < y` | `__lt__` | reflected `__gt__`; `TypeError` |
+| `hash(x)` | `__hash__` | unhashable if `__eq__` is defined and `__hash__` is not |
+| `bool(x)` | `__bool__` | `__len__` (zero is false); default true |
+| `repr(x)` | `__repr__` | address-based default |
+| `str(x)` | `__str__` | `__repr__` |
+| `x()` | `__call__` | `TypeError` if absent |
+:::
+
+::: {.theorem #thm-contains title="Membership fallback order"}
+If a type defines `__contains__`, `i in x` calls it and does not iterate. Otherwise, if the type defines `__iter__`, membership iterates the object and compares each item with `==`. Otherwise, if the type defines `__getitem__`, membership uses the sequence protocol, fetching indices $0,1,\dots$ until `IndexError`. If none of the three is defined, membership raises `TypeError`.
+
+::: {.proof}
+The interpreter's membership instruction first looks up the `__contains__` slot; if it is present, the result is its return value converted to a boolean. If the slot is absent, the instruction obtains an iterator with `iter(x)` and scans it, which uses `__iter__` when present and otherwise the sequence fallback that starts at index $0$. The scan stops on equality or on `StopIteration`. The sequence fallback stops only on `IndexError`, so an implementation that never raises it loops forever. The order is fixed by the slot lookup; a class cannot choose to iterate when `__contains__` exists unless `__contains__` itself delegates.
+:::
+:::
+
+The cost consequence is direct. A `__contains__` implemented as a dictionary probe is expected $O(1)$; the `__iter__` fallback is $O(n)$ comparisons; the `__getitem__` fallback is $O(n)$ index lookups. Implementing `__contains__` is therefore an asymptotic improvement for a container with a faster membership test, not a cosmetic addition.
+
+:::: {.diagram #fig-dispatch module="dsa/python-foundations/protocol-dispatch" title="Protocol dispatch for a class that defines a subset of special methods" height="620"}
+Choose a class definition and an expression. The stepper checks each candidate in the dispatch order; `✓` marks a method that is found and used, `∅` a miss, and the result panel reports the final method, the fallback and the observable result or `TypeError`. The default case is a class with `__getitem__` and `__len__` under `0 in x`, which uses the sequence fallback.
+
+::: {.fallback}
+Default: class `Sequence: __getitem__ and __len__`, expression `0 in x`. Three checks are performed: `__contains__` (miss), `__iter__` (miss), `__getitem__` (hit); membership scans by index and the result is `scanned by __getitem__`. For the class `Value: __eq__ only` under `hash(x)`, the result is `TypeError: unhashable` because Python sets `__hash__ = None`.
+:::
+::::
+
+## Equality and hashing {#equality}
+
+::: {.theorem #thm-eq-hash-protocol title="The equality/hash contract"}
+A type used as a dictionary key or set member must satisfy: $x==y$ implies `hash(x)==hash(y)`; the hash is constant while the object is stored; and equality is reflexive and symmetric on the values used as keys. Defining `__eq__` without `__hash__` makes the type unhashable; defining `__hash__` without `__eq__` leaves identity equality and a hash that may disagree with a value-based comparison inherited from a base class.
+
+::: {.proof}
+A chained hash table stores an entry under `hash(x)` and finds it by examining the bucket `hash(y)`; if equal keys hash differently, the lookup examines the wrong bucket and misses the entry, as proved in [](data-model.qmd#thm-eq-hash). Open addressing begins its probe sequence at the same bucket, so equal keys with different hashes have no guarantee of being found. A hash that changes after insertion moves the entry's logical bucket without moving the entry, so lookup fails. Python implements the first rule by setting `__hash__ = None` when a class defines `__eq__` and not `__hash__`; the class can restore hashability only by defining a consistent `__hash__`. The contract is a requirement for container correctness, not a theorem that Python checks at run time.
+:::
+:::
+
+The safe pattern for a value type is to make the fields used by equality and hashing immutable, define `__eq__` to return `NotImplemented` for unrelated types, and define `__hash__` over a tuple of those fields. A mutable value type can still define `__eq__`, but it should leave `__hash__ = None` and not be used as a key. `dataclasses.dataclass(frozen=True)` generates this pattern; `dataclass(eq=True)` without `frozen=True` generates `__eq__` and sets `__hash__` to `None`.
+
+## Ordering, dataclasses and slots {#ordering}
+
+`functools.total_ordering` fills in the missing comparisons from `__eq__` and one of `__lt__`, `__le__`, `__gt__`, `__ge__`. It does not define `__eq__`, and it does not override a comparison inherited from a base class if that method differs from `object`'s default. The resulting order is only as consistent as the supplied methods; a `__lt__` that is not a strict weak order produces a `__le__` that is not the negation of `__gt__`.
+
+::: {.definition #def-total-order title="Total ordering decorator"}
+For a class with `__eq__` and `__lt__`, `@total_ordering` adds `__le__`, `__gt__` and `__ge__` so that `a <= b` is `a < b or a == b`, `a > b` is `not (a <= b)`, and `a >= b` is `not (a < b)`. The added methods call the supplied methods and return `NotImplemented` when the comparison is not defined for the operands.
+:::
+
+A `dataclass` generates `__init__`, `__repr__` and `__eq__` from the annotated fields; `order=True` adds ordering, `frozen=True` adds immutability and a generated `__hash__`, and `slots=True` (Python 3.10 and later) generates `__slots__`. Mutable defaults must use `field(default_factory=...)`; a bare list default is rejected at class creation because it would be shared, the same aliasing failure as a mutable function default.
+
+`__slots__` replaces the per-instance dictionary with a fixed set of descriptors. It reduces the memory per instance and makes assigning an undeclared attribute an `AttributeError`. The cost is inflexibility: a subclass that does not define `__slots__` regains a `__dict__`, and multiple inheritance with non-empty slots can be rejected. Slots are an implementation choice for node classes with many instances, not a semantic requirement.
+
+## Abstract base classes {#abc}
+
+`collections.abc` provides abstract base classes that specify a protocol and supply mixin methods. A subclass implements the abstract methods and inherits the rest.
+
+| ABC | Abstract methods | Mixins supplied |
+|:--|:--|:--|
+| `Sized` | `__len__` | — |
+| `Iterable` | `__iter__` | — |
+| `Container` | `__contains__` | — |
+| `Sequence` | `__getitem__`, `__len__` | `__contains__`, `__iter__`, `__reversed__`, `index`, `count` |
+| `MutableSequence` | `__getitem__`, `__setitem__`, `__delitem__`, `__len__`, `insert` | `append`, `extend`, `pop`, `remove`, `__iadd__`, `reverse` |
+| `Mapping` | `__getitem__`, `__len__`, `__iter__` | `get`, `keys`, `items`, `values`, `__contains__`, `__eq__` |
+| `MutableMapping` | plus `__setitem__`, `__delitem__` | `pop`, `popitem`, `clear`, `update`, `setdefault` |
+| `Set` | `__contains__`, `__iter__`, `__len__` | set operators, `isdisjoint`, comparisons |
+| `MutableSet` | plus `add`, `discard` | `clear`, `pop`, `remove`, `__ior__`, and others |
+
+The mixins are correct only if the abstract methods obey their contracts. A `Sequence` whose `__getitem__` does not raise `IndexError` makes the inherited `__iter__` non-terminating. A `Mapping` whose `__iter__` yields keys not accepted by `__getitem__` breaks `items` and `values`. Inheritance from an ABC does not verify these invariants; it only supplies code that assumes them.
+
+## Properties {#properties}
+
+::: {.definition #def-property title="Property"}
+A `property` is a descriptor that intercepts attribute access. `property(fget, fset, fdel, doc)` returns an object whose `__get__` calls `fget`, whose `__set__` calls `fset`, and whose `__delete__` calls `fdel`. The decorated methods become the accessors, and the class attribute is the descriptor rather than a stored value.
+:::
+
+A property computes a value from stored state or validates an assignment. It is not a method call in the syntax: `obj.x` invokes `__get__`, so the accessor runs on every read. A property whose getter performs an $O(n)$ scan turns attribute access into an $O(n)$ operation, and a setter that validates by scanning is similarly costly. The descriptor protocol is the same mechanism used by methods (`__get__` returns a bound method) and by `__slots__` descriptors.
+
+::: {.example #ex-indexonly title="Membership through the sequence fallback"}
+Let `x` be an instance of a class that defines `__getitem__` with the sequence `[4, 5, 6]` and no `__iter__` or `__contains__`. The expression `5 in x` checks `__contains__` (absent), checks `__iter__` (absent), then fetches index `0` (value `4`, not equal), index `1` (value `5`, equal) and stops: two index reads. The expression `9 not in x` restarts at index `0` and reads indices `0, 1, 2, 3`; the last read raises `IndexError` and terminates the scan: four reads. The cost is $O(n)$ in both cases, and a class with an $O(1)$ membership test should define `__contains__` explicitly.
+:::
+
+## Implementation {#implementation}
+
+The block implements a small immutable-by-convention vector through the protocols, checks it against a list, exercises the membership fallback and its cost, applies `total_ordering`, a dataclass, `__slots__`, `Sequence` mixins and a property, and verifies the equality/hash contract.
+
+```python
+import collections.abc
+from dataclasses import dataclass, field
+from functools import total_ordering
+
+
+class Vec:
+    """A fixed-length sequence of numbers with list-like protocols."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self, items):
+        self._items = list(items)
+
+    def __len__(self):
+        return len(self._items)
+
+    def __getitem__(self, index):
+        return self._items[index]
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __contains__(self, value):
+        return value in self._items
+
+    def __eq__(self, other):
+        if not isinstance(other, Vec):
+            return NotImplemented
+        return self._items == other._items
+
+    def __hash__(self):
+        return hash(tuple(self._items))
+
+    def __repr__(self):
+        return "Vec(" + repr(self._items) + ")"
+
+    def __bool__(self):
+        return bool(self._items)
+
+
+v = Vec([1, 2, 3])
+assert len(v) == 3
+assert v[0] == 1 and v[-1] == 3
+assert list(v) == [1, 2, 3]
+assert 2 in v and 9 not in v
+assert v == Vec([1, 2, 3]) and v != Vec([1, 2])
+assert hash(v) == hash(Vec([1, 2, 3]))
+assert bool(v) and not bool(Vec([]))
+assert repr(v) == "Vec([1, 2, 3])"
+assert not hasattr(v, "__dict__")
+try:
+    v.extra = 1
+except AttributeError:
+    pass
+else:
+    raise AssertionError("__slots__ must reject undeclared attributes")
+
+# Membership fallback: no __contains__, no __iter__, only __getitem__.
+class IndexOnly:
+    def __init__(self, items):
+        self.items = items
+        self.reads = 0
+
+    def __getitem__(self, index):
+        self.reads += 1
+        if index >= len(self.items):
+            raise IndexError
+        return self.items[index]
+
+
+indexed = IndexOnly([4, 5, 6])
+assert 5 in indexed
+assert indexed.reads == 2          # indices 0 and 1, then stop on equality
+assert 9 not in indexed
+assert indexed.reads == 6          # four more reads including the IndexError probe
+
+# __len__ must return a non-negative integer.
+class BadLen:
+    def __len__(self):
+        return -1
+
+
+try:
+    len(BadLen())
+except ValueError:
+    pass
+else:
+    raise AssertionError("a negative __len__ must raise ValueError")
+
+# __bool__ must return a bool.
+class BadBool:
+    def __bool__(self):
+        return 1
+
+
+try:
+    bool(BadBool())
+except TypeError:
+    pass
+else:
+    raise AssertionError("__bool__ must return a bool")
+
+
+@total_ordering
+class Version:
+    def __init__(self, major, minor):
+        self.major = major
+        self.minor = minor
+
+    def _key(self):
+        return self.major, self.minor
+
+    def __eq__(self, other):
+        return isinstance(other, Version) and self._key() == other._key()
+
+    def __lt__(self, other):
+        return isinstance(other, Version) and self._key() < other._key()
+
+
+assert Version(1, 2) < Version(1, 10)
+assert Version(1, 2) <= Version(1, 2)
+assert Version(2, 0) > Version(1, 9)
+assert Version(2, 0) >= Version(2, 0)
+
+# A frozen dataclass generates __eq__ and __hash__; a mutable one does not.
+@dataclass(frozen=True)
+class Point:
+    x: int
+    y: int
+
+
+assert Point(1, 2) == Point(1, 2)
+assert hash(Point(1, 2)) == hash(Point(1, 2))
+assert Point(1, 2) != Point(2, 1)
+
+@dataclass
+class MutablePoint:
+    x: int
+    y: int
+
+
+assert MutablePoint.__hash__ is None
+
+@dataclass
+class Bag:
+    items: list = field(default_factory=list)
+
+
+a, b = Bag(), Bag()
+a.items.append(1)
+assert b.items == [] and a.items == [1]
+
+# Sequence supplies __contains__, __iter__, index and count from __len__ and __getitem__.
+class Fib(collections.abc.Sequence):
+    def __init__(self, n):
+        self.n = n
+
+    def __len__(self):
+        return self.n
+
+    def __getitem__(self, index):
+        if index < 0 or index >= self.n:
+            raise IndexError(index)
+        a, b = 0, 1
+        for _ in range(index):
+            a, b = b, a + b
+        return a
+
+
+fib = Fib(8)
+assert list(fib) == [0, 1, 1, 2, 3, 5, 8, 13]
+assert 5 in fib and fib.index(5) == 5 and fib.count(1) == 2
+assert list(reversed(fib)) == [13, 8, 5, 3, 2, 1, 1, 0]
+
+# A property computes from stored state.
+class Temperature:
+    def __init__(self, celsius):
+        self._celsius = celsius
+
+    @property
+    def celsius(self):
+        return self._celsius
+
+    @celsius.setter
+    def celsius(self, value):
+        if value < -273.15:
+            raise ValueError("below absolute zero")
+        self._celsius = value
+
+    @property
+    def fahrenheit(self):
+        return self._celsius * 9 / 5 + 32
+
+
+t = Temperature(0)
+assert t.fahrenheit == 32
+t.celsius = 100
+assert t.fahrenheit == 212
+try:
+    t.celsius = -300
+except ValueError:
+    pass
+else:
+    raise AssertionError("the setter must validate")
+assert t.celsius == 100
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Value equality without a hash.** Defining `__eq__` alone sets `__hash__ = None`, so the object cannot be a key. If a base class supplies a hash that is not consistent with the new equality, the object is hashable but broken.
+:::
+
+::: {.pitfall}
+**`__contains__` missing.** Membership falls back to a full iteration or index scan, so `x in container` is $O(n)$ even when the underlying storage could answer in $O(1)$. Implement `__contains__` whenever the structure has a faster test.
+:::
+
+::: {.pitfall}
+**Sequence protocol without `IndexError`.** A class with `__getitem__` that returns a value for every integer makes `for` and `in` non-terminating. The sequence fallback has no length check.
+:::
+
+::: {.pitfall}
+**`__len__` returning a bool or negative value.** `len` requires a non-negative integer; `True` is an integer but `-1` raises `ValueError`. A `__bool__` that returns a non-bool raises `TypeError`.
+:::
+
+::: {.pitfall}
+**`__repr__` that recurses.** A container whose `__repr__` includes itself, directly or through a cycle, recurses until the recursion limit unless it uses a guard. Python's built-in containers print `[...]` for cycles; custom classes must implement the guard.
+:::
+
+::: {.pitfall}
+**Slots and inheritance.** A subclass without `__slots__` gets a `__dict__`, so the memory saving disappears. Multiple inheritance with non-empty slots can raise `TypeError` at class creation.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Dispatch trace.** A class defines `__getitem__` and `__len__` but not `__iter__` or `__contains__`. Trace `for v in x`, `3 in x`, `len(x)` and `x[0]`.
+
+::: {.solution title="Solution"}
+`for v in x` uses the sequence protocol: `__getitem__(0)`, `__getitem__(1)`, … until `IndexError`. `3 in x` also uses the sequence protocol because neither `__contains__` nor `__iter__` exists. `len(x)` calls `__len__`. `x[0]` calls `__getitem__(0)`. The first two are $O(n)$; the last two are $O(1)$ if `__len__` and indexing are constant.
+:::
+
+**Problem 2 — Equality and hash.** A class defines `__eq__` by `id` and inherits `__hash__` from a base class that hashes by name. What can go wrong if two objects have the same `id` but different names?
+
+::: {.solution title="Solution"}
+They compare equal but hash differently, violating the contract. A dictionary lookup with one object will not find an entry inserted with the other. The class must either remove the inherited hash (set `__hash__ = None`) or define a hash over the same `id` field.
+:::
+
+**Problem 3 — ABC mixins.** Implement a `Sequence` subclass with only `__len__` and `__getitem__`. Which methods become available, and what does `__getitem__` have to do for them to work?
+
+::: {.solution title="Solution"}
+`Sequence` supplies `__contains__`, `__iter__`, `__reversed__`, `index` and `count`. `__getitem__` must accept non-negative integer indices, raise `IndexError` beyond the end, and ideally accept negative indices for `__reversed__` and `index`; otherwise the mixins either fail or loop. `__len__` must return the length.
+:::
+
+**Problem 4 — Slots.** Why does adding `__slots__ = ("value", "next")` to a node class reduce memory, and why does a subclass without slots lose the reduction?
+
+::: {.solution title="Solution"}
+The slots replace the per-instance `__dict__` with two descriptors, so each instance stores only the two references and a type pointer rather than a dictionary. A subclass that does not declare `__slots__` receives a `__dict__` again, so its instances carry both the slots and the dictionary; the memory saving no longer applies to the subclass.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Special lookup | Implicit special methods are looked up on the type, not the instance. |
+| `len` | `__len__`; must return a non-negative integer; no fallback. |
+| Membership | `__contains__`, then `__iter__`, then `__getitem__` sequence protocol; else `TypeError`. |
+| Iteration | `__iter__`, then `__getitem__` sequence protocol; else `TypeError`. |
+| Equality | `__eq__`, reflected, default identity; `NotImplemented` triggers the reflected method. |
+| Hash | `__hash__`; `__eq__` without `__hash__` makes the type unhashable. |
+| Ordering | `__lt__` + reflected `__gt__`; `total_ordering` fills the rest from `__eq__` and one comparison. |
+| Dataclass | Generates init/repr/eq; `frozen` adds hash; mutable defaults need `default_factory`. |
+| Slots | Fixed attributes, no `__dict__`; subclass without slots regains a dict. |
+| ABC mixins | `Sequence`, `Mapping`, `Set` supply methods under contracts the subclass must satisfy. |
+
+::: {.quiz title="Check: membership fallback"}
+```json
+{
+  "question": "A class defines `__getitem__` and `__len__` but not `__contains__` or `__iter__`. How does `3 in x` work?",
+  "options": [
+    {"text": "It fetches indices 0, 1, … until IndexError and compares each value", "correct": true, "why": "Membership falls back to the sequence protocol when __contains__ and __iter__ are absent."},
+    {"text": "It calls `__len__` and compares the length with 3", "correct": false, "why": "__len__ is not a membership test."},
+    {"text": "It raises TypeError immediately", "correct": false, "why": "The sequence protocol provides a fallback."}
+  ],
+  "hint": "The fallback order is __contains__, __iter__, __getitem__."
+}
+```
+:::
+
+::: {.quiz title="Check: hashing"}
+```json
+{
+  "question": "What does Python do when a class defines `__eq__` but not `__hash__`?",
+  "options": [
+    {"text": "Sets `__hash__ = None`, making instances unhashable", "correct": true, "why": "Value equality without a consistent hash would break dictionary lookup."},
+    {"text": "Generates a hash from the equality method", "correct": false, "why": "Python does not derive hashes from equality."},
+    {"text": "Uses the identity hash", "correct": false, "why": "Identity hashing is the default only when neither method is defined."}
+  ],
+  "hint": "The class attribute `__hash__` becomes `None`."
+}
+```
+:::
+
+::: {.quiz title="Check: special lookup"}
+```json
+{
+  "question": "Why does assigning `x.__len__ = lambda: 5` fail to change `len(x)`?",
+  "options": [
+    {"text": "Special methods are looked up on the type, not the instance", "correct": true, "why": "The len slot is read from type(x); the instance attribute is irrelevant."},
+    {"text": "`__len__` is read-only on all instances", "correct": false, "why": "The assignment succeeds; it is not consulted by len()."},
+    {"text": "`len` caches the first result", "correct": false, "why": "There is no per-object cache; the type slot is called each time."}
+  ],
+  "hint": "The implicit invocation path differs from ordinary attribute access."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Where are special methods looked up?", "back": "On the type, not on the instance."},
+    {"front": "Membership fallback order?", "back": "__contains__, then __iter__, then __getitem__ sequence protocol."},
+    {"front": "What happens if __len__ returns a negative integer?", "back": "len() raises ValueError."},
+    {"front": "What does defining __eq__ do to hashability?", "back": "It sets __hash__ = None unless the class also defines __hash__."},
+    {"front": "What does total_ordering need?", "back": "__eq__ plus one of __lt__, __le__, __gt__, __ge__; it fills the missing comparisons."},
+    {"front": "What does a frozen dataclass generate?", "back": "__init__, __repr__, __eq__ and a consistent __hash__."},
+    {"front": "What does __slots__ remove?", "back": "The per-instance __dict__, replacing it with fixed descriptors."},
+    {"front": "What does Sequence supply?", "back": "__contains__, __iter__, __reversed__, index and count from __len__ and __getitem__."}
+  ]
+}
+```
+:::

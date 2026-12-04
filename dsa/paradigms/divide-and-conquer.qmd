@@ -1,0 +1,429 @@
+---
+title: "Divide and Conquer"
+subtitle: "Split–solve–combine recurrences for merge sort, maximum subarray, fast exponentiation and Karatsuba multiplication, with correctness proofs and exact comparison counts."
+description: "Divide-and-conquer correctness by induction, recursion-tree costs, merge sort, maximum subarray, exponentiation by squaring and Karatsuba."
+toc: true
+toc-depth: 2
+---
+
+A divide-and-conquer algorithm splits an instance into disjoint subinstances of the same kind, solves them recursively, and combines their answers. Correctness is proved by induction on the instance size; cost is obtained from the recurrence that the split and combine steps induce. This page derives four standard recurrences, proves the combine step of each, and counts comparisons or multiplications exactly on fixed inputs. It assumes the recurrence methods of [Recurrences and the Master Theorem](../analysis/recurrences.qmd). Costs are operation counts, not timings.
+
+## The pattern and its recurrence {#pattern}
+
+::: {.definition #def-dc title="Divide-and-conquer algorithm"}
+An algorithm is *divide and conquer* when, on an instance of size $n$ greater than a threshold, it (1) partitions the instance into $a$ disjoint subinstances of sizes $n_1,\dots,n_a<n$, (2) solves each recursively, and (3) combines the $a$ answers in time $f(n)$. The cost recurrence is $T(n)=T(n_1)+\cdots+T(n_a)+f(n)$, specialised to $T(n)=aT(n/b)+f(n)$ when the parts are equal.
+:::
+
+::: {.theorem #thm-dc-correct title="Correctness by structural induction"}
+Suppose the combine step returns the correct answer for the original instance whenever it is given correct answers for the subinstances, and the base case is correct. Then the algorithm is correct on every instance.
+
+::: {.proof title="Proof by induction on size"}
+For base sizes the hypothesis is the base-case assumption. For a larger instance, each subinstance is strictly smaller, so by induction each recursive call returns the correct answer for its part. The combine step then returns the correct answer for the whole by hypothesis. Disjointness of the parts is what makes the combination well-defined: no element is counted twice.
+:::
+:::
+
+::: {.theorem #thm-master-use title="The three recurrences used here"}
+For $T(n)=aT(n/b)+f(n)$ with $a\ge1$, $b>1$ and $f$ polynomially bounded:
+
+1. if $f(n)=O(n^{\log_b a-\epsilon})$ for some $\epsilon>0$, then $T(n)=\Theta(n^{\log_b a})$;
+2. if $f(n)=\Theta(n^{\log_b a})$, then $T(n)=\Theta(n^{\log_b a}\log n)$;
+3. if $f(n)=\Omega(n^{\log_b a+\epsilon})$ and $a f(n/b)\le c f(n)$ for some $c<1$, then $T(n)=\Theta(f(n))$.
+
+::: {.proof title="Proof by the recursion tree"}
+The recursion tree has $a^d$ nodes at depth $d$, each of size $n/b^d$, and its total combine cost at that depth is $a^d f(n/b^d)$. In case 1 this decreases geometrically, so the root's asymptotic class dominates; in case 2 every level contributes the same $\Theta(n^{\log_b a})$, giving the extra logarithmic factor; in case 3 the geometric increase makes the leaves dominate. The regularity condition in case 3 is what makes the geometric series converge. The full proof is in [Recurrences and the Master Theorem](../analysis/recurrences.qmd).
+:::
+:::
+
+## Merge sort {#merge-sort}
+
+Merge sort splits an array at the midpoint, sorts both halves recursively, and merges the two sorted halves.
+
+::: {.algorithm #alg-merge title="Merge sort"}
+```text
+MERGE-SORT(A, lo, hi):
+  if hi - lo <= 1: return
+  mid <- (lo + hi) // 2
+  MERGE-SORT(A, lo, mid)
+  MERGE-SORT(A, mid, hi)
+  MERGE(A, lo, mid, hi)
+```
+:::
+
+::: {.theorem #thm-merge title="Merge correctness"}
+If $A[lo:mid]$ and $A[mid:hi]$ are sorted, the merge step produces a sorted permutation of $A[lo:hi]$.
+
+::: {.proof title="Proof by the merge invariant"}
+Maintain two indices $i$ and $j$ into the left and right halves and an output index $k$. The invariant is: the output prefix $A[lo:k]$ is sorted, contains exactly the elements consumed from the two halves, and every remaining element of either half is at least the last output element. At each step the smaller of the two front elements is appended; by the invariant it is at least the last output element, so sortedness is preserved. When one half is exhausted, the remaining elements of the other are appended in order; they are all at least the last output element because the other half's front was larger at the moment of exhaustion. At the end $k=hi$, so the output is a sorted permutation.
+:::
+:::
+
+::: {.theorem #thm-merge-cost title="Merge sort cost"}
+Merge sort runs in $\Theta(n\log n)$ time and uses $\Theta(n)$ auxiliary space.
+
+::: {.proof title="Proof by the recursion tree"}
+The recurrence is $T(n)=2T(n/2)+\Theta(n)$: two subproblems of half size and a linear merge. For $n=2^h$, level $d$ has $2^d$ nodes each of size $2^{h-d}$, and the merge at each node costs at most its size, so level $d$ costs at most $2^d\cdot2^{h-d}=2^h=n$. There are $h+1=\log_2 n+1$ levels, giving $T(n)\le n(\log_2 n+1)=O(n\log n)$. The lower bound follows because a merge of two halves of total size $s$ can require $s-1$ comparisons; summing over levels gives $\Omega(n\log n)$. The auxiliary array for the merge is $\Theta(n)$ in total when reused level by level.
+:::
+:::
+
+For an array of seven elements $[5,2,9,1,5,6,3]$, the implementation makes 14 comparisons: splitting gives ranges of sizes 1, 2 and 4; the merges use 1, 2, 2, 3, 3 and 3 comparisons in the order they return. The exact count depends on the data; the bound $n\lceil\log_2 n\rceil=7\cdot3=21$ is not tight here.
+
+:::: {.diagram #fig-merge-trace module="dsa/paradigms/merge-sort-trace" title="Array state during merge sort" height="440"}
+Each frame is one recursive split or one completed merge. The pointers mark the current half-open range, and the comparison counter updates as merges run. The second preset uses a power-of-two length, so every split is exact.
+
+::: {.fallback}
+Seven-element default: after all merges the array is $1,2,3,5,5,6,9$ and the comparison counter is 14. The final frame's range is $[0,7)$.
+:::
+::::
+
+
+## Maximum subarray {#max-subarray}
+
+Given an array $A$ of $n$ numbers, the maximum-subarray problem asks for a contiguous segment with maximum sum. The divide-and-conquer solution returns the best segment in the left half, the best in the right half, and the best segment crossing the midpoint; the crossing segment is the maximum suffix of the left half plus the maximum prefix of the right half.
+
+::: {.theorem #thm-max-sub title="Maximum-subarray decomposition"}
+Every contiguous segment of $A[lo:hi]$ lies entirely in $A[lo:mid]$, entirely in $A[mid:hi]$, or crosses $mid$. In the crossing case its sum is the sum of a suffix ending at $mid-1$ and a prefix starting at $mid$; the best crossing sum is the maximum suffix sum of the left half plus the maximum prefix sum of the right half.
+
+::: {.proof title="Proof by cases"}
+A segment is an interval $[i,j)$ with $lo\le i<j\le hi$. If $j\le mid$ it is in the left half; if $i\ge mid$ it is in the right half; otherwise $i<mid\le j$ and it crosses. In the crossing case split at $mid$: the left part $[i,mid)$ is a suffix of the left half and the right part $[mid,j)$ is a prefix of the right half. The sum is additive, and the choices of $i$ and $j$ are independent, so maximizing the sum maximizes the two parts separately. The computed maximum suffix and prefix give the best crossing segment.
+:::
+:::
+
+::: {.theorem #thm-max-sub-cost title="Divide-and-conquer maximum subarray"}
+The algorithm runs in $\Theta(n\log n)$ time; Kadane's algorithm solves the same problem in $\Theta(n)$ time.
+
+::: {.proof title="Proof of the recurrence and of Kadane's invariant"}
+The divide-and-conquer recurrence is $T(n)=2T(n/2)+\Theta(n)$: the crossing scan is linear and the two recursive calls are on halves. [](#thm-master-use) case 2 gives $\Theta(n\log n)$.
+
+For Kadane, let $C_i$ be the maximum sum of a segment ending at index $i$, and $B_i$ the maximum sum over all segments ending at or before $i$. The update is $C_i=\max(A_i,C_{i-1}+A_i)$ and $B_i=\max(B_{i-1},C_i)$, with $C_0=A_0$ and $B_0=A_0$. The invariant after processing $i$ is that $C_i$ and $B_i$ have these values. For $C_i$, a segment ending at $i$ either starts at $i$ or extends a segment ending at $i-1$; the best extension is $C_{i-1}+A_i$, giving the maximum of the two. For $B_i$, the best segment either ends before $i$ or at $i$. Both cases are covered, so the invariant holds; after the last index $B_{n-1}$ is the answer. Each step is constant time.
+:::
+:::
+
+::: {.example #ex-max-sub title="One array, two algorithms"}
+For $A=(-2,1,-3,4,-1,2,1,-5,4)$, the maximum segment is $[4,-1,2,1]$ with sum $6$. Kadane's prefix values $C$ are $-2,1,-2,4,3,5,6,1,5$; the running maxima $B$ are $-2,1,1,4,4,5,6,6,6$. The divide-and-conquer call on the whole array compares the left best, the right best and the crossing candidate. The left half $[-2,1,-3,4]$ has best 4 (the single element 4). The right half $[-1,2,1,-5,4]$ also has best 4 (the single element 4, since $[-1,2,1]$ sums to 2). The best suffix of the left half is 4 and the best prefix of the right half is 2 (the prefix $[-1,2,1]$, whose prefix sums are $-1,1,2$), so the crossing sum is $4+2=6$. The crossing candidate wins.
+:::
+
+## Exponentiation by squaring {#power}
+
+::: {.algorithm #alg-power title="Fast exponentiation"}
+```text
+POWER(base, exp):
+  result <- 1; b <- base; e <- exp
+  while e > 0:
+    if e is odd: result <- result * b
+    e <- e // 2
+    if e > 0: b <- b * b
+  return result
+```
+:::
+
+::: {.theorem #thm-power title="Exponentiation by squaring"}
+The loop maintains $result\cdot b^{e}=base^{exp}$. It terminates after $\lfloor\log_2 exp\rfloor+1$ iterations and uses at most $2\lfloor\log_2 exp\rfloor+1$ multiplications.
+
+::: {.proof title="Proof by the loop invariant"}
+Initially $result=1$, $b=base$, $e=exp$, so the invariant holds. If $e$ is odd, multiplying $result$ by $b$ and replacing $e$ by $e-1$ preserves the product; the algorithm instead halves $e$ after the conditional, which is equivalent because $b^{e}=b\cdot b^{e-1}$ for odd $e$. If $e$ is even, squaring $b$ and halving $e$ preserves $b^e=(b^2)^{e/2}$. When $e=0$, the invariant gives $result=base^{exp}$. Each iteration halves $e$, so the count is $\lfloor\log_2 exp\rfloor+1$; at most one multiplication for the result and one squaring per iteration, with the final squaring omitted.
+:::
+:::
+
+For $base=2$, $exp=10$, the loop uses five multiplications: $2^{10}$ is built as $((2^2)^2\cdot2)^2$ with squarings and result multiplications counted. The naive repeated multiplication uses nine.
+
+## Karatsuba multiplication {#karatsuba}
+
+Write two $n$-digit numbers in base $B=10^{n/2}$ as $x=x_1B+x_0$ and $y=y_1B+y_0$. The product is
+
+$$
+xy=z_2B^2+(z_1-z_2-z_0)B+z_0,
+$$
+
+where $z_0=x_0y_0$, $z_2=x_1y_1$ and $z_1=(x_0+x_1)(y_0+y_1)$. The three products $z_0,z_1,z_2$ replace the four products of the schoolbook expansion; the extra additions and subtractions are linear in $n$.
+
+::: {.theorem #thm-karatsuba title="Karatsuba recurrence"}
+Karatsuba multiplication on $n$-digit numbers uses $T(n)=3T(n/2)+\Theta(n)$ time, hence $T(n)=\Theta(n^{\log_2 3})$ with $\log_2 3\approx1.585$.
+
+::: {.proof title="Derivation and recurrence"}
+Expanding $(x_1B+x_0)(y_1B+y_0)$ gives four products $x_1y_1,x_1y_0,x_0y_1,x_0y_0$. The middle coefficient is $x_1y_0+x_0y_1=(x_1+x_0)(y_1+y_0)-x_1y_1-x_0y_0=z_1-z_2-z_0$, so three multiplications suffice. Each of $z_0,z_1,z_2$ is a product of numbers of about $n/2$ digits, giving three recursive calls; the additions, shifts and subtractions cost $\Theta(n)$. [](#thm-master-use) case 1 with $a=3$, $b=2$, $\log_2 3\approx1.585$, and $f(n)=\Theta(n)=O(n^{1.585-\epsilon})$ gives $\Theta(n^{\log_2 3})$.
+:::
+:::
+
+For $12\cdot34$: $x_1=1,x_0=2,y_1=3,y_0=4$; $z_0=8$, $z_2=3$, $z_1=(3)(7)=21$; the product is $3\cdot100+(21-3-8)\cdot10+8=300+100+8=408$. Exactly three multiplications. For $1234\cdot5678$, the same formula gives $7{,}006{,}652$; the implementation counts 11 multiplications because the sum $x_0+x_1=46$ and $y_0+y_1=134$ have different digit lengths and the recursion splits once more. The asymptotic recurrence counts three subproblems of half size; digit-length growth from the sums changes constants, not the exponent.
+
+## Worked example {#example}
+
+Merge sort on $[5,2,9,1,5,6,3]$ performs 14 comparisons and returns $[1,2,3,5,5,6,9]$. The recursion tree has four levels for a power-of-two size 8: at level 0 one range of size 8, level 1 two ranges of size 4, level 2 four of size 2, level 3 eight of size 1. The merge work per level is at most 8, and the total bound is $8\cdot4=32$; the actual 14 is smaller because short merges exhaust one side early.
+
+Karatsuba on $12$ and $34$ uses the three products above. Exponentiation by squaring computes $2^{10}=1024$ with five multiplications. The maximum-subarray array of [](#ex-max-sub) has answer 6, found by the crossing candidate; Kadane's algorithm reaches it after seven elements.
+
+:::: {.diagram #fig-dc module="dsa/paradigms/divide-conquer-tree" title="Recursion trees and per-level cost for merge sort and Karatsuba" height="720"}
+The left panel draws the recursion tree; the right panel plots the cost at each level. Merge sort has cost at most $n$ per level; Karatsuba has $3^d$ subproblems at depth $d$ and $3^d$ base products at the leaves.
+
+::: {.fallback}
+Merge sort with 8 elements: 4 levels, 15 tree nodes, per-level merge cost at most 8, total bound 32 comparisons. Karatsuba with 8 digits: 4 levels, subproblem counts 1, 3, 9, 27, and 27 base multiplications at the leaves.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements merge sort, both maximum-subarray algorithms, fast exponentiation and Karatsuba, each with a counter. The random checks compare against `sorted`, brute force and ordinary multiplication.
+
+```python
+import random
+
+
+def merge_sort(a):
+    """Return (sorted copy, comparison count)."""
+    comparisons = [0]
+
+    def sort(x):
+        if len(x) <= 1:
+            return x[:]
+        mid = len(x) // 2
+        left = sort(x[:mid])
+        right = sort(x[mid:])
+        out = []
+        i = j = 0
+        while i < len(left) and j < len(right):
+            comparisons[0] += 1
+            if left[i] <= right[j]:
+                out.append(left[i]); i += 1
+            else:
+                out.append(right[j]); j += 1
+        out.extend(left[i:])
+        out.extend(right[j:])
+        return out
+
+    return sort(a), comparisons[0]
+
+
+def max_subarray_dc(a):
+    """Maximum subarray sum by divide and conquer (non-empty array)."""
+    def best(lo, hi):
+        if hi - lo == 1:
+            return a[lo], lo, hi
+        mid = (lo + hi) // 2
+        lv, ll, lr = best(lo, mid)
+        rv, rl, rr = best(mid, hi)
+        total = 0
+        left_best = -float("inf")
+        left_at = mid - 1
+        for i in range(mid - 1, lo - 1, -1):
+            total += a[i]
+            if total > left_best:
+                left_best = total
+                left_at = i
+        total = 0
+        right_best = -float("inf")
+        right_at = mid
+        for i in range(mid, hi):
+            total += a[i]
+            if total > right_best:
+                right_best = total
+                right_at = i + 1
+        candidates = [(lv, ll, lr), (rv, rl, rr), (left_best + right_best, left_at, right_at)]
+        return max(candidates, key=lambda x: x[0])
+
+    value, lo, hi = best(0, len(a))
+    return value, lo, hi
+
+
+def max_subarray_kadane(a):
+    """Maximum subarray sum in one pass (non-empty array)."""
+    best = current = a[0]
+    for x in a[1:]:
+        current = max(x, current + x)
+        best = max(best, current)
+    return best
+
+
+def fast_power(base, exp):
+    """Return (base ** exp, multiplication count) by squaring."""
+    result = 1
+    b = base
+    e = exp
+    multiplications = 0
+    while e > 0:
+        if e & 1:
+            result *= b
+            multiplications += 1
+        e //= 2
+        if e > 0:
+            b *= b
+            multiplications += 1
+    return result, multiplications
+
+
+def karatsuba(x, y):
+    """Return (x * y, multiplication count) for non-negative integers."""
+    if x < 10 or y < 10:
+        return x * y, 1
+    digits = max(len(str(x)), len(str(y)))
+    half = digits // 2
+    base = 10 ** half
+    x1, x0 = divmod(x, base)
+    y1, y0 = divmod(y, base)
+    z0, c0 = karatsuba(x0, y0)
+    z2, c2 = karatsuba(x1, y1)
+    z1, c1 = karatsuba(x0 + x1, y0 + y1)
+    value = z2 * base * base + (z1 - z2 - z0) * base + z0
+    return value, c0 + c1 + c2
+
+
+SORTED, MERGE_COMPARISONS = merge_sort([5, 2, 9, 1, 5, 6, 3])
+assert SORTED == [1, 2, 3, 5, 5, 6, 9]
+assert MERGE_COMPARISONS == 14
+
+A = [-2, 1, -3, 4, -1, 2, 1, -5, 4]
+assert max_subarray_dc(A)[0] == 6 and max_subarray_kadane(A) == 6
+assert max_subarray_dc(A)[1:] == (3, 7)
+assert max_subarray_kadane([-5, -2, -9]) == -2
+assert max_subarray_dc([-5, -2, -9])[0] == -2
+
+assert fast_power(2, 10) == (1024, 5)
+assert fast_power(3, 0) == (1, 0)
+assert fast_power(3, 13)[0] == 1594323
+assert karatsuba(12, 34) == (408, 3)
+assert karatsuba(1234, 5678) == (7006652, 11)
+assert karatsuba(0, 999) == (0, 1)
+
+rng = random.Random(83)
+for _ in range(50):
+    a = [rng.randint(-9, 9) for _ in range(rng.randint(1, 12))]
+    assert merge_sort(a)[0] == sorted(a)
+    brute = max(sum(a[i:j]) for i in range(len(a)) for j in range(i + 1, len(a) + 1))
+    assert max_subarray_dc(a)[0] == brute
+    assert max_subarray_kadane(a) == brute
+    b = rng.randint(1, 99)
+    e = rng.randint(0, 12)
+    assert fast_power(b, e)[0] == b ** e
+    x = rng.randint(1, 9999)
+    y = rng.randint(1, 9999)
+    assert karatsuba(x, y)[0] == x * y
+```
+
+## Complexity and comparison {#complexity}
+
+| Algorithm | Recurrence | Time | Space |
+|:--|:--|:--|:--|
+| Merge sort | $2T(n/2)+\Theta(n)$ | $\Theta(n\log n)$ | $\Theta(n)$ |
+| Maximum subarray, divide and conquer | $2T(n/2)+\Theta(n)$ | $\Theta(n\log n)$ | $\Theta(\log n)$ recursion |
+| Kadane | $T(n)=T(n-1)+\Theta(1)$ | $\Theta(n)$ | $\Theta(1)$ |
+| Exponentiation by squaring | $T(n)=T(n/2)+\Theta(1)$ | $\Theta(\log n)$ | $\Theta(1)$ |
+| Karatsuba | $3T(n/2)+\Theta(n)$ | $\Theta(n^{\log_2 3})$ | $\Theta(\log n)$ |
+| Strassen (named) | $7T(n/2)+\Theta(n^2)$ | $\Theta(n^{\log_2 7})$ | $\Theta(n^2)$ |
+
+Strassen multiplies two $n\times n$ matrices with seven recursive half-size multiplications; the recurrence gives $\Theta(n^{\log_2 7})$ with $\log_2 7\approx2.807$, below the schoolbook $\Theta(n^3)$. The constants and memory traffic make it practical only for large matrices; it is named here and not derived.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**A split that does not shrink.** Using `mid = lo` for a range of size two makes one recursive call the same range, and the recursion never terminates. The midpoint must satisfy `lo <= mid < hi`; `(lo + hi) // 2` does for `hi - lo >= 2`.
+:::
+
+::: {.pitfall}
+**An empty crossing candidate.** Initialising the best suffix or prefix to 0 instead of $-\infty$ forces the crossing sum to include an empty side. For an all-negative array the divide-and-conquer answer becomes 0, which is not a subarray sum. Use $-\infty$ and require at least one element from each side.
+:::
+
+::: {.pitfall}
+**Forgetting the copy in merge sort.** Merging in place without saving the two halves overwrites elements that have not yet been compared. The standard implementations copy the halves or use a temporary buffer; the auxiliary space is $\Theta(n)$.
+:::
+
+::: {.pitfall}
+**Karatsuba on negative or unequal-length inputs.** The algebra assumes a fixed base split and non-negative digits. With negative numbers, Python's floor division and modulo still split consistently, but the digit-length estimate and the base case need care; the implementation above is restricted to non-negative integers. With very unequal lengths, the sum $x_0+x_1$ can exceed the base and add an extra recursion level, changing constants.
+:::
+
+::: {.pitfall}
+**Counting comparisons on already sorted input.** Merge sort's comparison count depends on the data: an already sorted array still performs about $n\log n/2$ comparisons because each merge compares the fronts, while a reverse-sorted array also does; the exact 14 above is for that fixed input and is not a bound for all inputs of size 7.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Merge comparisons.** How many comparisons does merge sort perform on an array of 8 elements in the best case, and what input achieves it?
+
+::: {.solution title="Solution"}
+At each merge of two sorted halves of sizes $p$ and $q$, the best case is $\min(p,q)$ comparisons: one half is exhausted after comparing only its elements. For 8 elements, the four size-2 merges use 1 each (4), the two size-4 merges use 2 each (4), and the final size-8 merge uses 4, for $4+4+4=12$. This is achieved when every element of one half is smaller than every element of the other at every merge, for example a sorted array.
+:::
+
+**Problem 2 — Kadane invariant.** For $A=(3,-4,5,-1,2,-6,4)$, give the $C_i$ and $B_i$ sequences and the maximum segment.
+
+::: {.solution title="Solution"}
+$C$: $3,-1,5,4,6,0,4$. $B$: $3,3,5,5,6,6,6$. The maximum is 6, on the segment $[5,-1,2]$ (indices 2–4). The next element $-6$ drops the running sum to 0 and restarts at 4.
+:::
+
+**Problem 3 — Exponentiation count.** How many multiplications does `fast_power(3, 13)` use, and what is the binary expansion that explains it?
+
+::: {.solution title="Solution"}
+$13=1101_2$. The loop processes bits from least significant: result multiplications at bits 0, 2 and 3 (three), squarings between iterations (three, since the last iteration has $e=0$ after halving and skips the square), total 6. The value is $3^{13}=1{,}594{,}323$. The count is at most $2\lfloor\log_2 13\rfloor+1=2\cdot3+1=7$; the exact count is 6 because the final squaring is skipped.
+:::
+
+**Problem 4 — Karatsuba algebra.** Verify the identity $x_1y_0+x_0y_1=(x_1+x_0)(y_1+y_0)-x_1y_1-x_0y_0$ and use it to compute $23\cdot41$ with three multiplications.
+
+::: {.solution title="Solution"}
+Expand the right side: $x_1y_1+x_1y_0+x_0y_1+x_0y_0-x_1y_1-x_0y_0=x_1y_0+x_0y_1$. For $23=2\cdot10+3$ and $41=4\cdot10+1$: $z_0=3$, $z_2=8$, $z_1=(2+3)(4+1)=25$; product $=8\cdot100+(25-8-3)\cdot10+3=800+140+3=943$. Direct multiplication gives $23\cdot41=943$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Pattern | Split into disjoint smaller instances, solve recursively, combine; correctness by structural induction. |
+| Merge sort | $T(n)=2T(n/2)+\Theta(n)$; $\Theta(n\log n)$; merge invariant proves sorted output. |
+| Maximum subarray | Segment lies left, right or crosses; crossing = best suffix + best prefix; $\Theta(n\log n)$; Kadane $\Theta(n)$. |
+| Fast power | Invariant $result\cdot b^e=base^{exp}$; $\Theta(\log exp)$ multiplications. |
+| Karatsuba | Three half-size products via $z_1=(x_0+x_1)(y_0+y_1)$; $T(n)=3T(n/2)+\Theta(n)$; $\Theta(n^{\log_2 3})$. |
+| Master theorem | Compare $f(n)$ with $n^{\log_b a}$: leaves, balanced or root dominate. |
+
+::: {.quiz title="Check: merge sort recurrence"}
+```json
+{
+  "question": "Why does merge sort have an extra log n factor compared with linear scanning?",
+  "options": [
+    {"text": "Each of the log n levels performs Θ(n) merge work", "correct": true, "why": "The recursion tree has log₂ n levels and each level's total merge size is n."},
+    {"text": "The merge step is Θ(n log n)", "correct": false, "why": "Merging two sorted halves is linear in their total size."},
+    {"text": "The recursion has n levels", "correct": false, "why": "Halving reaches size 1 in log₂ n levels."}
+  ],
+  "hint": "Sum the per-level costs of the recursion tree."
+}
+```
+:::
+
+::: {.quiz title="Check: Kadane"}
+```json
+{
+  "question": "Kadane's current value is −3 and the next element is 5. What is the new current value?",
+  "options": [
+    {"text": "5", "correct": true, "why": "max(5, −3 + 5) = 5: starting fresh at 5 beats extending the negative prefix."},
+    {"text": "2", "correct": false, "why": "That extends the negative prefix, which is worse than starting at 5."},
+    {"text": "−3", "correct": false, "why": "The current value must include the new element."}
+  ],
+  "hint": "A negative prefix can only reduce the next sum."
+}
+```
+:::
+
+::: {.quiz title="Check: Karatsuba"}
+```json
+{
+  "question": "How many recursive multiplications does one Karatsuba level perform?",
+  "options": [
+    {"text": "Three", "correct": true, "why": "z0, z2 and z1 = (x0+x1)(y0+y1); the fourth schoolbook product is replaced by additions."},
+    {"text": "Four", "correct": false, "why": "Four is the schoolbook count; Karatsuba's point is to use three."},
+    {"text": "Two", "correct": false, "why": "Two products cannot recover the middle coefficient in general."}
+  ],
+  "hint": "Count z0, z1 and z2."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Merge sort recurrence and solution?", "back": "T(n) = 2T(n/2) + Θ(n), so Θ(n log n)."},
+    {"front": "Merge invariant?", "back": "The output prefix is sorted, contains exactly the consumed elements, and every remaining element is at least the last output."},
+    {"front": "Maximum-subarray decomposition?", "back": "The best segment is left, right, or crossing; crossing = best suffix of the left half + best prefix of the right half."},
+    {"front": "Kadane's recurrence?", "back": "C_i = max(A_i, C_{i−1} + A_i); B_i = max(B_{i−1}, C_i)."},
+    {"front": "Fast-power invariant?", "back": "result · b^e = base^exp; halve e, square b, multiply result when e is odd."},
+    {"front": "Karatsuba identity?", "back": "x·y = z2·B² + (z1 − z2 − z0)·B + z0 with z1 = (x0+x1)(y0+y1)."},
+    {"front": "Karatsuba exponent?", "back": "log₂ 3 ≈ 1.585, from T(n) = 3T(n/2) + Θ(n)."}
+  ]
+}
+```
+:::

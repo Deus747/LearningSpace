@@ -1,0 +1,501 @@
+---
+title: "Dynamic Programming"
+subtitle: "Optimal substructure, overlapping subproblems, state definitions and proved recurrences for Fibonacci, 0/1 knapsack, LCS, edit distance, LIS and coin change, with reconstruction."
+description: "Dynamic programming from first principles: memoisation versus tabulation, six proved recurrences, traceback and exact table arithmetic."
+toc: true
+toc-depth: 2
+---
+
+Dynamic programming solves a problem by defining a family of subproblems indexed by a *state*, writing the optimum of each state as a function of smaller states, and evaluating the states in an order that makes every dependency available. It applies when the problem has *optimal substructure* — an optimal solution contains optimal solutions to its subproblems — and *overlapping subproblems* — the same state is reached by many routes, so caching pays. This page proves six standard recurrences, reconstructs solutions from the tables, and compares memoisation with tabulation. It assumes the recursion analysis of [Recurrences and the Master Theorem](../analysis/recurrences.qmd) and the greedy contrast of [Greedy Algorithms](greedy-algorithms.qmd). Costs count table entries and transitions.
+
+## States, recurrences and evaluation {#definitions}
+
+::: {.definition #def-dp title="Dynamic-programming formulation"}
+A *state* is a tuple of parameters that identifies a subproblem. A *recurrence* expresses the optimal value $D(s)$ of state $s$ as
+
+$$
+D(s)=\operatorname*{opt}_{t\in T(s)}\bigl(g(s,t)+D(t)\bigr),
+$$
+
+where $T(s)$ is the set of predecessor states and $g$ is the local cost. The *base cases* are states with no predecessors. A formulation is correct when every feasible solution of $s$ decomposes into a first decision $t$ and a solution of $t$, and the decomposition is optimal for the chosen $t$.
+:::
+
+::: {.definition #def-substructure title="Optimal substructure and overlapping subproblems"}
+A problem has *optimal substructure* when every optimal solution of a state contains an optimal solution of each subproblem it uses. It has *overlapping subproblems* when the recursion tree of the direct recursive formulation contains the same state more than once. The second property is what makes caching improve the cost from exponential to the number of distinct states.
+:::
+
+::: {.theorem #thm-memo-table title="Memoisation and tabulation compute the same values"}
+If the recurrence is acyclic and the tabulation order is a topological order of the dependency graph, then bottom-up tabulation and top-down memoisation assign the same value to every state.
+
+::: {.proof title="Proof by induction on the topological order"}
+Memoisation returns the base value for a base state and otherwise evaluates the recurrence after recursively obtaining each predecessor, caching the result; by induction on the recursion depth, every predecessor value is correct. Tabulation processes states in an order where every predecessor precedes its dependents. The first state has only base cases; each later state has all predecessors already computed, so evaluating its recurrence gives the same expression as memoisation. Acyclicity is required for the topological order to exist, and the induction covers every state.
+:::
+:::
+
+Memoisation costs one stack frame per state on the current recursion path and may hit the recursion limit; tabulation uses a table of all states but no recursion. Both cost time proportional to the number of states times the number of transitions, plus the cost of storing values.
+
+## Fibonacci {#fib}
+
+::: {.theorem #thm-fib title="Fibonacci recurrence"}
+With $F(0)=0$, $F(1)=1$ and $F(n)=F(n-1)+F(n-2)$ for $n\ge2$, tabulation computes $F(n)$ in $\Theta(n)$ time and $\Theta(1)$ space with two rolling values.
+
+::: {.proof title="Proof"}
+The recurrence is the definition; the base cases fix the two initial values. The loop computes $F(2),F(3),\dots,F(n)$ in order, and each depends only on the previous two, which are available. Induction on $n$ gives correctness. The naive recursion makes $F(n+2)-1$ calls because it recomputes $F(n-2)$ at every level; the table has $n+1$ states and one transition each.
+:::
+:::
+
+The recursion tree of the naive version has $F(n+2)-1$ calls, exponential in $n$; the memoised version makes $2n-1$ calls for $n\ge1$ because each state is computed once and hit thereafter.
+
+## 0/1 knapsack {#knapsack}
+
+Input: items $(w_i,v_i)$ for $i=1,\dots,n$ and capacity $W$. Each item is taken whole or not at all.
+
+::: {.theorem #thm-knapsack title="0/1 knapsack recurrence"}
+Let $K(i,c)$ be the maximum value using items $1,\dots,i$ with capacity $c$. Then
+
+$$
+K(i,c)=\max\bigl(K(i-1,c),\;K(i-1,c-w_i)+v_i\bigr)\quad(w_i\le c),
+$$
+
+and $K(i,c)=K(i-1,c)$ when $w_i>c$, with $K(0,c)=0$ and $K(i,0)=0$.
+
+::: {.proof title="Proof by the last item"}
+Consider an optimal solution for $(i,c)$. If it does not use item $i$, it is a feasible solution for $(i-1,c)$ and cannot be worse than $K(i-1,c)$; conversely $K(i-1,c)$ is feasible for $(i,c)$. If it uses item $i$, removing item $i$ leaves capacity $c-w_i$ and items $1,\dots,i-1$; the remainder must be optimal for that state, otherwise replacing it would improve the whole solution. Its value is $K(i-1,c-w_i)+v_i$. The two cases are exhaustive, so the maximum is the optimum. States with no item or no capacity have value zero.
+:::
+:::
+
+The table has $(n+1)(W+1)$ entries and two transitions each: $\Theta(nW)$ time and $\Theta(nW)$ space for the full table, or $\Theta(W)$ with a one-row rolling array. The rolling array must iterate capacity *downwards*: updating upwards would allow item $i$ to be used repeatedly, which is the unbounded-knapsack recurrence.
+
+Reconstruction: start at $(n,W)$. If $K(i,c)\ne K(i-1,c)$, item $i$ is in the solution and the state moves to $(i-1,c-w_i)$; otherwise it moves to $(i-1,c)$. The path visits at most $n$ states.
+
+## Longest common subsequence {#lcs}
+
+Input: strings $X=x_1\dots x_m$ and $Y=y_1\dots y_n$. A subsequence deletes characters without reordering.
+
+::: {.theorem #thm-lcs title="LCS recurrence"}
+Let $L(i,j)$ be the LCS length of the prefixes $X[1..i]$ and $Y[1..j]$. Then $L(0,j)=L(i,0)=0$ and
+
+$$
+L(i,j)=
+\begin{cases}
+L(i-1,j-1)+1, & x_i=y_j,\\
+\max\bigl(L(i-1,j),L(i,j-1)\bigr), & x_i\ne y_j.
+\end{cases}
+$$
+
+::: {.proof title="Proof by the last characters"}
+If $x_i=y_j$, let $Z$ be an LCS of the two prefixes. If $Z$ does not end with $x_i$, then $Z$ uses no occurrence of $x_i$ (it is the last character of $X$), so $Z$ is already a common subsequence of the shorter prefixes; appending $x_i$ gives a common subsequence of length $\lvert Z\rvert+1$, contradicting maximality. Hence $Z$ ends with $x_i$. Removing that last character gives a common subsequence of $X[1..i-1]$ and $Y[1..j-1]$ of length $\lvert Z\rvert-1$; the converse construction appends $x_i$ to any common subsequence of the shorter prefixes. Hence $L(i,j)=L(i-1,j-1)+1$.
+
+If $x_i\ne y_j$, a common subsequence cannot use both last characters. It either avoids $x_i$ — hence is a common subsequence of $X[1..i-1]$ and $Y[1..j]$ — or avoids $y_j$, giving the two terms of the maximum. Both are feasible, so the larger is optimal.
+:::
+:::
+
+The table is $(m+1)(n+1)$ with constant work per cell: $\Theta(mn)$ time and space. Reconstruction walks back from $(m,n)$: a match moves diagonally and emits the character; a mismatch moves to the larger of the upper and left neighbours. The resulting sequence is one LCS; ties can produce different but equally long sequences.
+
+## Edit distance {#edit}
+
+Input: strings $X$ of length $m$ and $Y$ of length $n$. Allowed edits are insertion, deletion and substitution, each cost 1.
+
+::: {.theorem #thm-edit title="Edit-distance recurrence"}
+Let $E(i,j)$ be the minimum edit cost from $X[1..i]$ to $Y[1..j]$. Then $E(i,0)=i$, $E(0,j)=j$, and
+
+$$
+E(i,j)=
+\begin{cases}
+E(i-1,j-1), & x_i=y_j,\\
+1+\min\bigl(E(i-1,j-1),E(i-1,j),E(i,j-1)\bigr), & x_i\ne y_j.
+\end{cases}
+$$
+
+::: {.proof title="Proof by the last operation"}
+Consider an optimal edit sequence from the first prefix to the second. Its last operation either deletes $x_i$ (leaving $X[1..i-1]$ to $Y[1..j]$), inserts $y_j$ (leaving $X[1..i]$ to $Y[1..j-1]$), or substitutes/keeps the last characters (leaving $X[1..i-1]$ to $Y[1..j-1]$). The prefix of the edit sequence must be optimal for the corresponding smaller state; otherwise replacing it would lower the total. The cost is one plus the minimum over the three cases, with the match case costing zero and using the diagonal. The base cases delete or insert the whole prefix.
+:::
+:::
+
+$\Theta(mn)$ time and space; reconstruction follows the chosen predecessor and emits `match`, `substitute`, `delete` or `insert`. With unit costs the distance is a metric on strings (non-negative, zero only for equal strings, symmetric and satisfying the triangle inequality); with arbitrary costs the recurrence needs the cost of each operation in place of 1.
+
+## Longest increasing subsequence {#lis}
+
+Input: array $a_1,\dots,a_n$. A subsequence is increasing when its values strictly increase.
+
+::: {.theorem #thm-lis title="Quadratic LIS recurrence"}
+Let $L(i)$ be the length of the longest increasing subsequence ending at index $i$. Then $L(i)=1+\max\{L(j):j<i,\ a_j<a_i\}$, with the maximum over an empty set equal to 0. The answer is $\max_i L(i)$.
+
+::: {.proof title="Proof by the last element"}
+An increasing subsequence ending at $i$ either is the singleton $a_i$ or has a previous element $a_j$ with $j<i$ and $a_j<a_i$. In the second case, deleting $a_i$ leaves an increasing subsequence ending at $j$; it must be optimal for $j$, otherwise replacing it would lengthen the whole subsequence. Conversely, appending $a_i$ to any increasing subsequence ending at such a $j$ is valid. Taking the maximum over all valid predecessors and the singleton gives the recurrence. The answer maximises over the ending index.
+:::
+:::
+
+The table has $n$ entries and each scans all earlier indices: $\Theta(n^2)$ time and $\Theta(n)$ space. Reconstruction follows a `parent` pointer recorded at the maximising $j$. An $O(n\log n)$ algorithm maintains the smallest tail for each length with binary search; it computes the length but needs extra work to reconstruct one sequence.
+
+## Coin change {#coins}
+
+Input: coin denominations $c_1,\dots,c_k$ and an amount $A$, with unlimited coins of each denomination.
+
+::: {.theorem #thm-coins title="Minimum-coin recurrence"}
+Let $C(x)$ be the minimum number of coins summing to $x$, with $C(0)=0$ and $C(x)=\infty$ when $x$ is unreachable. Then
+
+$$
+C(x)=1+\min\{C(x-c_i):c_i\le x\}.
+$$
+
+::: {.proof title="Proof by the first coin"}
+Any representation of $x$ has a first coin $c_i$; the remaining amount $x-c_i$ is represented optimally, otherwise replacing that part would use fewer coins. Conversely, a representation of $x-c_i$ plus one coin $c_i$ represents $x$. The minimum over all denominations gives the optimum; $C(0)=0$ is the empty representation, and unreachable amounts keep $\infty$.
+:::
+:::
+
+The table has $A+1$ entries and $k$ transitions each: $\Theta(kA)$ time and $\Theta(A)$ space. The loop over amounts must run upwards because a coin may be reused; running downwards computes the 0/1 version in which each denomination is available once.
+
+## Worked example {#example}
+
+:::: {.example #ex-dp title="Six recurrences on fixed inputs"}
+For $X=\text{ABCBDAB}$ and $Y=\text{BDCABA}$, the LCS length is 4 and one LCS is $\text{BCBA}$. The final table entry $L(7,6)=4$; the traceback from $(7,6)$ matches B at $(7,6)$, then moves left/up through the table and emits B, C, B, A in reverse. For $\text{kitten}$ and $\text{sitting}$, the edit distance is 3: substitute k→s, substitute e→i, insert g. For items $(1,1),(3,4),(4,5),(5,7)$ and capacity 7, the knapsack optimum is 9 by taking the weight-3 and weight-4 items. For $[10,9,2,5,3,7,101,18]$, the LIS length is 4 (for example $2,5,7,101$ or $2,3,7,101$). For coins $\{1,3,4\}$ and amount 6, the minimum is 2 via $3+3$.
+::::
+
+:::: {.diagram #fig-dp module="dsa/paradigms/dp-table" title="Cell-by-cell DP table with dependency arrows and traceback" height="720"}
+Switch between LCS, edit distance and 0/1 knapsack. Blue is the cell being filled, amber arrows point to the cells it depends on, and green marks the traceback path in the final frame.
+
+::: {.fallback}
+Default LCS instance ABCBDAB / BDCABA: final length 4, one LCS is BCBA. Edit distance kitten / sitting: 3. Knapsack weights 1,3,4,5 with values 1,4,5,7 and capacity 7: optimum 9, choosing the weight-3 and weight-4 items.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block implements tabulated and memoised versions of all six recurrences and checks them against brute force or direct definitions on seeded inputs.
+
+```python
+from functools import lru_cache
+import itertools
+import random
+
+
+def fib_table(n):
+    """F(0)..F(n) by rolling values."""
+    if n == 0:
+        return [0]
+    values = [0, 1]
+    for i in range(2, n + 1):
+        values.append(values[-1] + values[-2])
+    return values[: n + 1]
+
+
+def fib_memo(n):
+    """F(n) by memoised recursion."""
+    @lru_cache(maxsize=None)
+    def f(k):
+        return k if k < 2 else f(k - 1) + f(k - 2)
+    return f(n)
+
+
+def knapsack_table(items, cap):
+    """0/1 knapsack value and chosen indices."""
+    n = len(items)
+    table = [[0] * (cap + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        w, v = items[i - 1]
+        for c in range(cap + 1):
+            table[i][c] = table[i - 1][c]
+            if w <= c:
+                table[i][c] = max(table[i][c], table[i - 1][c - w] + v)
+    chosen = []
+    c = cap
+    for i in range(n, 0, -1):
+        if table[i][c] != table[i - 1][c]:
+            chosen.append(i - 1)
+            c -= items[i - 1][0]
+    return table[n][cap], chosen[::-1]
+
+
+def lcs_table(a, b):
+    """LCS length, one sequence and the table."""
+    m, n = len(a), len(b)
+    table = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            if a[i - 1] == b[j - 1]:
+                table[i][j] = table[i - 1][j - 1] + 1
+            else:
+                table[i][j] = max(table[i - 1][j], table[i][j - 1])
+    seq = []
+    i, j = m, n
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            seq.append(a[i - 1])
+            i -= 1
+            j -= 1
+        elif table[i - 1][j] >= table[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return table[m][n], "".join(reversed(seq)), table
+
+
+def edit_table(a, b):
+    """Edit distance and the table."""
+    m, n = len(a), len(b)
+    table = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(m + 1):
+        table[i][0] = i
+    for j in range(n + 1):
+        table[0][j] = j
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            if a[i - 1] == b[j - 1]:
+                table[i][j] = table[i - 1][j - 1]
+            else:
+                table[i][j] = 1 + min(table[i - 1][j - 1], table[i - 1][j], table[i][j - 1])
+    return table[m][n], table
+
+
+def lis_quadratic(a):
+    """LIS length, one sequence and the DP table."""
+    n = len(a)
+    if n == 0:
+        return 0, [], []
+    dp = [1] * n
+    parent = [-1] * n
+    for i in range(n):
+        for j in range(i):
+            if a[j] < a[i] and dp[j] + 1 > dp[i]:
+                dp[i] = dp[j] + 1
+                parent[i] = j
+    best = max(range(n), key=lambda i: dp[i])
+    seq = []
+    while best != -1:
+        seq.append(a[best])
+        best = parent[best]
+    return max(dp), seq[::-1], dp
+
+
+def coin_change(coins, amount):
+    """Minimum coins and one representation."""
+    dp = [0] + [float("inf")] * amount
+    take = [-1] * (amount + 1)
+    for x in range(1, amount + 1):
+        for c in coins:
+            if c <= x and dp[x - c] + 1 < dp[x]:
+                dp[x] = dp[x - c] + 1
+                take[x] = c
+    if dp[amount] == float("inf"):
+        return None, []
+    used = []
+    x = amount
+    while x > 0:
+        used.append(take[x])
+        x -= take[x]
+    return dp[amount], used
+
+
+assert fib_table(10)[10] == 55 and fib_memo(10) == 55
+assert fib_table(0) == [0] and fib_memo(0) == 0
+assert fib_table(1) == [0, 1] and fib_memo(1) == 1
+
+ITEMS = [(1, 1), (3, 4), (4, 5), (5, 7)]
+assert knapsack_table(ITEMS, 7) == (9, [1, 2])
+assert knapsack_table([], 10) == (0, [])
+assert knapsack_table([(6, 10)], 5) == (0, [])
+
+LENGTH, SEQ, L_TABLE = lcs_table("ABCBDAB", "BDCABA")
+assert LENGTH == 4 and SEQ == "BCBA" and L_TABLE[7][6] == 4
+assert lcs_table("", "abc")[0] == 0
+assert lcs_table("abc", "abc")[0] == 3
+
+DIST, E_TABLE = edit_table("kitten", "sitting")
+assert DIST == 3 and E_TABLE[6][7] == 3
+assert edit_table("", "abc")[0] == 3
+assert edit_table("abc", "")[0] == 3
+
+LENGTH, SEQ, DP = lis_quadratic([10, 9, 2, 5, 3, 7, 101, 18])
+assert LENGTH == 4 and SEQ == [2, 5, 7, 101]
+assert lis_quadratic([])[0] == 0
+assert lis_quadratic([3, 1, 2])[0] == 2
+
+assert coin_change([1, 3, 4], 6) == (2, [3, 3])
+assert coin_change([2], 3)[0] is None
+assert coin_change([1], 0) == (0, [])
+
+# Brute-force oracles on seeded small inputs.
+rng = random.Random(101)
+for _ in range(25):
+    n = rng.randint(1, 6)
+    items = [(rng.randint(1, 5), rng.randint(1, 9)) for _ in range(n)]
+    cap = rng.randint(0, 12)
+    value, chosen = knapsack_table(items, cap)
+    weight = sum(items[i][0] for i in chosen)
+    assert weight <= cap and sum(items[i][1] for i in chosen) == value
+    best = 0
+    for mask in range(1 << n):
+        w = sum(items[i][0] for i in range(n) if mask & (1 << i))
+        v = sum(items[i][1] for i in range(n) if mask & (1 << i))
+        if w <= cap:
+            best = max(best, v)
+    assert value == best
+
+    a = "".join(rng.choice("abc") for _ in range(rng.randint(0, 5)))
+    b = "".join(rng.choice("abc") for _ in range(rng.randint(0, 5)))
+    length, seq, _ = lcs_table(a, b)
+    # Verify the returned sequence is a common subsequence of the right length.
+    it = iter(b)
+    assert all(ch in it for ch in seq)
+    assert len(seq) == length
+    # Brute-force LCS by enumerating subsequences of the shorter string.
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    brute = 0
+    for mask in range(1 << len(shorter)):
+        sub = "".join(shorter[i] for i in range(len(shorter)) if mask & (1 << i))
+        it2 = iter(longer)
+        if all(ch in it2 for ch in sub):
+            brute = max(brute, len(sub))
+    assert length == brute
+
+    # LIS against brute force over all subsequences.
+    arr = [rng.randint(0, 9) for _ in range(rng.randint(0, 7))]
+    got = lis_quadratic(arr)[0]
+    want = 0
+    for mask in range(1 << len(arr)):
+        sub = [arr[i] for i in range(len(arr)) if mask & (1 << i)]
+        if all(sub[i] < sub[i + 1] for i in range(len(sub) - 1)):
+            want = max(want, len(sub))
+    assert got == want
+
+    coins = [1, rng.randint(2, 5), rng.randint(2, 5)]
+    amount = rng.randint(0, 15)
+    got = coin_change(coins, amount)[0]
+    ref = [0] + [float("inf")] * amount
+    for x in range(1, amount + 1):
+        ref[x] = min((ref[x - c] + 1 for c in coins if c <= x), default=float("inf"))
+    assert got == ref[amount]
+```
+
+## Complexity and comparison {#complexity}
+
+| Problem | State | Recurrence transitions | Time | Space |
+|:--|:--|:--|:--|:--|
+| Fibonacci | $n$ | 2 | $\Theta(n)$ | $\Theta(1)$ rolling |
+| 0/1 knapsack | $(i,c)$ | 2 | $\Theta(nW)$ | $\Theta(nW)$ or $\Theta(W)$ |
+| LCS | $(i,j)$ | 3 | $\Theta(mn)$ | $\Theta(mn)$ |
+| Edit distance | $(i,j)$ | 3 | $\Theta(mn)$ | $\Theta(mn)$ |
+| LIS, quadratic | $i$ | $i$ | $\Theta(n^2)$ | $\Theta(n)$ |
+| Coin change | $x$ | $k$ | $\Theta(kA)$ | $\Theta(A)$ |
+
+The table size is the number of states; the transition count multiplies it. Rolling arrays reduce space when a state depends only on the previous row or a bounded window. Reconstruction needs either the full table or a parent array; a rolling array alone loses the information needed to recover the solution, though Hirschberg's divide-and-conquer variant reconstructs an LCS in linear space.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Wrong iteration order.** 0/1 knapsack with the capacity loop ascending reuses item $i$ multiple times, computing unbounded knapsack. Coin change with the amount loop descending computes a 0/1 version. The direction encodes whether an item may repeat.
+:::
+
+::: {.pitfall}
+**A state that omits a needed parameter.** In LIS, storing only the best length so far without the ending index cannot decide which future values may extend it. The state must include the last index or value; the quadratic recurrence uses the ending index.
+:::
+
+::: {.pitfall}
+**Reconstructing without a tie rule.** LCS has several optimal sequences when characters repeat; following `>=` versus `>` in the mismatch case produces a valid but different LCS. The reconstruction must match the table's tie rule, and tests should compare length and subsequence validity, not a unique string.
+:::
+
+::: {.pitfall}
+**Empty inputs and zero capacity.** LCS with an empty string has length 0; knapsack with capacity 0 has value 0; coin change for amount 0 has the empty representation. Indexing `table[-1]` or treating 0 as infinity breaks these cases. The base row and column must be initialised before the loops.
+:::
+
+::: {.pitfall}
+**Memoising a state with mutable arguments.** A memo key that includes a list is unhashable, and a key that omits part of the state returns wrong values. Memoise only immutable tuples that determine the subproblem completely.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Knapsack table.** For items $(2,3),(3,4),(4,5)$ and capacity 5, fill the final row of $K(3,c)$ for $c=0,\dots,5$ and give the chosen items.
+
+::: {.solution title="Solution"}
+Row 0: $0,0,0,0,0,0$. After item 1 (weight 2, value 3): $0,0,3,3,3,3$. After item 2 (weight 3, value 4): $0,0,3,4,4,7$. After item 3 (weight 4, value 5): $0,0,3,4,5,7$ — at $c=4$, taking the item gives $K(2,0)+5=5$, better than 4; at $c=5$, taking it gives $K(2,1)+5=5$, worse than $K(2,5)=7$. The optimum is 7 from items 1 and 2 (weight 5).
+:::
+
+**Problem 2 — LCS traceback.** For $X=\text{AGGTAB}$ and $Y=\text{GXTXAYB}$, give the LCS length and one sequence.
+
+::: {.solution title="Solution"}
+The length is 4, and one LCS is $\text{GTAB}$: G at $X[1]$ with $Y[1]$, T at $X[4]$ with $Y[3]$, A at $X[5]$ with $Y[5]$, B at $X[6]$ with $Y[7]$. The traceback starts at the bottom-right and follows diagonal matches, moving up or left on mismatches.
+:::
+
+**Problem 3 — Edit operations.** Give an optimal edit script from `flaw` to `lawn`.
+
+::: {.solution title="Solution"}
+One script: substitute f→l (cost 1), keep l, keep a, substitute w→w? The strings are f l a w and l a w n. A cheaper alignment: delete f (cost 1), keep l, a, w, insert n (cost 1), total 2. The edit distance is 2, not 3; the operations are delete the leading f and append n.
+:::
+
+**Problem 4 — Coin change order.** Why must the amount loop in the one-dimensional coin-change DP run upwards?
+
+::: {.solution title="Solution"}
+`dp[x]` depends on `dp[x-c]` for a coin $c$. If $x$ runs upwards, `dp[x-c]` has already been computed with the current coin available, so the coin can be used again — exactly the unbounded rule. Running downwards would read a value from before the current coin was considered, giving the 0/1 rule where each coin is used at most once.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| DP ingredients | State, acyclic recurrence, base cases, topological evaluation, optimal substructure and overlap. |
+| Memo vs table | Same values; memo uses recursion and only reached states, table uses a topological order and all states. |
+| Fibonacci | $F(n)=F(n-1)+F(n-2)$; $\Theta(n)$ with two values; naive recursion exponential. |
+| Knapsack | $K(i,c)=\max(K(i-1,c),K(i-1,c-w_i)+v_i)$; $\Theta(nW)$; capacity descending for 0/1. |
+| LCS | Match: diagonal + 1; mismatch: max of up and left; $\Theta(mn)$. |
+| Edit distance | Match: diagonal; else 1 + min(diagonal, up, left); $\Theta(mn)$. |
+| LIS | $L(i)=1+\max_{j<i,a_j<a_i}L(j)$; $\Theta(n^2)$; $O(n\log n)$ variant exists. |
+| Coin change | $C(x)=1+\min_{c\le x}C(x-c)$; $\Theta(kA)$; amount ascending for unlimited coins. |
+
+::: {.quiz title="Check: knapsack direction"}
+```json
+{
+  "question": "In the one-row 0/1 knapsack, which capacity direction is correct?",
+  "options": [
+    {"text": "Descending, so each item is considered at most once", "correct": true, "why": "Reading dp[c−w] from the previous row prevents reusing item i in the same pass."},
+    {"text": "Ascending, because capacities increase", "correct": false, "why": "Ascending reads a value already updated with item i, which allows reuse."},
+    {"text": "Any order, because the recurrence is symmetric", "correct": false, "why": "The recurrence is not symmetric in the item dimension; order changes the model."}
+  ],
+  "hint": "The direction encodes whether the item may repeat."
+}
+```
+:::
+
+::: {.quiz title="Check: LCS match case"}
+```json
+{
+  "question": "If the last characters of the two prefixes are equal, why is the diagonal plus one optimal?",
+  "options": [
+    {"text": "An LCS can be taken to end with that common character", "correct": true, "why": "Appending the matching character to any common subsequence preserves commonality and increases length."},
+    {"text": "Because the characters are equal, the answer is the maximum of the two prefixes", "correct": false, "why": "That is the mismatch case; equality forces the diagonal term."},
+    {"text": "Because the diagonal is always smaller than the other two", "correct": false, "why": "The diagonal plus one is strictly larger when the characters match."}
+  ],
+  "hint": "Remove the common last character."
+}
+```
+:::
+
+::: {.quiz title="Check: memoisation"}
+```json
+{
+  "question": "What does memoisation change compared with the naive recursion?",
+  "options": [
+    {"text": "It caches each state's value, so each distinct state is computed once", "correct": true, "why": "Repeated subproblems return the cached value instead of recomputing the subtree."},
+    {"text": "It changes the recurrence to a greedy choice", "correct": false, "why": "The recurrence is unchanged; only evaluation is shared."},
+    {"text": "It removes the need for base cases", "correct": false, "why": "Base cases are still required to terminate the recursion."}
+  ],
+  "hint": "Count distinct states versus recursion-tree nodes."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Optimal substructure?", "back": "An optimal solution contains optimal solutions to the subproblems it uses."},
+    {"front": "Memoisation versus tabulation?", "back": "Same values; memo is top-down and lazy, tabulation is bottom-up in a topological order."},
+    {"front": "0/1 knapsack recurrence?", "back": "K(i,c) = max(K(i−1,c), K(i−1,c−w_i) + v_i); capacity descending in one row."},
+    {"front": "LCS recurrence?", "back": "Match: L(i−1,j−1)+1; mismatch: max(L(i−1,j), L(i,j−1))."},
+    {"front": "Edit-distance recurrence?", "back": "Match: diagonal; else 1 + min(diagonal, up, left)."},
+    {"front": "LIS recurrence?", "back": "L(i) = 1 + max{L(j): j < i and a_j < a_i}; answer max_i L(i)."},
+    {"front": "Coin-change recurrence?", "back": "C(x) = 1 + min{C(x−c): c ≤ x}; amount ascending for unlimited coins."}
+  ]
+}
+```
+:::

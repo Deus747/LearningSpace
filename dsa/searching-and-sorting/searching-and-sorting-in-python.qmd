@@ -1,0 +1,399 @@
+---
+title: "Searching and Sorting in Python"
+subtitle: "sorted and list.sort, the stability guarantee, key functions and cmp_to_key, bisect, heapq, and hand-written sorts checked against the built-ins."
+description: "The engineering interface of Python sorting: stable in-place and copying sorts, key functions, multi-key passes, bisect insertion, heapq selection, and verified reference implementations."
+toc: true
+toc-depth: 2
+---
+
+Python exposes sorting and searching through a small interface with strong guarantees: `sorted` and `list.sort` are stable, `bisect` maintains sorted order on a list, and `heapq` provides a priority queue on a plain list. This page implements the algorithms of this section in Python, checks them against the built-ins, and explains the engineering decisions behind the interface. The theory is not repeated: comparison lower bounds and the algorithms are in [](comparison-sorts.qmd), binary search variants are in [](binary-search.qmd), and the amortised cost of list growth is in [](../analysis/amortized-analysis.qmd). The page is about CPython's documented behaviour and measured operation counts, not wall-clock speed.
+
+## Definitions {#definitions}
+
+::: {.definition #def-key-function title="Key function and comparison function"}
+A **key function** maps each record to a value that is compared in place of the record: `key(record)`. A **comparison function** `cmp(a, b)` returns a negative number, zero or a positive number according to whether $a<b$, $a=b$ or $a>b$. Python's sort accepts a key function directly and a comparison function through `functools.cmp_to_key`.
+:::
+
+::: {.definition #def-python-stability title="The stability guarantee"}
+`list.sort` and `sorted` are **stable**: records that compare equal keep their relative input order. The guarantee is part of the language documentation for `list.sort`; `sorted` is defined in terms of it. Stability makes it possible to sort by several keys with successive stable passes.
+:::
+
+::: {.definition #def-timsort title="Runs and adaptivity"}
+A **run** is a maximal nondecreasing or strictly decreasing contiguous segment of the input. CPython's `list.sort` is Timsort, a stable merge sort that detects runs, extends short runs by insertion sort, and merges runs according to a stack invariant. It is adaptive: an already sorted list is detected as one run and costs $O(n)$ comparisons, while the worst case remains $O(n\log n)$.
+:::
+
+## The interface {#interface}
+
+`sorted(iterable, *, key=None, reverse=False)` builds a new list and leaves the input unchanged. `list.sort(*, key=None, reverse=False)` sorts in place and returns `None`; assigning its result to a name therefore replaces the list with `None`, a common error. Both accept the same keyword-only arguments, so a key function written for one works with the other.
+
+The key function is called exactly once per element, and the resulting keys are stored alongside the records during the sort. This decorate-sort-undecorate arrangement is why a key function that returns a tuple implements lexicographic order without a custom comparator:
+
+```text
+records = [("Ada", 90, "Lima"), ("Bo", 85, "Oslo"), ("Cy", 90, "Berlin")]
+by_grade_city = sorted(records, key=lambda r: (r[1], r[2]))
+```
+
+The tuple comparison first compares grades; equal grades fall through to cities. The same order can be produced by two stable passes, the least significant key first:
+
+```text
+pass1 = sorted(records, key=lambda r: r[2])   # city
+pass2 = sorted(pass1, key=lambda r: r[1])     # grade, stable
+```
+
+::: {.proposition #prop-multikey title="Successive stable passes implement lexicographic order"}
+Let the sort be stable. Sorting a sequence by keys $k_d,k_{d-1},\dots,k_1$ in that order, where $k_1$ is applied last, produces the lexicographic order by $(k_1,k_2,\dots,k_d)$.
+
+::: {.proof title="Induction on the number of passes"}
+After the first pass the sequence is sorted by $k_d$. Assume that after pass $t$ it is sorted by the suffix $(k_{d-t+1},\dots,k_d)$. Pass $t+1$ stably sorts by $k_{d-t}$. For two records with different $k_{d-t}$, their order is now correct. For two records with equal $k_{d-t}$, stability keeps their previous order, which by the induction hypothesis is the correct order by the remaining keys. Hence after the pass the sequence is sorted by $(k_{d-t},\dots,k_d)$. After $d$ passes it is sorted by the full tuple.
+:::
+:::
+
+The approach costs $d$ stable sorts and is useful when the keys are computed in separate stages or when the data structure only exposes one key at a time. A single key function returning a tuple is faster in Python because it calls the key function once per element and performs one sort; the multi-pass form calls it $d$ times and performs $d$ sorts.
+
+::: {.proposition #prop-reverse title="Reversing a stable key sort"}
+For `reverse=True`, CPython's sort preserves the input order of records with equal keys. Consequently, `sorted(a, key=f, reverse=True)` is not in general equal to `sorted(a, key=f)[::-1]`: the latter reverses equal-key groups as well.
+
+::: {.proof title="Argument for the key comparison"}
+Reversing the order reverses every strict comparison between different keys, so distinct keys appear in descending order. Equal keys are not strictly ordered by either direction; a stable algorithm leaves them in input order. Slicing the ascending result with `[::-1]` reverses the whole list, including each equal-key group, and therefore changes tie order. The two results agree only when all keys are distinct.
+:::
+:::
+
+`functools.cmp_to_key` adapts a two-argument comparison function to a key object. It is the correct tool for legacy comparison functions and for orders that are not expressible as a tuple, such as case-insensitive comparison with a custom tie-break. It is slower than a key function because every comparison calls back into Python.
+
+### Searching and selection helpers {#helpers}
+
+`bisect_left` and `bisect_right` implement the two bounds of [](binary-search.qmd) on a sorted list. `bisect.insort_left` and `insort_right` combine the bound with `list.insert`; the search is $O(\log n)$ but the insertion shifts up to $n$ elements, so one insertion is $O(n)$ in the worst case and a sequence of $n$ insertions is $O(n^2)$. A balanced tree or a Fenwick tree over a compressed coordinate set is the alternative when many insertions are required.
+
+`heapq` maintains a min-heap on a plain list: `heappush`, `heappop`, `heapify` and `heapreplace` are $O(\log n)$ except `heapify`, which is $O(n)$. `heapq.nsmallest(k, iterable, key=None)` returns the $k$ smallest elements as a sorted list and is equivalent to `sorted(iterable, key=key)[:k]` for the result, with a different internal strategy depending on $k$. `heapq.nlargest` is the mirror image.
+
+## Worked example {#worked-example}
+
+Take the records
+
+| Name | Grade | City |
+|:--|--:|:--|
+| A | 85 | Oslo |
+| B | 90 | Lima |
+| C | 85 | Berlin |
+| D | 90 | Oslo |
+| E | 78 | Lima |
+
+Sorting by grade alone with a stable sort gives E, A, C, B, D: E has 78, then the 85s in input order (A before C), then the 90s in input order (B before D).
+
+Sorting by city first gives C (Berlin), B (Lima), E (Lima), A (Oslo), D (Oslo). The Lima tie keeps B before E, and the Oslo tie keeps A before D. The second stable pass by grade gives E (78), then C (85, Berlin) before A (85, Oslo), then B (90, Lima) before D (90, Oslo), i.e. E, C, A, B, D. This is exactly the lexicographic order by (grade, city). Reversing the grade order gives D, B, A, C, E: within the 90s, B still precedes D because the reverse pass is stable, and within the 85s, A still precedes C.
+
+:::: {.diagram #fig-stability module="dsa/searching-and-sorting/stability-explorer" title="Stable passes on two keys" height="640"}
+The default records are the five above, the primary key is grade and the secondary key is city. The first frame is the input order; the next frame is the result of the stable secondary pass; the last frame is the result of the stable primary pass. Rows in a tie group of the current key are marked with a glyph and the tied value; the readout counts the tie groups. The presets and the key selectors change the data and the two passes.
+
+::: {.fallback}
+For the five records with primary grade and secondary city, the first stable pass by city gives C, B, E, A, D; the second stable pass by grade gives E, C, A, B, D. The tie groups in the final pass are grade 85 at positions 2–3 (C, A) and grade 90 at positions 4–5 (B, D).
+:::
+::::
+
+## Implementation {#implementation}
+
+The block defines merge sort and quicksort, checks them against `sorted` on seeded data, verifies the stability and multi-key claims, counts comparisons through a key wrapper, and exercises `bisect` and `heapq`. The sorting functions return `(result, comparisons)` so the counts are explicit rather than hidden in global state.
+
+```python
+import bisect
+import heapq
+import random
+from functools import cmp_to_key
+
+
+class Counter:
+    """A comparison counter shared explicitly by key wrappers."""
+
+    def __init__(self):
+        self.comparisons = 0
+
+
+class CountedKey:
+    """A key value that counts every < comparison made by the sort."""
+
+    __slots__ = ("value", "counter")
+
+    def __init__(self, value, counter):
+        self.value = value
+        self.counter = counter
+
+    def __lt__(self, other):
+        self.counter.comparisons += 1
+        return self.value < other.value
+
+    def __eq__(self, other):
+        return self.value == other.value
+
+    def __repr__(self):
+        return f"CountedKey({self.value!r})"
+
+
+def merge_sort(values, counter=None):
+    """Stable merge sort; returns (sorted list, comparison count)."""
+    a = list(values)
+    c = counter or Counter()
+    buffer = [None] * len(a)
+
+    def sort(lo, hi):
+        if hi - lo <= 1:
+            return
+        mid = (lo + hi) // 2
+        sort(lo, mid)
+        sort(mid, hi)
+        i, j, k = lo, mid, lo
+        while i < mid and j < hi:
+            c.comparisons += 1
+            if a[i] <= a[j]:
+                buffer[k] = a[i]
+                i += 1
+            else:
+                buffer[k] = a[j]
+                j += 1
+            k += 1
+        while i < mid:
+            buffer[k] = a[i]
+            i += 1
+            k += 1
+        while j < hi:
+            buffer[k] = a[j]
+            j += 1
+            k += 1
+        a[lo:hi] = buffer[lo:hi]
+
+    sort(0, len(a))
+    return a, c.comparisons
+
+
+def quick_sort(values):
+    """Quicksort with Lomuto partition and the last element as pivot."""
+    a = list(values)
+
+    def sort(lo, hi):
+        if lo >= hi:
+            return
+        pivot = a[hi]
+        i = lo
+        for j in range(lo, hi):
+            if a[j] <= pivot:
+                a[i], a[j] = a[j], a[i]
+                i += 1
+        a[i], a[hi] = a[hi], a[i]
+        sort(lo, i - 1)
+        sort(i + 1, hi)
+
+    sort(0, len(a) - 1)
+    return a
+
+
+# --- hand-written sorts against the built-in oracle ------------------------------
+rng = random.Random(20240521)
+for _ in range(150):
+    n = rng.randrange(0, 30)
+    values = [rng.randrange(-10, 20) for _ in range(n)]
+    assert merge_sort(values)[0] == sorted(values)
+    assert quick_sort(values) == sorted(values)
+
+assert merge_sort([]) == ([], 0)
+assert merge_sort([4]) == ([4], 0)
+assert quick_sort([2, 1, 2]) == [1, 2, 2]
+
+# --- stability --------------------------------------------------------------------
+records = [("A", 85), ("B", 90), ("C", 85), ("D", 90), ("E", 78)]
+assert sorted(records, key=lambda r: r[1]) == [("E", 78), ("A", 85), ("C", 85), ("B", 90), ("D", 90)]
+assert sorted(records, key=lambda r: r[1], reverse=True) == [("B", 90), ("D", 90), ("A", 85), ("C", 85), ("E", 78)]
+assert sorted(records, key=lambda r: r[1], reverse=True) != sorted(records, key=lambda r: r[1])[::-1]
+
+in_place = [3, 1, 2]
+assert in_place.sort() is None
+assert in_place == [1, 2, 3]
+
+# --- multi-key: one tuple key equals two stable passes -----------------------------
+rows = [("A", 85, "Oslo"), ("B", 90, "Lima"), ("C", 85, "Berlin"),
+        ("D", 90, "Oslo"), ("E", 78, "Lima")]
+assert sorted(rows, key=lambda r: (r[1], r[2])) == sorted(sorted(rows, key=lambda r: r[2]), key=lambda r: r[1])
+assert [r[0] for r in sorted(rows, key=lambda r: (r[1], r[2]))] == ["E", "C", "A", "B", "D"]
+
+# --- cmp_to_key agrees with a tuple key -------------------------------------------
+def compare_grade_city(x, y):
+    if x[1] != y[1]:
+        return -1 if x[1] < y[1] else 1
+    if x[2] != y[2]:
+        return -1 if x[2] < y[2] else 1
+    return 0
+
+assert sorted(rows, key=cmp_to_key(compare_grade_city)) == sorted(rows, key=lambda r: (r[1], r[2]))
+
+# --- the key function is called once per element ---------------------------------
+calls = []
+sorted(rows, key=lambda r: calls.append(r[0]) or r[1])
+assert len(calls) == len(rows)
+
+# --- comparison count of the built-in sort on a fixed input ------------------------
+counter = Counter()
+data = [rng.randrange(0, 1000) for _ in range(32)]
+wrapped = [CountedKey(x, counter) for x in data]
+result = sorted(wrapped)
+assert [key.value for key in result] == sorted(data)
+assert counter.comparisons > 0
+assert counter.comparisons <= 2 * len(data) * (len(data).bit_length())
+
+# --- bisect and heapq --------------------------------------------------------------
+ordered = [1, 3, 3, 5, 8]
+assert bisect.bisect_left(ordered, 3) == 1
+assert bisect.bisect_right(ordered, 3) == 3
+bisect.insort_left(ordered, 4)
+assert ordered == [1, 3, 3, 4, 5, 8]
+assert bisect.bisect_left(ordered, 2) == 1
+
+heap = [5, 3, 8, 1]
+heapq.heapify(heap)
+assert heap[0] == 1
+assert [heapq.heappop(heap) for _ in range(4)] == [1, 3, 5, 8]
+assert heapq.nsmallest(3, [9, 1, 5, 3, 7]) == [1, 3, 5]
+assert heapq.nlargest(2, [9, 1, 5, 3, 7]) == [9, 7]
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Cost (CPython) | Stability | Mutates input | Notes |
+|:--|:--|:-:|:-:|:--|
+| `sorted(iterable, key=...)` | $O(n\log n)$ worst, $O(n)$ on one run | yes | no | returns a new list |
+| `list.sort(key=...)` | $O(n\log n)$ worst, $O(n)$ on one run | yes | yes | returns `None` |
+| `sorted(..., reverse=True)` | same | yes | no | equal keys keep input order |
+| `bisect_left` / `bisect_right` | $O(\log n)$ | n/a | no | list must be sorted |
+| `bisect.insort_left` | $O(\log n)$ search + $O(n)$ shift | n/a | yes | repeated use is $O(n^2)$ |
+| `heapq.heappush` / `heappop` | $O(\log n)$ | n/a | yes | min-heap on a list |
+| `heapq.heapify` | $O(n)$ | n/a | yes | bottom-up construction |
+| `heapq.nsmallest(k, ...)` | $O(n\log k)$ typical | returns sorted | no | result equals the first $k$ of a full sort |
+
+The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort implementation. The language guarantee that matters for portability is stability; a different implementation could have different constants or adaptivity. The number of comparisons is at most proportional to $n\log n$ in the worst case, and a key function is called once per element, so `key=` is preferable to `cmp_to_key` when both express the same order.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Assigning the result of `list.sort`.** `a = a.sort()` sets `a` to `None`; the in-place method returns `None` by design. Use `a.sort()` as a statement or `a = sorted(a)` for a new list.
+:::
+
+::: {.pitfall}
+**Reversing a sorted list to reverse the order.** `sorted(a, key=f)[::-1]` reverses equal-key groups; `sorted(a, key=f, reverse=True)` preserves their input order. The two differ whenever a key repeats, as the record example shows.
+:::
+
+::: {.pitfall}
+**A key function with side effects.** The key is called once per element during the sort, but the order of those calls is not specified. A key that mutates shared state, or that reads a value another key call changes, makes the result depend on the implementation.
+:::
+
+::: {.pitfall}
+**Many `bisect.insort` calls.** Each insertion shifts the tail of the list, so inserting $n$ items into a sorted list costs $\Theta(n^2)$ even though each binary search is $O(\log n)$. Build the list and sort once, or use a balanced structure, when $n$ is large.
+:::
+
+::: {.pitfall}
+**Comparing incompatible keys.** A key returning `None` for some records and a number for others raises `TypeError` at the first comparison, and the exception may leave a partially reordered list when using `list.sort`. Make the key total on the input domain, including missing values.
+:::
+
+::: {.pitfall}
+**Assuming `heapq` is a sorted list.** `heapq` maintains only the heap property: `heap[0]` is the minimum, but `heap[1:]` is not sorted. Iterating a heap yields heap order, not sorted order; pop repeatedly or call `sorted` when a full order is needed.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Key versus comparator.** Sort the strings `["bb", "a", "ccc", "dd"]` by length and then lexicographically. Give both a key expression and a comparison function.
+
+::: {.solution title="Solution"}
+Key: `sorted(words, key=lambda s: (len(s), s))` gives `["a", "bb", "dd", "ccc"]`. Comparison: compare lengths first; if equal, compare the strings lexicographically. The key form calls the key once per element; the comparison form calls the function $O(n\log n)$ times.
+:::
+
+**Problem 2 — Stability of reverse.** For `records = [(1, "a"), (1, "b"), (2, "c")]`, give `sorted(records, key=lambda r: r[0], reverse=True)` and `sorted(records, key=lambda r: r[0])[::-1]`.
+
+::: {.solution title="Solution"}
+The stable reverse sort gives `[(2, "c"), (1, "a"), (1, "b")]`: the equal key 1 keeps a before b. The ascending sort gives `[(1, "a"), (1, "b"), (2, "c")]`; reversing it gives `[(2, "c"), (1, "b"), (1, "a")]`, which reverses the tie. The two results differ exactly in the equal-key group.
+:::
+
+**Problem 3 — Cost of insertions.** A sorted list of 1,000 elements receives 1,000 `bisect.insort_left` calls. Give the order of growth of the total element shifts and explain why the binary search does not dominate.
+
+::: {.solution title="Solution"}
+Each insertion finds the position in $O(\log n)$ comparisons but shifts all elements after it, up to $n$ moves. Over $n$ insertions the shifts sum to $\Theta(n^2)$ in the worst case (inserting at the front each time). With $n=1000$ the search costs about $10$ comparisons per call while the shift can cost about $1000$ moves, so the shift dominates.
+:::
+
+**Problem 4 — Built-in or hand-written.** A list of one million records must be sorted by a tuple key. Compare the expected comparison count of Timsort and merge sort, and state which should be used.
+
+::: {.solution title="Solution"}
+Both are $O(n\log n)$ in the worst case; for $n=10^6$, $\log_2 n\approx20$, so both perform on the order of $2\times10^7$ comparisons. Timsort detects existing runs and uses a highly optimised C implementation, while a Python-level merge sort pays interpreter overhead per comparison. The built-in `sorted` should be used; the hand-written version is for study and for cases where the sort must emit traces.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| `sorted` | Returns a new stable list; input unchanged. |
+| `list.sort` | Stable in-place sort; returns `None`. |
+| Key function | Called once per element; a tuple key gives lexicographic order. |
+| Multi-key | Successive stable passes from least to most significant equal one lexicographic sort. |
+| `reverse=True` | Reverses key order but preserves the input order of equal keys. |
+| `cmp_to_key` | Adapts a comparison function; correct but slower than a key. |
+| `bisect` | $O(\log n)$ search; `insort` adds an $O(n)$ shift. |
+| `heapq` | Min-heap on a list; `heapify` is $O(n)$, push/pop $O(\log n)$. |
+
+::: {.quiz title="Check: in-place sort"}
+```json
+{
+  "question": "What does `a.sort()` return?",
+  "options": [
+    {"text": "None", "correct": true, "why": "list.sort sorts in place and returns None; assigning its result loses the list."},
+    {"text": "A new sorted list", "correct": false, "why": "That is sorted(a), not list.sort."},
+    {"text": "The number of comparisons", "correct": false, "why": "The method returns None and does not report a count."}
+  ],
+  "hint": "The method mutates the receiver."
+}
+```
+:::
+
+::: {.quiz title="Check: stability"}
+```json
+{
+  "question": "Which expression preserves the input order of equal keys while sorting in descending key order?",
+  "options": [
+    {"text": "sorted(a, key=f, reverse=True)", "correct": true, "why": "The reverse flag reverses key comparisons and the stable algorithm keeps equal keys in input order."},
+    {"text": "sorted(a, key=f)[::-1]", "correct": false, "why": "Slicing reverses the whole list, including every equal-key group."},
+    {"text": "list(reversed(sorted(a, key=f)))", "correct": false, "why": "This also reverses tie groups, just through another constructor."}
+  ],
+  "hint": "Reversing the comparison is not the same as reversing the output."
+}
+```
+:::
+
+::: {.quiz title="Check: bisect"}
+```json
+{
+  "question": "What is the cost of one bisect.insort_left into a Python list of length n?",
+  "options": [
+    {"text": "O(n) because of the element shift, even though the search is O(log n)", "correct": true, "why": "list.insert moves the tail; the binary search is only the position lookup."},
+    {"text": "O(log n) because bisect is a binary search", "correct": false, "why": "The search is logarithmic, but inserting into a contiguous list is linear."},
+    {"text": "O(1) because the list is sorted", "correct": false, "why": "A sorted list does not provide constant-time insertion."}
+  ],
+  "hint": "Separate finding the position from making room for the element."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Difference between sorted(a) and a.sort()?", "back": "sorted returns a new stable list; a.sort sorts in place and returns None."},
+    {"front": "What does a key function do?", "back": "It maps each record to a comparison value; it is called once per element."},
+    {"front": "How do two stable passes implement a two-key sort?", "back": "Sort by the least significant key first, then by the most significant key."},
+    {"front": "Does reverse=True preserve stability?", "back": "Yes in CPython: equal keys keep their input order; reversing the output list does not."},
+    {"front": "When use cmp_to_key?", "back": "When only a two-argument comparison is available; it is slower than a key function."},
+    {"front": "Cost of bisect.insort?", "back": "O(log n) search plus O(n) shift for a list."},
+    {"front": "Cost of heapq.heapify?", "back": "O(n) bottom-up construction; push and pop are O(log n)."},
+    {"front": "Is heapq iteration sorted?", "back": "No; only the root is guaranteed to be the minimum."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- Python Software Foundation. “Sorting Techniques”. *Python 3 documentation*, accessed 2026-12-05. <https://docs.python.org/3/howto/sorting.html>.
+- Python Software Foundation. “bisect — Array bisection algorithm”. *Python 3 documentation*, accessed 2026-12-05. <https://docs.python.org/3/library/bisect.html>.
+- Python Software Foundation. “heapq — Heap queue algorithm”. *Python 3 documentation*, accessed 2026-12-05. <https://docs.python.org/3/library/heapq.html>.

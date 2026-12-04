@@ -1,0 +1,435 @@
+---
+title: "Strongly Connected Components"
+subtitle: "Mutual reachability, the condensation DAG, Kosaraju's two-pass algorithm and Tarjan's low-link invariant."
+description: "Strongly connected components with proofs of the condensation acyclicity, Kosaraju's finish-order correctness and Tarjan's low-link rule."
+toc: true
+toc-depth: 2
+---
+
+Two vertices are mutually reachable when each lies on a path from the other. Mutual reachability is an equivalence relation, and its classes are the strongly connected components (SCCs). Contracting each class produces a DAG, the condensation, which is the structural summary of any directed graph. This page proves the condensation is acyclic, proves Kosaraju's two-pass algorithm from the finish-time order of [Representations, BFS and DFS](graph-representations-and-traversal.qmd), and states Tarjan's low-link invariant. Costs are $\Theta(n+m)$ with an adjacency list in the word-RAM model.
+
+## Mutual reachability {#definitions}
+
+::: {.definition #def-scc title="Strong connectivity and SCC"}
+In a directed graph, $u$ and $v$ are *mutually reachable* when there is a directed path from $u$ to $v$ and a directed path from $v$ to $u$. A graph is *strongly connected* when every pair is mutually reachable. A *strongly connected component* is a maximal set of pairwise mutually reachable vertices.
+:::
+
+::: {.lemma #lem-scc-equiv title="SCCs are the equivalence classes of mutual reachability"}
+Mutual reachability is reflexive, symmetric and transitive; its equivalence classes are exactly the strongly connected components.
+
+::: {.proof title="Proof"}
+Reflexivity is the empty path. Symmetry is the definition. For transitivity, concatenate the path $u\to v$ with $v\to w$, and the path $w\to v$ with $v\to u$. The classes of an equivalence relation are disjoint and cover $V$; maximality of each class follows because any vertex mutually reachable with a member is in the same class.
+:::
+:::
+
+::: {.definition #def-condensation title="Condensation graph"}
+The *condensation* $G^{\mathrm{SCC}}$ has one vertex per SCC and an edge $C\to D$ when some original edge goes from a vertex of $C$ to a vertex of $D$. Self-loops are omitted.
+:::
+
+::: {.theorem #thm-condensation-dag title="The condensation is a DAG"}
+The condensation of any directed graph is acyclic.
+
+::: {.proof title="Proof"}
+Suppose the condensation has a cycle $C_0\to C_1\to\cdots\to C_k=C_0$ with $k\ge1$ and the $C_i$ distinct. Each condensation edge is realised by an original edge, so concatenating the paths inside the components gives a directed walk from a vertex of $C_0$ to a vertex of $C_1$, and around the cycle back to $C_0$. Hence every vertex on the cycle is mutually reachable with every other, contradicting that the $C_i$ are distinct maximal SCCs. Therefore no cycle exists.
+:::
+:::
+
+The condensation being a DAG means every SCC computation also yields a topological order of the components. Dynamic programming over that order solves path-counting and reachability problems that would be ill-defined on a cyclic graph.
+
+:::: {.diagram #fig-condensation module="dsa/graphs/condensation" title="Condensation of the worked graph" height="420"}
+Components appear in Kosaraju's order. Edges are drawn only when both endpoints are placed; every edge of the condensation points from a lower to a higher component index.
+
+::: {.fallback}
+Components $C_0=\{0,1,2\}$, $C_1=\{3,4,5\}$, $C_2=\{6\}$; condensation edges $C_0\to C_1$ and $C_1\to C_2$. The condensation is the path $C_0\to C_1\to C_2$, hence a DAG.
+:::
+::::
+
+
+## Kosaraju's algorithm {#kosaraju}
+
+Kosaraju's algorithm runs two depth-first searches. The first computes finish times on $G$; the second processes vertices in decreasing finish order on the reversed graph $G^{\mathsf T}$, where every edge is reversed. Each tree of the second forest is one SCC.
+
+::: {.algorithm #alg-kosaraju title="Kosaraju"}
+```text
+KOSARAJU(G):
+  run DFS(G), recording finish times; let order be vertices by decreasing finish
+  build G^T by reversing every edge
+  for v in order:
+    if v is unvisited in G^T:
+      run DFS(G^T) from v; the reached vertices form one SCC
+```
+:::
+
+::: {.lemma #lem-scc-finish title="Finish order separates SCCs"}
+If $C$ and $D$ are distinct SCCs and there is an edge from $C$ to $D$, then the maximum finish time in $C$ is greater than the maximum finish time in $D$.
+
+::: {.proof title="Proof by the first visited component"}
+Let $x$ be the first vertex of $C\cup D$ discovered in the first DFS.
+
+If $x\in C$, then every vertex of $D$ reachable from $x$ is discovered during the search from $x$, and because there is no path from $D$ back to $C$ (otherwise $C$ and $D$ would be one SCC), the entire component $D$ finishes before $C$ finishes. Hence $\max f(C)>\max f(D)$.
+
+If $x\in D$, the search from $x$ cannot reach $C$: a path $D\to C$ together with the edge $C\to D$ would make the components mutually reachable. So $C$ is untouched when $D$ finishes, and $C$ is discovered later and finishes later. Again $\max f(C)>\max f(D)$.
+:::
+:::
+
+::: {.theorem #thm-kosaraju title="Kosaraju's algorithm is correct"}
+Each DFS tree of the second pass is exactly one strongly connected component, and the algorithm returns all of them in $\Theta(n+m)$ time.
+
+::: {.proof title="Proof by the maximum finish time"}
+Process the second pass in decreasing finish order and let $C$ be the SCC of the first unvisited vertex $v$. Suppose the second DFS from $v$ reaches a vertex $u$ outside $C$. The path $v\to u$ in $G^{\mathsf T}$ is a path $u\to v$ in $G$, so the SCC $D$ of $u$ has an edge or path into $C$. If $D\ne C$, [](#lem-scc-finish) applied to a condensation edge on that path gives $\max f(D)>\max f(C)$. But the second pass processes decreasing finish times, so $D$ was processed before $C$, and $u$ would already be assigned — contradicting that it is unvisited. Hence no such $u$ exists, and the second DFS from $v$ visits only vertices of $C$.
+
+It visits all of $C$: for any $u\in C$, there is a path from $v$ to $u$ in $G$, hence a path from $u$ to $v$ in $G^{\mathsf T}$, and the DFS from $v$ reaches $u$ along the reverse of that path. Thus the tree is exactly $C$. After removing $C$, the same argument applies to the remaining SCCs in decreasing finish order. Each vertex and edge is scanned once in each pass, so the total is $\Theta(n+m)$.
+:::
+:::
+
+The first pass is essential. Running the second pass in *increasing* finish order can enter a sink component and then leak into its predecessors through reversed edges, merging distinct SCCs. On the worked graph below, increasing order starts at 6, whose reversed edges reach 5 and then the whole graph.
+
+## Tarjan's algorithm {#tarjan}
+
+Tarjan's algorithm computes all SCCs in one DFS. It maintains a discovery index, a low-link value, and a stack of vertices whose SCC is not yet closed.
+
+::: {.definition #def-lowlink title="Discovery index, low-link and stack"}
+`index[v]` is the discovery order of $v$. `low[v]` is the smallest discovery index of a vertex that is reachable from the subtree of $v$ by a path whose internal vertices are in the subtree and which may end with one edge to a vertex still on the stack. The stack contains exactly the vertices discovered but not yet assigned to an SCC.
+:::
+
+::: {.algorithm #alg-tarjan title="Tarjan"}
+```text
+TARJAN(adj):
+  index[v] <- -1, low[v] <- 0, on_stack[v] <- false
+  stack <- empty; next_index <- 0; components <- empty
+  for each v: if index[v] = -1: STRONGCONNECT(v)
+
+STRONGCONNECT(v):
+  index[v] <- low[v] <- next_index; next_index <- next_index + 1
+  push v; on_stack[v] <- true
+  for each w in adj[v]:
+    if index[w] = -1:
+      STRONGCONNECT(w)
+      low[v] <- min(low[v], low[w])
+    else if on_stack[w]:
+      low[v] <- min(low[v], index[w])
+  if low[v] = index[v]:
+    pop vertices until v; they form one SCC
+```
+:::
+
+::: {.theorem #thm-tarjan title="Tarjan's low-link invariant"}
+During `STRONGCONNECT(v)`, after all children are processed, `low[v]` equals the smallest discovery index reachable from $v$ using tree edges and at most one edge to a vertex on the stack. If `low[v]=index[v]`, the vertices above $v$ on the stack, together with $v$, are exactly the SCC containing $v$; otherwise $v$ belongs to the SCC of an ancestor on the stack.
+
+::: {.proof title="Proof by the DFS stack structure"}
+Every tree edge $v\to w$ contributes `low[w]` to `low[v]`, covering paths through the subtree of $w$. A non-tree edge $v\to w$ with $w$ on the stack contributes `index[w]`, covering the one back edge allowed at the end. An edge to a vertex not on the stack points to a completed SCC and contributes nothing, because that component cannot be part of $v$'s SCC.
+
+If `low[v]=index[v]`, no vertex reachable from $v$ reaches an earlier stack entry, so the stack segment from $v$ upwards is closed under reachability in both directions: every vertex in the segment is reachable from $v$ through the subtree, and every path out either stays in the segment or ends at a completed component. Hence the segment is an SCC. If `low[v]<index[v]`, a path from $v$ reaches a stack vertex discovered earlier, so $v$ is in the same SCC as that ancestor and must remain on the stack. Popping at equality therefore assigns each SCC exactly once.
+:::
+:::
+
+Tarjan's algorithm also runs in $\Theta(n+m)$: each vertex is pushed and popped once, and each edge is examined once. It uses one pass instead of two and does not need the reversed graph, at the cost of a less obvious invariant.
+
+## Worked example {#example}
+
+:::: {.example #ex-scc title="Two passes on seven vertices"}
+Take seven vertices with edges
+
+```text
+0->1  1->2  2->0  2->3  3->4  4->5  5->3  5->6
+```
+
+The SCCs are $C_0=\{0,1,2\}$, $C_1=\{3,4,5\}$ and $C_2=\{6\}$. The condensation has $C_0\to C_1\to C_2$ and is a path, hence a DAG. The first DFS from 0 visits $0,1,2,3,4,5,6$ and finishes in the order $6,5,4,3,2,1,0$, so decreasing finish order is $0,1,2,3,4,5,6$. On the reversed graph, the DFS from 0 reaches 2 and 1 and stops: it cannot reach 3, because a reversed path $0\to3$ would mean a path $3\to0$ in the original, which together with $0\to1\to2\to3$ would merge the components. The first tree is $C_0$. The next unvisited vertex is 3; its reversed tree reaches 5 and 4 and stops at the boundary of $C_0$ and $C_2$, giving $C_1$. The last tree is $\{6\}$. Tarjan's stack closes $\{6\}$ first, then $\{3,4,5\}$, then $\{0,1,2\}$, the reverse order of the condensation.
+::::
+
+:::: {.diagram #fig-scc module="dsa/graphs/strongly-connected-components" title="Kosaraju's two passes and Tarjan's partition" height="700"}
+Kosaraju shows the decreasing finish order and the second-pass components; Tarjan shows the final low-link partition with one component label per vertex. The graph is fixed; the algorithm selector changes the view.
+
+::: {.fallback}
+Default graph: first-pass finish order $6,5,4,3,2,1,0$; Kosaraju components $\{0,1,2\}$, $\{3,4,5\}$, $\{6\}$; the condensation is the path $C_0\to C_1\to C_2$. Tarjan returns the same three sets.
+:::
+::::
+
+## Implementation {#implementation}
+
+`kosaraju` runs the first DFS iteratively and the second recursively; `tarjan` follows [](#alg-tarjan). `mutual_reach` is the oracle: a vertex pair is in the same SCC exactly when each reaches the other.
+
+```python
+import sys
+
+
+def build(n, edges):
+    """Sorted adjacency lists and the reversed graph."""
+    adj = [[] for _ in range(n)]
+    radj = [[] for _ in range(n)]
+    for u, v in edges:
+        adj[u].append(v)
+        radj[v].append(u)
+    for row in adj:
+        row.sort()
+    for row in radj:
+        row.sort()
+    return adj, radj
+
+
+def kosaraju(n, edges):
+    """Return (components, component id per vertex) by the two-pass algorithm."""
+    adj, radj = build(n, edges)
+    seen = [False] * n
+    order = []
+
+    def first(u):
+        seen[u] = True
+        for v in adj[u]:
+            if not seen[v]:
+                first(v)
+        order.append(u)
+
+    for v in range(n):
+        if not seen[v]:
+            first(v)
+    comp = [-1] * n
+    components = []
+
+    def second(u, cid):
+        comp[u] = cid
+        group.append(u)
+        for v in radj[u]:
+            if comp[v] == -1:
+                second(v, cid)
+
+    for v in reversed(order):
+        if comp[v] == -1:
+            group = []
+            second(v, len(components))
+            group.sort()
+            components.append(group)
+    return components, comp
+
+
+def tarjan(n, edges):
+    """Return (components, component id per vertex) by Tarjan's low-link rule."""
+    adj, _ = build(n, edges)
+    index = [-1] * n
+    low = [0] * n
+    on_stack = [False] * n
+    stack = []
+    comp = [-1] * n
+    components = []
+    clock = [0]
+
+    def strong(v):
+        index[v] = low[v] = clock[0]
+        clock[0] += 1
+        stack.append(v)
+        on_stack[v] = True
+        for w in adj[v]:
+            if index[w] == -1:
+                strong(w)
+                low[v] = min(low[v], low[w])
+            elif on_stack[w]:
+                low[v] = min(low[v], index[w])
+        if low[v] == index[v]:
+            group = []
+            while True:
+                w = stack.pop()
+                on_stack[w] = False
+                comp[w] = len(components)
+                group.append(w)
+                if w == v:
+                    break
+            group.sort()
+            components.append(group)
+
+    for v in range(n):
+        if index[v] == -1:
+            strong(v)
+    return components, comp
+
+
+def mutual_reach(n, edges):
+    """Boolean matrix of mutual reachability by two DFS passes per vertex."""
+    adj, radj = build(n, edges)
+
+    def reach(start, graph):
+        seen = [False] * n
+        stack = [start]
+        seen[start] = True
+        while stack:
+            u = stack.pop()
+            for v in graph[u]:
+                if not seen[v]:
+                    seen[v] = True
+                    stack.append(v)
+        return seen
+
+    forward = [reach(v, adj) for v in range(n)]
+    backward = [reach(v, radj) for v in range(n)]
+    return [[forward[u][v] and backward[u][v] for v in range(n)] for u in range(n)]
+
+
+EDGES = [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3), (5, 6)]
+K_COMP, K_ID = kosaraju(7, EDGES)
+T_COMP, T_ID = tarjan(7, EDGES)
+assert K_COMP == [[0, 1, 2], [3, 4, 5], [6]]
+assert sorted(sorted(g) for g in T_COMP) == [[0, 1, 2], [3, 4, 5], [6]]
+MUTUAL = mutual_reach(7, EDGES)
+for u in range(7):
+    for v in range(7):
+        assert (K_ID[u] == K_ID[v]) == MUTUAL[u][v]
+        assert (T_ID[u] == T_ID[v]) == MUTUAL[u][v]
+
+# The condensation is acyclic and its components are topologically ordered by Kosaraju.
+seen_edges = set()
+for u, v in EDGES:
+    if K_ID[u] != K_ID[v]:
+        assert K_ID[u] < K_ID[v]
+        seen_edges.add((K_ID[u], K_ID[v]))
+assert seen_edges == {(0, 1), (1, 2)}
+
+# A two-vertex cycle is one component; removing one edge splits it.
+assert len(kosaraju(2, [(0, 1), (1, 0)])[0]) == 1
+assert len(kosaraju(2, [(0, 1)])[0]) == 2
+
+# Randomised check of both algorithms against mutual reachability.
+import random
+rng = random.Random(53)
+for _ in range(40):
+    n = 6
+    edges = [(u, v) for u in range(n) for v in range(n) if u != v and rng.random() < 0.25]
+    k_comp, k_id = kosaraju(n, edges)
+    t_comp, t_id = tarjan(n, edges)
+    mutual = mutual_reach(n, edges)
+    for u in range(n):
+        for v in range(n):
+            assert (k_id[u] == k_id[v]) == mutual[u][v]
+            assert (t_id[u] == t_id[v]) == mutual[u][v]
+    assert sorted(sorted(g) for g in k_comp) == sorted(sorted(g) for g in t_comp)
+
+# Recursion depth: the implementations are recursive; n is kept small here.
+assert sys.getrecursionlimit() > 100
+```
+
+## Complexity and comparison {#complexity}
+
+| Algorithm | Passes | Time | Space | Notes |
+|:--|:--|:--|:--|:--|
+| Kosaraju | 2 DFS | $\Theta(n+m)$ | $\Theta(n+m)$ | Needs $G^{\mathsf T}$ |
+| Tarjan | 1 DFS | $\Theta(n+m)$ | $\Theta(n+m)$ | Low-link invariant, recursion stack |
+| Reachability oracle | $2n$ DFS | $\Theta(n(n+m))$ | $\Theta(n^2)$ | Used only for testing |
+| Brute force | all pairs | $\Theta(n^2(n+m))$ | $\Theta(n^2)$ | Definitional check |
+
+Both linear algorithms are optimal up to constants: every edge must be examined, and the output can have $\Theta(n)$ components. Kosaraju is easier to prove and uses two simple traversals; Tarjan is one pass and is the usual choice in libraries. The reachability oracle is quadratic and is used here to verify the linear algorithms on small graphs.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Running the second pass on the original graph.** The reversed graph is what makes the second DFS stay inside one SCC. On the worked graph, a second DFS from 0 on the original graph reaches every vertex, merging all three components into one.
+:::
+
+::: {.pitfall}
+**Using increasing finish order.** The first pass must produce decreasing finish order. Starting with the last-finished vertex (6 in the example) enters the sink component, whose reversed edges lead backwards into the rest of the graph and merge components.
+:::
+
+::: {.pitfall}
+**Recursion on a long path.** Both presented implementations recurse once per vertex; a path of $10^5$ vertices exceeds CPython's recursion limit. The iterative Kosaraju first pass is shown in [Graph Algorithms in Python](graphs-in-python.qmd); Tarjan's stack can be simulated explicitly, at the cost of a more intricate invariant.
+:::
+
+::: {.pitfall}
+**Forgetting that a single vertex is an SCC.** Every vertex is mutually reachable with itself, so a graph with no edges has $n$ components, not zero. The implementations initialise each unvisited vertex as a new component.
+:::
+
+::: {.pitfall}
+**Assuming the condensation is connected.** The condensation is a DAG but can have several sources and sinks. Topological order over the condensation must include every component, not only those reachable from the first one.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Finish order.** In the worked graph, what is the decreasing finish order, and why does vertex 6 finish first?
+
+::: {.solution title="Solution"}
+DFS from 0 visits $0,1,2,3,4,5,6$; vertex 6 is a sink, so it finishes as soon as it is discovered, before 5 and the rest. The finish order is $6,5,4,3,2,1,0$, and decreasing order is $0,1,2,3,4,5,6$.
+:::
+
+**Problem 2 — Condensation.** Give the condensation of the worked graph and a topological order of it.
+
+::: {.solution title="Solution"}
+The components are $C_0=\{0,1,2\}$, $C_1=\{3,4,5\}$, $C_2=\{6\}$. Original edges between components are $2\to3$ and $5\to6$, so the condensation is $C_0\to C_1\to C_2$. Its only topological order is $C_0,C_1,C_2$, which is also the order in which Kosaraju discovers the components.
+:::
+
+**Problem 3 — Low-link.** A DFS is at vertex $v$ with `index[v]=4`. It sees a back edge to a stack vertex with index 2 and a tree child with `low=3`. What is `low[v]`, and does $v$ close a component?
+
+::: {.solution title="Solution"}
+`low[v]=min(4,2,3)=2`. Since `low[v]=2<index[v]=4`, $v$ does not close a component; it belongs to the SCC of the ancestor with discovery index 2 and stays on the stack.
+:::
+
+**Problem 4 — Two vertices.** A graph has edges $0\to1$ and $1\to0$. How many SCCs does it have, and what does the condensation look like?
+
+::: {.solution title="Solution"}
+One SCC, $\{0,1\}$, because the two vertices are mutually reachable. The condensation has one vertex and no edges; a single-vertex graph is a DAG.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| SCC | Maximal set of pairwise mutually reachable vertices; the classes of mutual reachability. |
+| Condensation | One vertex per SCC; it is a DAG. |
+| Kosaraju | DFS finish times on $G$, then DFS on $G^{\mathsf T}$ in decreasing finish order; each tree is an SCC. |
+| Finish separation | An edge $C\to D$ between distinct SCCs implies $\max f(C)>\max f(D)$. |
+| Tarjan | One DFS with `index`, `low` and a stack; pop when `low[v]=index[v]`. |
+| Low-link | `low[v]` is the smallest discovery index reachable from $v$'s subtree with at most one stack edge. |
+| Cost | Both algorithms $\Theta(n+m)$ time and space. |
+
+::: {.quiz title="Check: condensation"}
+```json
+{
+  "question": "Why can the condensation have no directed cycle?",
+  "options": [
+    {"text": "A cycle would make all its components mutually reachable, contradicting maximality", "correct": true, "why": "Concatenating the internal paths gives paths in both directions between the components."},
+    {"text": "Because every SCC is a single vertex", "correct": false, "why": "SCCs can be large; the condensation is acyclic regardless."},
+    {"text": "Because the original graph has no cycles", "correct": false, "why": "The original may have many cycles inside SCCs."}
+  ],
+  "hint": "Use maximality of the components."
+}
+```
+:::
+
+::: {.quiz title="Check: Kosaraju order"}
+```json
+{
+  "question": "Kosaraju's second pass must process vertices in which order?",
+  "options": [
+    {"text": "Decreasing finish time from the first pass", "correct": true, "why": "This puts a source SCC first and prevents the reversed DFS from leaving it."},
+    {"text": "Increasing finish time", "correct": false, "why": "That starts in a sink component and can leak backwards through reversed edges."},
+    {"text": "Increasing vertex id", "correct": false, "why": "Vertex id has no relation to the SCC structure."}
+  ],
+  "hint": "The finish order separates components that have an edge between them."
+}
+```
+:::
+
+::: {.quiz title="Check: Tarjan pop"}
+```json
+{
+  "question": "Tarjan pops a component when which condition holds?",
+  "options": [
+    {"text": "low[v] = index[v]", "correct": true, "why": "No reachable stack vertex is earlier than v, so the stack segment from v upwards is closed."},
+    {"text": "low[v] < index[v]", "correct": false, "why": "Then v is in the SCC of an earlier stack vertex and must stay."},
+    {"text": "The stack is empty", "correct": false, "why": "The whole graph would be one component; components pop earlier."}
+  ],
+  "hint": "Equality marks the root of an SCC in the DFS tree."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Definition of an SCC?", "back": "A maximal set of vertices that are pairwise mutually reachable."},
+    {"front": "Is the condensation acyclic?", "back": "Yes: a cycle of components would make them one component."},
+    {"front": "Kosaraju's two passes?", "back": "Finish times on G, then DFS on the reversed graph in decreasing finish order."},
+    {"front": "Why decreasing finish order?", "back": "An edge C→D implies max finish(C) > max finish(D), so source components come first."},
+    {"front": "Tarjan's low-link meaning?", "back": "Smallest discovery index reachable from v's subtree using tree edges and at most one edge to a stack vertex."},
+    {"front": "When does Tarjan pop?", "back": "When low[v] = index[v]; the vertices above v on the stack form its SCC."},
+    {"front": "Cost of Kosaraju and Tarjan?", "back": "Θ(n + m) time and space with adjacency lists."}
+  ]
+}
+```
+:::

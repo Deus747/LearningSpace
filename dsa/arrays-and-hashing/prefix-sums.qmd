@@ -1,0 +1,427 @@
+---
+title: "Prefix Sums and Difference Arrays"
+subtitle: "Range queries in constant time from one precomputed prefix array, 2-D inclusion–exclusion, range updates through a difference array, and counting subarrays by prefix sums with a hash map."
+description: "The prefix-sum transform and its inverse: constant-time range sums, 2-D rectangle sums, difference-array updates, and the exact prefix-pair count for subarrays with a given sum."
+toc: true
+toc-depth: 2
+---
+
+A prefix-sum array stores every cumulative total of an input array, so a range sum becomes the difference of two stored values. The same transform read backwards turns a range update into two point changes. This page proves the three identities that make the technique exact (1-D ranges, 2-D rectangles, difference arrays), derives the $O(n)$ preprocessing and $O(1)$ query costs, and proves that counting subarrays with a given sum is counting equal prefix sums in a hash map. The cost model is the word-RAM with unit-cost integer arithmetic; $n$ is the array length and ranges are half-open $[lo,hi)$. Python integers do not overflow, but fixed-width languages need the overflow condition stated in [](#pitfall-overflow).
+
+## Definitions {#definitions}
+
+::: {.definition #def-prefix title="Prefix sums"}
+For an array $a=(a_0,\dots,a_{n-1})$, the **prefix-sum array** $P$ has length $n+1$ and is defined by
+$$
+P_0=0,\qquad P_{i+1}=P_i+a_i\quad(0\le i<n).
+$$
+Thus $P_j=\sum_{i=0}^{j-1}a_i$. The prefix of length $j$ is the range $[0,j)$.
+:::
+
+::: {.definition #def-prefix2d title="2-D prefix sums"}
+For an $R\times C$ matrix $A$ with entries $A_{r,c}$, the **2-D prefix table** $S$ has size $(R+1)\times(C+1)$ and
+$$
+S_{r,c}=\sum_{i=0}^{r-1}\sum_{j=0}^{c-1}A_{i,j},
+$$
+with $S_{0,c}=S_{r,0}=0$. It is the sum of the rectangle $[0,r)\times[0,c)$.
+:::
+
+::: {.definition #def-difference title="Difference array"}
+For $a$ of length $n$, the **difference array** $D$ has length $n+1$:
+$$
+D_0=a_0,\qquad D_i=a_i-a_{i-1}\ (1\le i<n),\qquad D_n=-a_{n-1}.
+$$
+The extra entry $D_n$ is a sentinel that makes the reconstruction consistent on the full range.
+:::
+
+## 1-D range queries {#range-query}
+
+::: {.theorem #thm-prefix title="Range sum by two prefixes"}
+For $0\le lo\le hi\le n$,
+$$
+\sum_{i=lo}^{hi-1}a_i=P_{hi}-P_{lo}.
+$$
+After $\Theta(n)$ preprocessing, each range query takes $O(1)$ time and two array reads.
+
+::: {.proof title="Proof by telescoping"}
+By [](#def-prefix),
+$$
+P_{hi}-P_{lo}=\sum_{i=0}^{hi-1}a_i-\sum_{i=0}^{lo-1}a_i.
+$$
+The second sum cancels the first $lo$ terms of the first, leaving $\sum_{i=lo}^{hi-1}a_i$. Computing $P$ takes one addition per element, so $\Theta(n)$; the query is one subtraction. The empty range $lo=hi$ gives $P_{lo}-P_{lo}=0$.
+:::
+:::
+
+The identity requires that subtraction be exact. In unsigned or fixed-width arithmetic the values $P_{hi}$ and $P_{lo}$ can wrap independently, and their difference need not equal the range sum even when the range sum fits. Using a signed type wide enough for every prefix, or Python's arbitrary-precision integers, avoids this.
+
+## 2-D rectangles {#rectangles}
+
+::: {.theorem #thm-2d title="Rectangle sum by inclusion–exclusion"}
+For $0\le r_1\le r_2\le R$ and $0\le c_1\le c_2\le C$,
+$$
+\sum_{r=r_1}^{r_2-1}\sum_{c=c_1}^{c_2-1}A_{r,c}
+=S_{r_2,c_2}-S_{r_1,c_2}-S_{r_2,c_1}+S_{r_1,c_1}.
+$$
+
+::: {.proof title="Proof"}
+Let $Q(r,c)=[0,r)\times[0,c)$ and $T=[r_1,r_2)\times[c_1,c_2)$. The rectangle $[0,r_2)\times[0,c_2)$ is the disjoint union of four regions:
+$$
+T,\quad [0,r_1)\times[0,c_2),\quad [0,r_2)\times[0,c_1),\quad [0,r_1)\times[0,c_1),
+$$
+where the last region is the overlap of the two strips and has been subtracted twice. Summing the indicator of these regions with signs $+,-,-,+$ gives exactly the indicator of $T$. Multiplying by $A$ and summing term by term gives the formula. The same computation builds $S$:
+$$
+S_{r+1,c+1}=A_{r,c}+S_{r,c+1}+S_{r+1,c}-S_{r,c},
+$$
+which is inclusion–exclusion on the three already-computed neighbours plus the new cell. Building $S$ takes $\Theta(RC)$ additions; each rectangle query takes four reads and three arithmetic operations.
+:::
+:::
+
+For a square $N\times N$ matrix both preprocessing and storage are $\Theta(N^2)$; a query is $O(1)$ regardless of the rectangle size.
+
+## Difference arrays {#difference}
+
+::: {.theorem #thm-difference title="Range update by two point changes"}
+Let $D$ be the difference array of $a$ and let $0\le lo\le hi\le n$. Define $D'$ by
+$$
+D'_{lo}=D_{lo}+\delta,\qquad D'_{hi}=D_{hi}-\delta,
+$$
+with all other entries unchanged. The sentinel $D_n$ makes the second assignment valid when $hi=n$. Then the array reconstructed from $D'$ by
+$$
+a'_i=\sum_{j=0}^{i}D'_j
+$$
+equals $a$ with $\delta$ added on $[lo,hi)$ and is unchanged elsewhere.
+
+::: {.proof title="Proof by the effect on running sums"}
+For $i<lo$, the running sum ends before the changed entries, so $a'_i=a_i$. For $lo\le i<hi$, the running sum includes $D'_{lo}=D_{lo}+\delta$ and not $D'_{hi}$ (since $hi>i$), so $a'_i=a_i+\delta$. For $i\ge hi$, both changes are included and cancel, so $a'_i=a_i$. When $hi=n$, the change to $D_n$ is not part of any $a_i$ for $i<n$, and reconstruction still gives the updated array.
+:::
+:::
+
+The reconstruction is $\Theta(n)$ for the whole array, but a sequence of $q$ range updates followed by one reconstruction costs $\Theta(n+q)$ instead of $\Theta(nq)$ for applying each update directly. When updates and point queries interleave, a Fenwick tree is the appropriate structure (see [Segment Trees and Fenwick Trees](../trees/segment-and-fenwick-trees.qmd)).
+
+## Counting subarrays with a given sum {#counting}
+
+::: {.theorem #thm-count title="Subarrays with sum k are prefix pairs"}
+For an array $a$ and a target $k$, the number of non-empty contiguous subarrays with sum $k$ equals the number of pairs $(i,j)$ with $0\le i<j\le n$ and
+$$
+P_j-P_i=k.
+$$
+A left-to-right scan that stores the number of previous occurrences of each prefix value in a hash map computes this count in $O(n)$ expected time and $O(n)$ space.
+
+::: {.proof title="Proof of the bijection and the count"}
+Every subarray is $a[i:j]$ for a unique pair $i<j$, and its sum is $P_j-P_i$ by [](#thm-prefix). So subarrays of sum $k$ correspond bijectively to prefix indices $i<j$ with $P_j-P_i=k$, i.e. $P_i=P_j-k$.
+
+At step $j$ the map contains exactly the multiset $\{P_i:0\le i<j\}$, with multiplicities. The number of subarrays ending at $j-1$ with sum $k$ is therefore the stored count of $P_j-k$. Adding that count over all $j$ counts every pair once, at its right endpoint. Inserting $P_0=0$ before the scan is essential: it represents the empty prefix, so subarrays that start at index $0$ are counted. The map operations are expected $O(1)$ each under the hashing assumptions of [Hash Tables](hash-tables.qmd); the total is $O(n)$ expected and $O(n)$ space for the distinct prefix values.
+:::
+:::
+
+Arbitrary negative values defeat sliding windows (see [Two Pointers and Sliding Window](two-pointers-and-sliding-window.qmd)). The prefix-map method works with negative entries because it makes no monotonicity assumption.
+
+## Worked example {#example}
+
+For $a=(3,1,4,1,5,9,2,6)$, the prefix array is
+$$
+P=(0,3,4,8,9,14,23,25,31).
+$$
+The range $[2,6)$ sums to $P_6-P_2=23-4=19$, matching $4+1+5+9=19$. The empty range $[4,4)$ gives $P_4-P_4=0$.
+
+For the $3\times3$ matrix
+$$
+A=\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix},
+$$
+the 2-D prefix table is
+$$
+S=\begin{pmatrix}
+0&0&0&0\\
+0&1&3&6\\
+0&5&12&21\\
+0&12&27&45
+\end{pmatrix}.
+$$
+The rectangle $[1,3)\times[1,3)$ sums to $S_{3,3}-S_{1,3}-S_{3,1}+S_{1,1}=45-6-12+1=28=5+6+8+9$.
+
+For the difference array, $a=(4,0,2,7,1)$ gives $D=(4,-4,2,5,-6,-1)$. Adding $3$ on $[1,4)$ changes $D_1$ to $-1$ and $D_4$ to $-9$, giving $D'=(4,-1,2,5,-9,-1)$ and reconstructed array $(4,3,5,10,1)$: only positions $1,2,3$ changed.
+
+For counting, $a=(1,2,3,-3,1,1,1)$ and $k=3$ has six subarrays: $[0,2)=1+2$, $[0,4)=1+2+3-3$, $[1,5)=2+3-3+1$, $[2,3)=3$, $[2,7)=3-3+1+1+1$, and $[4,7)=1+1+1$. The prefix array is $(0,1,3,6,3,4,5,6)$; the six pairs with difference $3$ are $(0,2),(0,4),(1,5),(2,3),(2,7),(4,7)$.
+
+:::: {.diagram #fig-prefix module="dsa/arrays-and-hashing/prefix-query" title="Building P and answering a range query" height="560"}
+The default array is $(3,1,4,1,5,9,2,6)$ and the query is $[2,6)$. Stepping builds $P$ left to right; blue marks the queried array cells, amber marks $P[l]$, green marks $P[r]$, and the two readouts show $P[r]-P[l]$ and the direct sum.
+
+::: {.fallback}
+Default result: $P=(0,3,4,8,9,14,23,25,31)$, and for $[2,6)$ both readouts show $23-4=19$.
+:::
+::::
+
+:::: {.diagram #fig-difference module="dsa/arrays-and-hashing/difference-update" title="Range updates through a difference array" height="520"}
+The default array is $(4,0,2,7,1)$ with the update “add 3 on $[1,4)$”. Amber marks $D[lo]$, green marks $D[hi]$, and the reconstructed array shows that only the update range changes.
+
+::: {.fallback}
+Default result: $D=(4,-4,2,5,-6,-1)$ becomes $(4,-1,2,5,-9,-1)$ and the reconstructed array is $(4,3,5,10,1)$.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+import random
+
+
+def prefix_sums(a: list[int]) -> list[int]:
+    """P[0] = 0 and P[i + 1] = P[i] + a[i]."""
+    P = [0]
+    for value in a:
+        P.append(P[-1] + value)
+    return P
+
+
+def range_sum(P: list[int], lo: int, hi: int) -> int:
+    """Sum of a[lo:hi], given the prefix array of a."""
+    return P[hi] - P[lo]
+
+
+def prefix_2d(A: list[list[int]]) -> list[list[int]]:
+    """(R + 1) x (C + 1) table with S[r][c] = sum of A[0:r][0:c]."""
+    R = len(A)
+    C = len(A[0]) if R else 0
+    S = [[0] * (C + 1) for _ in range(R + 1)]
+    for r in range(R):
+        for c in range(C):
+            S[r + 1][c + 1] = A[r][c] + S[r][c + 1] + S[r + 1][c] - S[r][c]
+    return S
+
+
+def rect_sum(S: list[list[int]], r1: int, c1: int, r2: int, c2: int) -> int:
+    """Sum of A[r1:r2][c1:c2] from the 2-D prefix table."""
+    return S[r2][c2] - S[r1][c2] - S[r2][c1] + S[r1][c1]
+
+
+def difference(a: list[int]) -> list[int]:
+    """Difference array of length n + 1, including the sentinel -a[-1]."""
+    n = len(a)
+    D = [0] * (n + 1)
+    if n:
+        D[0] = a[0]
+        for i in range(1, n):
+            D[i] = a[i] - a[i - 1]
+        D[n] = -a[n - 1]
+    return D
+
+
+def from_difference(D: list[int]) -> list[int]:
+    """Reconstruct a from its difference array by a running sum."""
+    out = []
+    running = 0
+    for i in range(len(D) - 1):
+        running += D[i]
+        out.append(running)
+    return out
+
+
+def apply_range(D: list[int], lo: int, hi: int, delta: int) -> list[int]:
+    """Return D with delta added on [lo, hi) by two point changes."""
+    out = D[:]
+    out[lo] += delta
+    if hi < len(out):
+        out[hi] -= delta
+    return out
+
+
+def count_subarrays(a: list[int], k: int) -> int:
+    """Number of non-empty subarrays with sum exactly k."""
+    seen = {0: 1}
+    running = 0
+    total = 0
+    for value in a:
+        running += value
+        total += seen.get(running - k, 0)
+        seen[running] = seen.get(running, 0) + 1
+    return total
+
+
+# --- worked 1-D example ---------------------------------------------------------------
+a = [3, 1, 4, 1, 5, 9, 2, 6]
+P = prefix_sums(a)
+assert P == [0, 3, 4, 8, 9, 14, 23, 25, 31]
+assert range_sum(P, 2, 6) == 19
+assert range_sum(P, 4, 4) == 0
+assert prefix_sums([]) == [0]
+
+# --- all ranges against a direct sum ---------------------------------------------------
+for lo in range(len(a) + 1):
+    for hi in range(lo, len(a) + 1):
+        assert range_sum(P, lo, hi) == sum(a[lo:hi])
+
+# --- worked 2-D example ----------------------------------------------------------------
+A = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+S = prefix_2d(A)
+assert S == [[0, 0, 0, 0], [0, 1, 3, 6], [0, 5, 12, 21], [0, 12, 27, 45]]
+assert rect_sum(S, 1, 1, 3, 3) == 28
+assert rect_sum(S, 0, 0, 3, 3) == 45
+
+rng = random.Random(7)
+for _ in range(100):
+    R = rng.randint(1, 6)
+    C = rng.randint(1, 6)
+    B = [[rng.randint(-9, 9) for _ in range(C)] for _ in range(R)]
+    T = prefix_2d(B)
+    r1 = rng.randrange(R + 1)
+    r2 = rng.randrange(r1, R + 1)
+    c1 = rng.randrange(C + 1)
+    c2 = rng.randrange(c1, C + 1)
+    direct = sum(B[r][c] for r in range(r1, r2) for c in range(c1, c2))
+    assert rect_sum(T, r1, c1, r2, c2) == direct
+
+# --- difference array round trip and updates -------------------------------------------
+d = difference([4, 0, 2, 7, 1])
+assert d == [4, -4, 2, 5, -6, -1]
+assert from_difference(d) == [4, 0, 2, 7, 1]
+d2 = apply_range(d, 1, 4, 3)
+assert d2 == [4, -1, 2, 5, -9, -1]
+assert from_difference(d2) == [4, 3, 5, 10, 1]
+assert difference([]) == [0]
+assert from_difference([0]) == []
+
+for _ in range(100):
+    n = rng.randint(1, 12)
+    arr = [rng.randint(-9, 9) for _ in range(n)]
+    D = difference(arr)
+    assert from_difference(D) == arr
+    lo = rng.randrange(n + 1)
+    hi = rng.randrange(lo, n + 1)
+    delta = rng.randint(-9, 9)
+    changed = from_difference(apply_range(D, lo, hi, delta))
+    want = [x + (delta if lo <= i < hi else 0) for i, x in enumerate(arr)]
+    assert changed == want
+
+# --- counting subarrays against the quadratic oracle -----------------------------------
+arr = [1, 2, 3, -3, 1, 1, 1]
+assert count_subarrays(arr, 3) == 6
+assert count_subarrays(arr, 0) == 2
+for _ in range(150):
+    n = rng.randint(1, 10)
+    arr = [rng.randint(-5, 5) for _ in range(n)]
+    k = rng.randint(-8, 8)
+    brute = sum(1 for i in range(n) for j in range(i + 1, n + 1) if sum(arr[i:j]) == k)
+    assert count_subarrays(arr, k) == brute
+```
+
+## Complexity and comparison {#costs}
+
+| Operation | Preprocessing | Per query/update | Space |
+|:--|:--|:--|:--|
+| 1-D range sum | $\Theta(n)$ | $O(1)$ | $\Theta(n)$ |
+| 2-D rectangle sum | $\Theta(RC)$ | $O(1)$ | $\Theta(RC)$ |
+| One range update on a difference array | $\Theta(n)$ reconstruction | two point changes, $O(1)$ | $\Theta(n)$ |
+| $q$ range updates plus reconstruction | $\Theta(n)$ | $\Theta(q)$ total before reconstruction | $\Theta(n)$ |
+| Count subarrays of sum $k$ | — | $O(n)$ expected total | $O(n)$ |
+| Direct range sum | — | $\Theta(hi-lo)$ | $O(1)$ |
+
+The prefix and difference transforms are inverses of each other: differentiating $P$ recovers $a$, and prefix-summing $D$ recovers $a$. The 2-D version is the same idea with a two-dimensional finite difference.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall #pitfall-overflow}
+**Fixed-width overflow.** Prefix sums of $n$ values each near $M$ can reach $nM$. In a 32-bit signed type this wraps once $nM>2^{31}-1$, and two wrapped prefixes can produce a plausible but wrong difference. Python integers are unbounded, so the reference implementation is exact; C, Java and Rust need a 64-bit type or a checked arithmetic path.
+:::
+
+::: {.pitfall}
+**Inclusive versus half-open.** A prefix array built for half-open ranges answers `P[hi] - P[lo]`. Calling it with inclusive bounds `l, r` omits $a_r$ and includes the wrong endpoint. The convention must be fixed at the API boundary; `range_sum(P, l, r + 1)` is the inclusive form.
+:::
+
+::: {.pitfall}
+**Forgetting the empty prefix.** Counting subarrays with a hash map must initialise the map with `{0: 1}`, representing $P_0$. Without it, every subarray starting at index $0$ is lost. Initialising with `{0: 0}` gives an answer that is too small.
+:::
+
+::: {.pitfall}
+**2-D sign errors.** The rectangle formula has signs $+,-,-,+$. Using $+,-,+,+$ or omitting the corner term counts the overlap twice. A single-cell query $[r,r+1)\times[c,c+1)$ is a quick check: it must return $A_{r,c}$.
+:::
+
+::: {.pitfall}
+**Difference-array sentinel.** If $D$ has length $n$ rather than $n+1$, an update ending at $hi=n$ has no place for the compensating $-delta$; the reconstruction can still work if the loop stops at $n-1$, but the representation is then asymmetric and the next update may read the wrong entry. Keeping the sentinel makes every update use the same two assignments.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Prefix from the middle.** Given $P=(0,5,7,7,12)$ for an array $a$ of length $4$, recover $a$ and the sum of $a[1:4)$.
+
+::: {.solution title="Solution"}
+$a_i=P_{i+1}-P_i=(5,2,0,5)$. The range $[1,4)$ sums to $P_4-P_1=12-5=7$, matching $2+0+5=7$.
+:::
+
+**Problem 2 — Rectangle signs.** For the $3\times3$ matrix above, compute $[0,2)\times[1,3)$ two ways: by the formula and by direct addition.
+
+::: {.solution title="Solution"}
+Directly, rows $0,1$ and columns $1,2$: $2+3+5+6=16$. By [](#thm-2d) with $r_1=0,r_2=2,c_1=1,c_2=3$,
+$$
+S_{2,3}-S_{0,3}-S_{2,1}+S_{0,1}=21-0-5+0=16.
+$$
+The row index in $S$ counts rows included, so $S_{2,3}$ is the sum of the first two rows.
+:::
+
+**Problem 3 — Difference update.** Starting from $a=(2,5,1,4)$, apply $+2$ on $[1,3)$ and then $-1$ on $[0,2)$ using difference arrays, and give the final array.
+
+::: {.solution title="Solution"}
+$D=(2,3,-4,3,-4)$. The first update has $\delta=2$: $D_1\mathrel{+}=2$ and $D_3\mathrel{-}=2$, giving $(2,5,-4,1,-4)$, which reconstructs to $(2,7,3,4)$. The second has $\delta=-1$: $D_0\mathrel{+}=(-1)$ gives $1$, and $D_2\mathrel{-}=(-1)$ gives $-3$. The final array is $(1,5,-3,1,-4)$, reconstructing to $(1,6,3,4)$: index $0$ loses $1$, index $1$ gains $2-1=1$, index $2$ gains $2$, and index $3$ is unchanged.
+:::
+
+**Problem 4 — Counting with zero target.** For $a=(0,0,0)$, how many non-empty subarrays have sum $0$, and what does the prefix-map algorithm count?
+
+::: {.solution title="Solution"}
+Every non-empty subarray has sum $0$, and there are $3+2+1=6$. The prefix array is $(0,0,0,0)$; every pair $i<j$ has equal prefixes, and there are $\binom{4}{2}=6$ such pairs. The algorithm starts with `{0: 1}`, then at each of the three elements adds the current count of prefix $0$ before incrementing it: $1+2+3=6$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Prefix array | $P_0=0$, $P_{i+1}=P_i+a_i$; range sum is $P_{hi}-P_{lo}$. |
+| 2-D prefix | $S_{r,c}$ is the sum of $[0,r)\times[0,c)$; rectangle is $+,-,-,+$. |
+| Difference array | $D_0=a_0$, $D_i=a_i-a_{i-1}$, $D_n=-a_{n-1}$; reconstruction is a running sum. |
+| Range update | $D_{lo}\mathrel{+}=\delta$, $D_{hi}\mathrel{-}=\delta$; only $[lo,hi)$ changes. |
+| Counting | Subarrays of sum $k$ are pairs of prefix values differing by $k$; seed the map with $P_0=0$. |
+| Cost | $\Theta(n)$ preprocessing, $O(1)$ 1-D query, $O(1)$ 2-D query, $O(n)$ expected counting. |
+| Overflow | Prefix values can exceed the element range; use a type wide enough for the total. |
+
+::: {.quiz title="Check: range formula"}
+```json
+{
+  "question": "P = (0, 2, 5, 9). What is the sum of a[1:3)?",
+  "options": [
+    {"text": "7", "correct": true, "why": "P[3] − P[1] = 9 − 2 = 7."},
+    {"text": "9", "correct": false, "why": "That uses P[3] − P[0], the sum of a[0:3)."},
+    {"text": "4", "correct": false, "why": "That is P[2] − P[1] = 5 − 2, the single element a[1]."}
+  ],
+  "hint": "Subtract the prefix before the range from the prefix after it."
+}
+```
+:::
+
+::: {.quiz title="Check: difference updates"}
+```json
+{
+  "question": "A range update adds δ on [lo, hi). Which two difference entries change?",
+  "options": [
+    {"text": "D[lo] += δ and D[hi] −= δ", "correct": true, "why": "The running sum rises at lo and returns to its old value at hi."},
+    {"text": "D[lo] += δ and D[hi] += δ", "correct": false, "why": "Adding at both ends would leave the running sum permanently increased after hi."},
+    {"text": "D[lo] −= δ and D[hi] += δ", "correct": false, "why": "The signs are reversed: the update must first increase the running sum."}
+  ],
+  "hint": "The reconstruction is a running sum; make the change cancel at hi."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Prefix array definition?", "back": "P[0] = 0 and P[i+1] = P[i] + a[i]."},
+    {"front": "Range sum from prefixes?", "back": "sum a[lo:hi] = P[hi] − P[lo]."},
+    {"front": "2-D rectangle formula?", "back": "S[r2][c2] − S[r1][c2] − S[r2][c1] + S[r1][c1]."},
+    {"front": "Difference array definition?", "back": "D[0] = a[0], D[i] = a[i] − a[i−1], D[n] = −a[n−1]."},
+    {"front": "Range update in D?", "back": "D[lo] += δ and D[hi] −= δ; reconstruct by prefix sums."},
+    {"front": "Counting subarrays of sum k?", "back": "Count pairs of equal prefixes P[j] − P[i] = k with a hash map seeded at {0: 1}."},
+    {"front": "Why is the empty prefix needed?", "back": "It represents subarrays that start at index 0."},
+    {"front": "Overflow risk?", "back": "A prefix can be n times larger than one element; fixed-width types must hold the total."}
+  ]
+}
+```
+:::

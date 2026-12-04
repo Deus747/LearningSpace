@@ -1,0 +1,147 @@
+/*
+ * Diagram styles: dsa/trees.
+ * Prefix: dsa-tree-. Colours come only from --lab-* and --ls-* tokens.
+ */
+
+.dsa-tree-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+  gap: 0.55rem 0.85rem;
+  margin: 0 0 0.55rem;
+}
+
+.dsa-tree-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.dsa-tree-field > span { color: var(--lab-muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+
+.dsa-tree-input,
+.dsa-tree-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.dsa-tree-button {
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+  justify-self: start;
+}
+
+.dsa-tree-button:hover { border-color: var(--lab-active); background: var(--lab-active-fill); }
+
+.dsa-tree-error {
+  min-height: 1.1rem;
+  margin: 0.25rem 0 0.4rem;
+  color: var(--lab-error);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.dsa-tree-error:empty { min-height: 0; margin: 0; }
+
+.dsa-tree-canvas {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.35rem 0 0.6rem;
+}
+
+.dsa-tree-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  align-items: flex-end;
+}
+
+.dsa-tree-readouts .lab-readout { margin: 0.2rem 0; }
+
+.dsa-tree-stepper { margin-top: 0.35rem; }
+
+.dsa-tree-note {
+  color: var(--lab-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+/* Balanced-tree case panels and rotation tables. */
+.dsa-tree-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.9rem; align-items: start; }
+.dsa-tree-side { min-width: 0; }
+.dsa-tree-side h4 { margin: 0 0 0.35rem; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-muted); }
+
+.dsa-tree-tablewrap { width: 100%; overflow-x: auto; }
+.dsa-tree-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-tree-table caption { caption-side: top; text-align: left; color: var(--lab-muted); font-size: 0.78rem; padding-bottom: 0.35rem; }
+.dsa-tree-table th,
+.dsa-tree-table td { border: 1px solid var(--lab-border); padding: 0.28rem 0.4rem; text-align: center; }
+.dsa-tree-table th { background: var(--lab-surface); color: var(--lab-fg); font-weight: 700; }
+
+/* Heap array/tree strip. */
+.dsa-tree-array { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem 0; }
+.dsa-tree-cell {
+  flex: 0 0 auto;
+  min-width: 2.8rem;
+  padding: 0.25rem 0.3rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+  text-align: center;
+}
+.dsa-tree-cell.role-inactive { border-style: dashed; opacity: 0.65; }
+.dsa-tree-cell.role-candidate { border-width: 2px; }
+.dsa-tree-cell.role-extra { border-style: dashed; }
+.dsa-tree-cell .dsa-tree-cell-value { display: block; font-weight: 700; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.dsa-tree-cell .dsa-tree-cell-index { display: block; color: var(--lab-muted); font-size: 0.62rem; }
+.dsa-tree-cell .dsa-tree-cell-glyph { display: block; color: var(--role-color, var(--lab-muted)); font-size: 0.6rem; }
+
+/* Build-heap cost bars. */
+.dsa-tree-bars { display: flex; flex-direction: column; gap: 0.45rem; margin: 0.4rem 0 0.6rem; }
+.dsa-tree-bar-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 0.5rem; font-size: 0.78rem; }
+.dsa-tree-bar-label { color: var(--lab-muted); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.dsa-tree-bar-track { height: 0.9rem; border: 1px solid var(--lab-border); border-radius: 999px; background: var(--lab-surface); overflow: hidden; }
+.dsa-tree-bar-fill { height: 100%; background: var(--role-color); border-radius: 999px; }
+.dsa-tree-bar-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--lab-fg); }
+
+/* Segment tree and Fenwick strips. */
+.dsa-tree-bits { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem 0; }
+.dsa-tree-bit {
+  flex: 0 0 auto;
+  min-width: 3rem;
+  padding: 0.25rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+  text-align: center;
+}
+.dsa-tree-bit .dsa-tree-bit-value { display: block; font-weight: 700; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.dsa-tree-bit .dsa-tree-bit-label { display: block; color: var(--lab-muted); font-size: 0.62rem; }
+
+.dsa-tree-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.dsa-tree-svg text { font-family: inherit; }
+.dsa-tree-svg .dsa-tree-svg-edge { stroke: var(--lab-border); stroke-width: 1.5; fill: none; }
+.dsa-tree-svg .dsa-tree-svg-edge.role-active { stroke: var(--lab-active); stroke-width: 2.2; }
+.dsa-tree-svg .dsa-tree-svg-edge.role-candidate { stroke: var(--lab-candidate); stroke-dasharray: 4 3; stroke-width: 2; }
+.dsa-tree-svg .dsa-tree-svg-node circle { fill: var(--lab-bg); stroke: var(--lab-border); stroke-width: 1.6; }
+.dsa-tree-svg .dsa-tree-svg-node.role-active circle { fill: var(--lab-active-fill); stroke: var(--lab-active); }
+.dsa-tree-svg .dsa-tree-svg-node.role-candidate circle { fill: var(--lab-candidate-fill); stroke: var(--lab-candidate); stroke-dasharray: 4 2; }
+.dsa-tree-svg .dsa-tree-svg-node.role-success circle { fill: var(--lab-success-fill); stroke: var(--lab-success); }
+.dsa-tree-svg .dsa-tree-svg-node.role-inactive circle { fill: var(--lab-inactive-fill); stroke: var(--lab-inactive); stroke-dasharray: 2 2; }
+.dsa-tree-svg .dsa-tree-svg-node.role-extra circle { fill: var(--lab-extra-fill); stroke: var(--lab-extra); }
+.dsa-tree-svg .dsa-tree-svg-node text { fill: var(--lab-fg); font-size: 11px; font-weight: 600; }
+.dsa-tree-svg .dsa-tree-svg-caption { fill: var(--lab-muted); font-size: 10px; }

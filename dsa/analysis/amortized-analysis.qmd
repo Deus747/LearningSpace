@@ -1,0 +1,357 @@
+---
+title: "Amortised Analysis"
+subtitle: "Aggregate, accounting and potential methods, proved on the doubling dynamic array and the binary counter, and the boundary between amortised and real-time guarantees."
+description: "Amortised cost as a worst-case sequence average, three proof methods with full arguments, exact bounds for doubling arrays and binary counters, and why amortisation is not a per-operation deadline."
+toc: true
+toc-depth: 2
+---
+
+A single append to a dynamic array can copy every stored element, yet a sequence of $m$ appends is linear. Amortised analysis makes that statement precise: it bounds the total cost of a worst-case sequence and divides by the number of operations, without assuming anything about the input distribution. This page defines amortised cost, proves the aggregate, accounting and potential bounds for the doubling array and the binary counter, and explains why an amortised bound does not satisfy a per-operation real-time deadline. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); dynamic arrays are introduced in [Built-in Collections and Their Costs](../python-foundations/builtin-collections.qmd).
+
+## Amortised cost {#definition}
+
+::: {.definition #def-amortised title="Amortised cost"}
+Let a data structure start in a fixed initial state and let $c_1,\dots,c_m$ be the actual costs of a sequence of $m$ operations. The sequence has **amortised cost** at most $\alpha$ per operation if for every $m$ and every sequence of $m$ operations,
+$$
+\sum_{i=1}^{m}c_i\le \alpha m.
+$$
+The bound is over worst-case sequences, not over random inputs. It permits individual operations to cost more than $\alpha$; it constrains only the sum.
+:::
+
+The definition is intentionally sequence-based. An average-case analysis averages over an input distribution; an amortised analysis averages over positions in a worst-case sequence. A hash table's expected $O(1)$ lookup is average-case under a hash assumption; a dynamic array's $O(1)$ append is amortised with no distributional assumption. The two words are not interchangeable.
+
+## Aggregate method {#aggregate}
+
+The aggregate method sums the actual costs of $m$ operations directly and divides by $m$.
+
+::: {.theorem #thm-array-aggregate title="Aggregate bound for doubling append"}
+Start with an empty array of capacity $0$. On an append with `size == capacity`, allocate capacity $2c$ (or $1$ if $c=0$), copy the $c$ stored references, then write the new reference. For $m\ge1$ appends, the total number of reference writes is at most $3m-1$, and the amortised cost is at most $3$.
+
+::: {.proof}
+Resizes occur when the current size is $0,1,2,4,\dots$, and the copies at those resizes sum to $0+1+2+\cdots+2^{k-1}=2^k-1$ for the largest resize $2^{k-1}<m\le2^k$. This is at most $2m-1$. The $m$ appends each write one reference, so the total is at most $m+(2m-1)=3m-1$. Dividing by $m$ gives at most $3-1/m<3$.
+:::
+:::
+
+::: {.theorem #thm-counter-aggregate title="Aggregate bound for the binary counter"}
+A binary counter starts at $0$ and performs $m$ increments. The total number of bit flips is
+$$
+\sum_{j\ge0}\left\lfloor\frac{m}{2^j}\right\rfloor=2m-\operatorname{popcount}(m)\le2m,
+$$
+where $\operatorname{popcount}(m)$ is the number of $1$ bits in the binary representation of $m$. The amortised cost per increment is at most $2$.
+
+::: {.proof}
+Bit $j$ flips once every $2^j$ increments, so over $m$ increments it flips $\lfloor m/2^j\rfloor$ times. Summing over $j\ge0$ counts each flip exactly once. The identity $\sum_{j\ge0}\lfloor m/2^j\rfloor=2m-\operatorname{popcount}(m)$ follows by writing $m=\sum_j b_j2^j$ with $b_j\in\{0,1\}$ and using $\lfloor m/2^j\rfloor=\sum_{i\ge j}b_i2^{i-j}$; summing over $j$ gives $\sum_i b_i(2^{i+1}-1)=2m-\operatorname{popcount}(m)$. Since $\operatorname{popcount}(m)\ge0$, the total is at most $2m$.
+:::
+:::
+
+The exact counter total is not $2m$: it is $2m$ minus the number of $1$ bits in $m$. At $m=8=1000_2$, the total is $16-1=15$; at $m=7=111_2$, it is $14-3=11$. The bound $2m$ is tight up to this additive term.
+
+## Accounting method {#accounting}
+
+The accounting method assigns each operation an **amortised charge** $\hat c_i$ and maintains a **credit balance**
+$$
+B_i=B_{i-1}+\hat c_i-c_i,\qquad B_0=0.
+$$
+The analysis succeeds if $B_i\ge0$ after every operation: the credits saved by earlier operations pay for later expensive ones, and the balance never goes into debt.
+
+::: {.theorem #thm-accounting title="Accounting charges for the two structures"}
+For the doubling array, charge $3$ per append. For the binary counter, charge $2$ per increment. In both cases the credit balance is non-negative after every operation.
+
+::: {.proof}
+*Array.* Charge $3$ and spend $1$ on the new reference, so every append saves $2$ credits unless it also copies. Immediately after the first resize to capacity $1$, the balance is $2$ (charge $3$, write $1$, empty copy); after every later resize to capacity $c\ge2$, the balance is at least $3$. Between a resize and the next, the size grows from $c/2+1$ to $c$, so at most $c/2-1$ appends occur without a resize; each saves $2$, giving a balance of at least $3+2(c/2-1)=c+1$ before the next resize when $c\ge2$. For $c=1$ the next resize is immediate, and the balance $2$ pays the copy of one reference plus the write. The resize copies $c$ references and writes one new one, a cost of $c+1$, while the charge adds $3$; the balance after the operation is at least $c+1+3-(c+1)=3>0$. The base case is the empty array, whose balance is $0$.
+
+*Counter.* Charge $2$ per increment. An increment that flips $t+1$ bits ( $t$ trailing ones reset, one zero set) costs $t+1$ and saves $2-(t+1)=1-t$ credits. The number of $1$ bits changes by exactly $1-t$: $t$ ones become zero and one zero becomes one. Hence the balance equals the number of $1$ bits, which is non-negative. After $m$ increments the balance is $\operatorname{popcount}(m)$, and the total actual cost is $2m-\operatorname{popcount}(m)$.
+:::
+:::
+
+The array balance after $m$ appends is $3m-\text{total actual cost}$, which is positive even at $m=8$: $24-15=9$. The potential is $8$ at that point; the extra $1$ is the initial reserve accumulated by the first append. A charge of $3$ overpays by at most a constant, which is harmless for the asymptotic bound.
+
+## Potential method {#potential}
+
+The potential method defines a function $\Phi$ on states, with $\Phi\ge0$ and $\Phi_0=0$, and charges
+$$
+\hat c_i=c_i+\Phi_i-\Phi_{i-1}.
+$$
+Summing telescopes: $\sum_i\hat c_i=\sum_i c_i+\Phi_m-\Phi_0\ge\sum_i c_i$. If every $\hat c_i\le\alpha$, then the total actual cost is at most $\alpha m$.
+
+::: {.theorem #thm-potential-array title="Potential for the doubling array"}
+Let $s$ be the size and $c$ the capacity, and define $\Phi=2s-c$. Then $\Phi\ge0$ after every operation starting from the empty array, and every append has amortised cost at most $3$ (the first has $2$).
+
+::: {.proof}
+After a resize to capacity $c'$, the size is at least $c'/2+1$ when $c'>0$, so $2s-c'\ge2$; before a resize the size equals the capacity, so $2s-c=s\ge0$; during growth the capacity is at most twice the size. Hence $\Phi\ge0$.
+
+If no resize occurs, the actual cost is $1$ and $\Phi$ increases by $2$: $\hat c=1+2=3$. If a resize occurs at size $s=c$, the copy costs $s$ and the write costs $1$, so $c_i=s+1$. The potential before is $2s-s=s$; after the resize the capacity is $2s$ and the size is $s+1$, so $\Phi_i=2(s+1)-2s=2$. Thus $\hat c_i=(s+1)+(2-s)=3$. For the first append, $s=0$, the copy is empty, and $\Phi$ goes from $0$ to $1$, giving $\hat c=1+1=2$.
+:::
+:::
+
+::: {.theorem #thm-potential-counter title="Potential for the binary counter"}
+Let $\Phi$ be the number of $1$ bits. Every increment has amortised cost exactly $2$, and the total cost of $m$ increments is $2m-\operatorname{popcount}(m)$.
+
+::: {.proof}
+An increment with $t$ trailing ones flips $t+1$ bits, so $c_i=t+1$. The $t$ trailing ones become $0$ and the next $0$ becomes $1$, so $\Phi_i-\Phi_{i-1}=1-t$. Hence $\hat c_i=(t+1)+(1-t)=2$. Summing over $m$ increments gives $\sum c_i=2m-(\Phi_m-\Phi_0)=2m-\operatorname{popcount}(m)$.
+:::
+:::
+
+:::: {.diagram #fig-amortised module="dsa/analysis/amortized-array" title="Actual cost, credit and potential for a doubling array and a binary counter" height="680"}
+Choose the structure and the number of operations. The stepper executes one operation at a time; the bars are actual costs, and the readouts give the amortised cost, the potential (with the credit balance for the array) and the cumulative total against the $3m$ or $2m$ bound. The array view also shows the capacity and the number of copied references.
+
+::: {.fallback}
+Array, $m=8$: actual costs $1,2,3,1,5,1,1,1$, total $15$, copies $7$, final potential $2\cdot8-8=8$, credit balance $24-15=9$. The amortised costs are $2$ for the first append and $3$ for each later append. Counter, $m=8$: flips per increment $1,2,1,3,1,2,1,4$, total $15=2\cdot8-1$; every amortised cost is $2$ and the final potential is $\operatorname{popcount}(8)=1$.
+:::
+::::
+
+## Dynamic array {#array}
+
+The doubling array illustrates all three methods. The aggregate method sums the copies, the accounting method saves two credits per append, and the potential method charges the growth of $2s-c$. The three proofs give the same bound by different bookkeeping; the potential method is the most mechanical and the accounting method the most intuitive.
+
+The exact total for $m$ appends is $m+2^{\lceil\log_2 m\rceil}-1$ for $m\ge1$: $m$ writes plus the copied references. At $m=8$, this is $8+8-1=15$; at $m=9$, it is $9+16-1=24$. The total is not monotone in the amortised cost per operation: the ninth append copies eight references and costs $9$, while the tenth costs $1$. The amortised bound is a statement about the sequence, not a prediction of the next operation.
+
+::: {.example #ex-eight-amortised title="Eight appends and eight increments, exactly"}
+Array: the actual append costs are $1,2,3,1,5,1,1,1$; the total is $15$, the copied references are $7$, and the final potential is $2\cdot8-8=8$. The amortised costs are $2$ for the first append and $3$ for the remaining seven, so their sum is $2+21=23=15+8$. The charge-$3$ accounting balance is $3\cdot8-15=9$, which is non-negative.
+
+Counter: the flips per increment are $1,2,1,3,1,2,1,4$; the total is $15=2\cdot8-\operatorname{popcount}(8)=16-1$. Every increment has amortised cost exactly $2$, and the final potential is $\operatorname{popcount}(8)=1$.
+:::
+
+## Binary counter {#counter}
+
+The counter is the cleanest potential argument: the potential is the number of $1$ bits, and each increment changes it by exactly $1-t$, cancelling the $t$-bit carry. The amortised cost is exactly $2$, not merely bounded by $2$. The exact total $2m-\operatorname{popcount}(m)$ is derived by the same telescoping and by the bit-flip sum; the two derivations agree.
+
+The worst-case cost of one increment is $\Theta(\log m)$ for an $m$-bit counter, because a carry can propagate through every bit. The amortised cost is $2$. The gap between the two is the point of amortisation.
+
+## Limits of amortisation {#limits}
+
+An amortised bound does not bound the latency of an individual operation. A real-time system with a deadline per append cannot use a doubling array that occasionally copies $n$ references, even if the average is constant. The standard remedy is **deamortisation**: spread the copying over the next $n$ operations, using an auxiliary array and copying a constant number of elements per operation. The resulting structure has $O(1)$ worst-case append and $O(1)$ amortised cost, at the price of extra space and more complex invariants.
+
+Amortisation also depends on the operation mix. A bound proved for appends does not automatically cover interleaved pops, arbitrary insertions or multiple structures whose potentials interact. Each operation sequence needs its own potential or its own aggregate argument. A bound that holds for a sequence of $m$ appends can fail for a sequence that alternates appends and pops at a bad boundary, because the potential is spent and rebuilt repeatedly.
+
+## Implementation {#implementation}
+
+The block implements a doubling array and a binary counter with exact counters, asserts the aggregate totals, checks that the potential is non-negative, and verifies the amortised charge of every operation. The array's potential is $2s-c$; the counter's potential is the number of $1$ bits.
+
+```python
+class DoublingArray:
+    """A list-backed array that records copies, writes and the potential 2*size - capacity."""
+
+    def __init__(self):
+        self.items = []
+        self.capacity = 0
+        self.total = 0
+        self.copies = 0
+        self.costs = []
+        self.potentials = [0]
+        self.amortized = []
+
+    def append(self, value):
+        copied = 0
+        old_capacity = self.capacity
+        if len(self.items) == self.capacity:
+            self.capacity = 1 if self.capacity == 0 else 2 * self.capacity
+            copied = len(self.items)
+            self.copies += copied
+        self.items.append(value)
+        cost = 1 + copied
+        self.total += cost
+        self.costs.append(cost)
+        size_before = len(self.items) - 1
+        phi_before = 2 * size_before - old_capacity
+        phi_after = 2 * len(self.items) - self.capacity
+        self.potentials.append(phi_after)
+        self.amortized.append(cost + phi_after - phi_before)
+        return cost
+
+
+array = DoublingArray()
+for k in range(8):
+    array.append(k)
+assert array.costs == [1, 2, 3, 1, 5, 1, 1, 1]
+assert array.copies == 7
+assert array.total == 15
+assert array.capacity == 8 and len(array.items) == 8
+assert array.potentials[-1] == 8
+assert all(phi >= 0 for phi in array.potentials)
+assert array.amortized[0] == 2
+assert all(a == 3 for a in array.amortized[1:])
+assert array.total <= 3 * 8 - 1
+assert sum(array.amortized) == array.total + array.potentials[-1]
+
+
+def counter_flips(m):
+    """Return per-increment flip counts and the total for m increments from zero."""
+    width = max(1, m.bit_length() + 1)
+    bits = [0] * width
+    per = []
+    for _ in range(m):
+        t = 0
+        while t < width and bits[t] == 1:
+            bits[t] = 0
+            t += 1
+        bits[t] = 1
+        per.append(t + 1)
+    return per, sum(per), bits
+
+
+per, total, bits = counter_flips(8)
+assert per == [1, 2, 1, 3, 1, 2, 1, 4]
+assert total == 15 == 2 * 8 - bin(8).count("1")
+assert bin(8).count("1") == 1
+assert total <= 2 * 8
+
+for m in [1, 2, 3, 7, 8, 9, 15, 16, 31, 32]:
+    per, total, bits = counter_flips(m)
+    assert total == 2 * m - bin(m).count("1")
+    assert all(flips >= 1 for flips in per)
+    assert total <= 2 * m
+
+# The potential equals the popcount after every increment.
+for m in range(1, 33):
+    _, _, bits = counter_flips(m)
+    assert sum(bits) == bin(m).count("1")
+
+# The exact array total for m appends is m + 2**ceil(log2 m) - 1.
+import math
+
+for m in range(1, 33):
+    class A:
+        def __init__(self):
+            self.size = 0
+            self.cap = 0
+            self.total = 0
+
+        def append(self):
+            copied = 0
+            if self.size == self.cap:
+                self.cap = 1 if self.cap == 0 else 2 * self.cap
+                copied = self.size
+            self.size += 1
+            self.total += 1 + copied
+
+    a = A()
+    for _ in range(m):
+        a.append()
+    expected = m + 2 ** math.ceil(math.log2(m)) - 1
+    assert a.total == expected
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Amortised is not worst-case.** A doubling append can cost $\Theta(n)$ even though the amortised cost is constant. A latency-sensitive system needs a deamortised structure or a bounded-work operation.
+:::
+
+::: {.pitfall}
+**Adversarial operation mixes.** A bound for $m$ appends does not cover alternating appends and pops. The potential is spent by a pop and rebuilt by the next append, and the sequence can force repeated copying.
+:::
+
+::: {.pitfall}
+**Forgetting the initial potential.** The first append of the doubling array has amortised cost $2$, not $3$, because the potential starts at $0$ and the empty copy costs nothing. A sum that charges $3$ for the first operation is an upper bound, not an exact total.
+:::
+
+::: {.pitfall}
+**Confusing average and amortised.** Average-case analysis needs a probability distribution over inputs; amortised analysis is a worst-case sequence bound. A hash table's average lookup and a dynamic array's amortised append are different kinds of claim.
+:::
+
+::: {.pitfall}
+**Assuming the counter bound is exactly $2m$.** The exact total is $2m-\operatorname{popcount}(m)$, which is less than $2m$ for every $m>0$. The difference matters when the bound is used in a tight constant-factor argument.
+:::
+
+::: {.pitfall}
+**Multiple structures with coupled potentials.** A potential defined for one structure may not bound a sequence that also touches another structure sharing storage or reference counts. Each combined state needs its own potential.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Aggregate array.** Give the exact total cost of $m=9$ appends to an empty doubling array and the amortised cost.
+
+::: {.solution title="Solution"}
+The resizes occur before appends $1,2,3,5,9$, copying $0,1,2,4,8$ references, so the total copies are $15$ and the writes are $9$; total $24$. The amortised cost is $24/9=8/3\approx2.67$, below $3$.
+:::
+
+**Problem 2 — Potential array.** At a state with size $s=6$ and capacity $c=8$, what is $\Phi=2s-c$? An append increases the size to $7$ with no resize; what is the amortised cost?
+
+::: {.solution title="Solution"}
+Before: $\Phi=12-8=4$. After: $\Phi=14-8=6$. The actual cost is $1$, so the amortised cost is $1+(6-4)=3$. This is the no-resize case of [](#thm-potential-array).
+:::
+
+**Problem 3 — Counter.** How many bit flips occur in $m=13$ increments, and what is the final potential?
+
+::: {.solution title="Solution"}
+Total $=2\cdot13-\operatorname{popcount}(13)=26-3=23$, because $13=1101_2$ has three $1$ bits. The final potential is $3$. The per-increment flips sum to $23$.
+:::
+
+**Problem 4 — Real-time.** Why does an amortised $O(1)$ bound not guarantee that every append finishes within a fixed deadline?
+
+::: {.solution title="Solution"}
+The bound constrains the sum over a sequence, so one append may copy all $n$ elements and take $\Theta(n)$ time. A deadline applies to each operation individually; the amortised bound allows an occasional long operation. Deamortisation spreads the copy over later operations to bound each one.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Amortised | Total cost of any $m$-operation sequence is at most $\alpha m$; worst-case sequence, not input distribution. |
+| Aggregate array | $m$ appends cost at most $3m-1$ reference writes; amortised at most $3$. |
+| Aggregate counter | $m$ increments flip $2m-\operatorname{popcount}(m)\le2m$ bits. |
+| Accounting | Charge $3$ per append, $2$ per increment; credit balance never negative. |
+| Potential array | $\Phi=2s-c\ge0$; no-resize append costs $1+2=3$ amortised; resize also $3$; first append $2$. |
+| Potential counter | $\Phi=\operatorname{popcount}$; each increment has amortised cost exactly $2$. |
+| Exact totals | Array: $m+2^{\lceil\log_2 m\rceil}-1$; counter: $2m-\operatorname{popcount}(m)$. |
+| Limits | No per-operation latency bound; deamortise for real-time; operation mix matters. |
+
+::: {.quiz title="Check: aggregate"}
+```json
+{
+  "question": "How many reference writes do 8 appends to an empty doubling array perform?",
+  "options": [
+    {"text": "15", "correct": true, "why": "8 writes plus copies 0+1+2+4 = 7."},
+    {"text": "8", "correct": false, "why": "This omits the copies during resizes."},
+    {"text": "24", "correct": false, "why": "24 is the 3m charge, not the actual count."}
+  ],
+  "hint": "Resizes occur before appends 1, 2, 3 and 5."
+}
+```
+:::
+
+::: {.quiz title="Check: potential"}
+```json
+{
+  "question": "For a dynamic array with size 6 and capacity 8, what is the potential 2s − c?",
+  "options": [
+    {"text": "4", "correct": true, "why": "2·6 − 8 = 4."},
+    {"text": "6", "correct": false, "why": "This is the size, not the potential."},
+    {"text": "−4", "correct": false, "why": "The potential is non-negative because capacity ≤ 2·size."}
+  ],
+  "hint": "Substitute s = 6 and c = 8."
+}
+```
+:::
+
+::: {.quiz title="Check: counter"}
+```json
+{
+  "question": "How many bit flips do 13 increments cause in total?",
+  "options": [
+    {"text": "23", "correct": true, "why": "2·13 − popcount(13) = 26 − 3 = 23."},
+    {"text": "26", "correct": false, "why": "This is the 2m bound, not the exact total; the final popcount is nonzero."},
+    {"text": "13", "correct": false, "why": "This is the number of increments, not the flips."}
+  ],
+  "hint": "13 = 1101₂ has three 1 bits."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Definition of amortised cost?", "back": "For every m-operation sequence, total cost ≤ αm; no input distribution."},
+    {"front": "Aggregate cost of m doubling appends?", "back": "At most 3m − 1 reference writes, so amortised at most 3."},
+    {"front": "Total bit flips in m binary-counter increments?", "back": "2m − popcount(m), which is at most 2m."},
+    {"front": "What is the accounting invariant?", "back": "The credit balance B_i = B_{i−1} + charge − actual cost is never negative."},
+    {"front": "Potential for the doubling array?", "back": "Φ = 2·size − capacity, non-negative; an append costs 2 or 3 amortised."},
+    {"front": "Potential for the binary counter?", "back": "Φ = number of 1 bits; every increment costs exactly 2 amortised."},
+    {"front": "Why is amortised not enough for real time?", "back": "It bounds the sum, not each operation; a single append can still copy Θ(n) elements."},
+    {"front": "What is deamortisation?", "back": "Spreading a large operation over several later operations to give a per-operation worst-case bound."}
+  ]
+}
+```
+:::

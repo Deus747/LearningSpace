@@ -1,0 +1,527 @@
+---
+title: "Hash Tables"
+subtitle: "Hash functions, the pigeonhole bound, load factor, chaining and open addressing, with proved expected probe counts and deletion by tombstones."
+description: "Collision resolution under simple uniform hashing and uniform hashing: expected probe counts, resizing amortisation, tombstones, and the guarantees CPython's dict actually makes."
+toc: true
+toc-depth: 2
+---
+
+A hash table stores a set of keys from a universe $U$ in $m$ slots and uses a function $h:U\to\{0,\dots,m-1\}$ to decide where a key belongs. Lookup then needs no search over $n$ keys if $h$ spreads them: the cost is the number of collisions on the key's probe path. This page derives that cost under two explicit randomness assumptions, proves why collisions cannot be avoided when $\lvert U\rvert>m$, and analyses deletion and resizing. The cost model is the word-RAM with unit-cost hashing of one key; $n$ is the number of live keys and $\alpha=n/m$ is the load factor. The results are averages over the stated hash model, not worst-case bounds; adversarial keys can force $\Theta(n)$ per operation.
+
+## Definitions {#definitions}
+
+::: {.definition #def-hash title="Hash table and load factor"}
+A **hash table** is a tuple $(U,m,h)$ with universe $U$, slot count $m\ge1$ and hash function $h:U\to\{0,\dots,m-1\}$. A table holding $n$ distinct keys has **load factor**
+$$
+\alpha=\frac{n}{m}.
+$$
+The table is **static** if $m$ is fixed and **dynamic** if $m$ changes by rehashing.
+:::
+
+::: {.definition #def-suh title="Simple uniform hashing (SUHA)"}
+A hash function satisfies **simple uniform hashing** if for every key $k\in U$ and every slot $j\in\{0,\dots,m-1\}$,
+$$
+\Pr[h(k)=j]=\frac{1}{m},
+$$
+and the values $h(k_1),\dots,h(k_n)$ for distinct keys are independent. SUHA is an idealisation: it models a random function, not any particular arithmetic hash.
+:::
+
+::: {.definition #def-chain title="Separate chaining"}
+In **separate chaining** each slot $j$ owns a secondary container $B_j$ (a list). A key $k$ is stored in $B_{h(k)}$. A lookup scans $B_{h(k)}$ and compares stored keys until it finds $k$ or reaches the end; a miss scans the whole bucket. Deletion removes the key from its bucket.
+:::
+
+::: {.definition #def-open title="Open addressing and probe sequences"}
+In **open addressing** every key is stored in the slot array itself. For a key $k$ the table defines a **probe sequence**
+$$
+p(k,0),\,p(k,1),\,\dots,\,p(k,m-1),
+$$
+a permutation of the slots for each $k$. Insertion places $k$ in the first empty slot on its sequence; lookup follows the same sequence until it finds $k$ or an empty slot. Linear probing uses $p(k,i)=(h(k)+i)\bmod m$; quadratic probing uses $(h(k)+c_1i+c_2i^2)\bmod m$; double hashing uses $(h_1(k)+i\,h_2(k))\bmod m$ with $h_2(k)$ coprime to $m$.
+:::
+
+::: {.definition #def-uniform title="Uniform hashing"}
+**Uniform hashing** assumes that for each key the probe sequence is a uniformly random permutation of the $m$ slots, independently of the other keys. It is the model in which open-addressing costs are usually derived. Linear probing does not satisfy it: its sequences are cyclic shifts of one another and form clusters.
+:::
+
+## Collisions are unavoidable {#pigeonhole}
+
+::: {.theorem #thm-pigeonhole title="Pigeonhole bound"}
+If $\lvert U\rvert>m$, no function $h:U\to\{0,\dots,m-1\}$ is injective. For every $h$ some slot receives at least $\lceil \lvert U\rvert/m\rceil$ keys, and if $n$ distinct keys are placed in $m$ slots some slot receives at least $\lceil n/m\rceil$ of them.
+
+::: {.proof title="Proof"}
+Partition $U$ into the $m$ preimages $h^{-1}(j)$. The preimages are disjoint and their union is $U$, so their sizes sum to $\lvert U\rvert$. If every preimage had size at most $\lceil\lvert U\rvert/m\rceil-1<\lvert U\rvert/m$, the sum would be strictly less than $\lvert U\rvert$, a contradiction. The same counting argument applied to the $n$ stored keys gives the second statement.
+:::
+:::
+
+The bound is tight: a hash that assigns keys to slots as evenly as possible attains it. A hash table therefore cannot promise collision-free storage when the universe is larger than the table; it can only make collisions rare *on the keys that occur*. The expected analyses below quantify "rare".
+
+## Chaining {#chaining}
+
+::: {.theorem #thm-chain title="Expected probes under chaining"}
+Under SUHA with $n$ keys in $m$ slots and $\alpha=n/m$:
+
+1. an unsuccessful search examines $1+\alpha$ keys in expectation;
+2. a successful search for a uniformly random one of the $n$ keys examines $1+(n-1)/(2m)$ keys in expectation, which is at most $1+\alpha/2$.
+
+::: {.proof title="Proof"}
+Let $X_j$ be the length of bucket $j$. Each of the $n$ keys lands in bucket $j$ independently with probability $1/m$, so $\mathbb{E}[X_j]=n/m=\alpha$.
+
+*Unsuccessful.* A miss scans the whole bucket $h(k)$, so the expected number of key comparisons is $\mathbb{E}[X_{h(k)}]=\alpha$. Charging one additional step for the empty check or the failed final comparison gives $1+\alpha$.
+
+*Successful.* Order the keys by insertion time and let $k_i$ be the $i$-th inserted key, $i=0,\dots,n-1$. Insertion appends to the bucket, so the keys before $k_i$ are exactly the earlier keys that hashed to the same bucket. Each of the $i$ earlier keys is there independently with probability $1/m$, so the expected number of comparisons to reach $k_i$, including the comparison with $k_i$ itself, is $1+i/m$. Averaging over a uniformly chosen key,
+$$
+\frac{1}{n}\sum_{i=0}^{n-1}\left(1+\frac{i}{m}\right)
+=1+\frac{1}{nm}\cdot\frac{n(n-1)}{2}
+=1+\frac{n-1}{2m}
+\le 1+\frac{\alpha}{2}.
+$$
+The expectation is exact under SUHA with append-to-tail insertion; the inequality $1+(n-1)/(2m)\le1+\alpha/2$ uses $n-1<n$.
+:::
+:::
+
+When $\alpha$ is bounded by a constant, both searches are $O(1)$ in expectation. Chaining tolerates $\alpha>1$: buckets grow, and the expected cost grows linearly with $\alpha$. The price is the memory for bucket nodes and the indirection of following a list.
+
+## Open addressing {#open-addressing}
+
+::: {.theorem #thm-open title="Expected probes under uniform hashing"}
+Under uniform hashing with $n$ keys and load factor $\alpha=n/m<1$:
+
+1. an unsuccessful search performs at most $1/(1-\alpha)$ probes in expectation, and the exact expectation is $\sum_{i=0}^{n}\prod_{j=0}^{i-1}\frac{n-j}{m-j}$;
+2. a successful search performs at most $\frac{1}{\alpha}\ln\frac{1}{1-\alpha}$ probes in expectation, with exact value $\frac{m}{n}\sum_{i=0}^{n-1}\frac{1}{m-i}$.
+
+::: {.proof title="Proof"}
+*Unsuccessful.* Let $T$ be the number of probes. The first probe always occurs. For $i\ge1$, the event $T\ge i+1$ requires the first $i$ probed slots to be occupied. Conditioned on the past, the probability that the next slot is occupied when $j$ keys have been seen is $(n-j)/(m-j)$; multiplying,
+$$
+\Pr[T\ge i+1]=\prod_{j=0}^{i-1}\frac{n-j}{m-j}\le\left(\frac{n}{m}\right)^i=\alpha^i .
+$$
+By the tail-sum formula for a non-negative integer variable,
+$$
+\mathbb{E}[T]=\sum_{i\ge0}\Pr[T>i]\le\sum_{i\ge0}\alpha^i=\frac{1}{1-\alpha}.
+$$
+The exact expression truncates the sum at $i=n$, after which the product is zero.
+
+*Successful.* Suppose the searched key was inserted when the table held $i$ keys, $i=0,\dots,n-1$, and that each insertion position is equally likely among the $n$ keys. Finding that key requires the probes of an unsuccessful search at load $i/m$, followed by the successful comparison, so its expected cost is $1/(1-i/m)=m/(m-i)$. Averaging,
+$$
+\frac{1}{n}\sum_{i=0}^{n-1}\frac{m}{m-i}
+=\frac{m}{n}\sum_{i=0}^{n-1}\frac{1}{m-i}
+=\frac{1}{\alpha}\left(H_m-H_{m-n}\right).
+$$
+Since $1/x$ is decreasing,
+$$
+H_m-H_{m-n}=\sum_{k=m-n+1}^{m}\frac{1}{k}
+\le\int_{m-n}^{m}\frac{dx}{x}
+=\ln\frac{m}{m-n}
+=\ln\frac{1}{1-\alpha}.
+$$
+:::
+:::
+
+The theorem is conditional on uniform hashing. Linear probing violates independence: a full run of occupied slots lengthens every probe sequence that enters it, producing **primary clustering**. The variance is much larger than under uniform hashing, and the formula above underestimates the cost. The exact analysis of linear probing is a separate result and is not used on this page; the implementation's counters measure the actual probes.
+
+::: {.proposition #prop-resize title="Amortised cost of doubling"}
+Start with capacity $1$ and double the capacity whenever an insertion would make the load exceed a fixed constant $\beta<1$. Under SUHA, a sequence of $n$ insertions costs $O(n)$ expected time in total, hence $O(1)$ amortised per insertion. The rehash moves number at most $2n$.
+
+::: {.proof title="Proof"}
+Between two doublings the table holds between $\beta m/2$ and $\beta m$ keys for capacity $m$, so the number of insertions charged to a rehash of $m$ slots is at least $\beta m/2$. Moving $m$ keys therefore costs $O(1)$ per insertion charged to that growth. Summing the geometric series of capacities $1,2,4,\dots\le n$ gives total moves
+$$
+1+2+4+\cdots+n<2n.
+$$
+Each insertion also performs $O(1)$ expected probes by [](#thm-chain) or [](#thm-open), so the total is $O(n)$.
+:::
+:::
+
+With a fixed $\beta$ the load stays bounded away from $1$, which is what makes the expected probe bounds constant. A table that grows only when full ($\beta=1$) reaches the regime where the open-addressing bounds diverge.
+
+### Deletion and tombstones {#deletion}
+
+::: {.proposition #proposition-tomb title="Why open addressing needs tombstones"}
+In linear probing, replacing a deleted key's slot by an empty slot can make a live key unreachable. Example: $m=7$, $h(k)=k\bmod 7$, insert $10,17,24$, then delete $17$. The slot for $10$ is $3$, for $17$ is $4$, and for $24$ is $5$ because $3$ and $4$ are occupied.
+
+::: {.proof title="Counterexample"}
+After inserting in that order the slots are $3\mapsto10$, $4\mapsto17$, $5\mapsto24$. Setting slot $4$ to empty and searching for $24$ starts at $3$, finds $10\ne24$, then sees slot $4$ empty and concludes that $24$ is absent, although it is at slot $5$. Marking slot $4$ as a **tombstone** keeps the probe sequence intact: the search skips it and continues to $5$. Insertion may reuse the first tombstone on the path, but only after scanning to an empty slot to be sure the key is absent.
+:::
+:::
+
+Tombstones accumulate. A table with many deletions has a low live load but long probe paths, because tombstones still terminate neither searches nor insertions. Rehashing when the fraction of non-empty slots (live plus tombstones) exceeds a threshold restores the probe-cost bound.
+
+## Worked example {#example}
+
+Take $m=7$, $h(k)=k\bmod 7$ and insert $10,22,31,4,15,28,17$ in that order. Their buckets are $3,1,3,4,1,0,3$.
+
+**Chaining.** The buckets after all insertions are
+$$
+B_0=[28],\quad B_1=[22,15],\quad B_3=[10,31,17],\quad B_4=[4],
+$$
+with $B_2,B_5,B_6$ empty and $n=7$, so $\alpha=1$. Successful comparison counts are $1,1,2,1,2,1,3$ for the seven keys in insertion order, averaging $11/7\approx1.5714$; the bound of [](#thm-chain) is $1+\alpha/2=1.5$. An unsuccessful search examines $1+\alpha=2$ keys on average.
+
+**Linear probing.** The slots are
+$$
+0\mapsto28,\;1\mapsto22,\;2\mapsto15,\;3\mapsto10,\;4\mapsto31,\;5\mapsto4,\;6\mapsto17.
+$$
+The successful probe counts are $1,1,2,2,2,1,4$, averaging $13/7\approx1.857$; this instance is above the uniform-hashing bound, which illustrates clustering rather than contradicting it. Deleting $17$ would create a tombstone at slot $6$; deleting $31$ creates one at slot $4$, and a later lookup of $17$ still probes $3,4,5,6$ and finds it.
+
+Resizing by doubling from capacity $4$: inserting nine keys causes rehashes at the fifth and ninth insertions, moving $4$ and $8$ keys, for $12$ moves; the geometric bound is $4+8<2\cdot8$.
+
+:::: {.diagram #fig-probe module="dsa/arrays-and-hashing/hash-probe" title="Chaining and linear probing on the same operation sequence" height="680"}
+The default sequence inserts the seven keys above, looks up $17$, deletes $31$, then looks up $31$ and $17$. Amber marks the probe path, green a matched key, red a tombstone, and the readouts show size, load factor, probes for the current operation and capacity.
+
+::: {.fallback}
+Chaining after the sequence: $B_0=[28]$, $B_1=[22,15]$, $B_3=[10,17]$, $B_4=[4]$ with six live keys after deleting $31$. Linear probing: slots $0$–$6$ are $28,22,15,10,\dagger,4,17$; the final lookup of $17$ takes four probes and finds it, while $31$ is absent after seven probes that include the tombstone.
+:::
+::::
+
+## Implementation {#implementation}
+
+Two reference tables. `ChainTable` stores buckets; `LinearTable` uses linear probing, tombstones and doubling. Both keep the live mapping so that the assertions can compare against `dict`.
+
+```python
+import math
+import random
+
+
+class ChainTable:
+    """Separate chaining with a doubling resize at load 0.75."""
+
+    def __init__(self, capacity: int = 7, max_load: float = 0.75) -> None:
+        self.m = max(1, capacity)
+        self.max_load = max_load
+        self.buckets: list[list[tuple[int, int]]] = [[] for _ in range(self.m)]
+        self.size = 0
+        self.probes = 0
+        self.moves = 0
+
+    def _grow(self) -> None:
+        old = [entry for bucket in self.buckets for entry in bucket]
+        self.m *= 2
+        self.buckets = [[] for _ in range(self.m)]
+        self.size = 0
+        self.moves += len(old)
+        for key, value in old:
+            self.buckets[key % self.m].append((key, value))
+            self.size += 1
+
+    def put(self, key: int, value: int) -> None:
+        if self.size + 1 > self.max_load * self.m and all(k != key for k, _ in self.buckets[key % self.m]):
+            self._grow()
+        bucket = self.buckets[key % self.m]
+        for i, (k, _) in enumerate(bucket):
+            self.probes += 1
+            if k == key:
+                bucket[i] = (key, value)
+                return
+        bucket.append((key, value))
+        self.size += 1
+
+    def get(self, key: int) -> int | None:
+        for k, value in self.buckets[key % self.m]:
+            self.probes += 1
+            if k == key:
+                return value
+        return None
+
+    def delete(self, key: int) -> bool:
+        bucket = self.buckets[key % self.m]
+        for i, (k, _) in enumerate(bucket):
+            self.probes += 1
+            if k == key:
+                bucket.pop(i)
+                self.size -= 1
+                return True
+        return False
+
+    def items(self) -> dict[int, int]:
+        return {k: v for bucket in self.buckets for k, v in bucket}
+
+    def check_invariants(self) -> None:
+        assert self.size == sum(len(b) for b in self.buckets)
+        assert self.size == len(self.items())
+        for bucket in self.buckets:
+            assert len({k for k, _ in bucket}) == len(bucket)
+
+
+TOMB = object()
+
+
+class LinearTable:
+    """Open addressing with linear probing, tombstones and doubling at load 0.5."""
+
+    def __init__(self, capacity: int = 7, max_load: float = 0.5) -> None:
+        self.m = max(2, capacity)
+        self.max_load = max_load
+        self.slots: list[object] = [None] * self.m
+        self.size = 0
+        self.tombstones = 0
+        self.probes = 0
+        self.moves = 0
+
+    def _find(self, key: int) -> tuple[bool, int | None, int]:
+        start = key % self.m
+        first_tomb = -1
+        for step in range(self.m):
+            index = (start + step) % self.m
+            self.probes += 1
+            slot = self.slots[index]
+            if slot is None:
+                return False, None, first_tomb if first_tomb >= 0 else index
+            if slot is TOMB:
+                if first_tomb < 0:
+                    first_tomb = index
+                continue
+            k, _ = slot
+            if k == key:
+                return True, index, index
+        return False, None, first_tomb
+
+    def _rehash(self, capacity: int) -> None:
+        live = [(k, v) for slot in self.slots if slot is not None and slot is not TOMB for k, v in [slot]]
+        self.m = capacity
+        self.slots = [None] * self.m
+        self.size = 0
+        self.tombstones = 0
+        self.moves += len(live)
+        for key, value in live:
+            self.put(key, value)
+
+    def put(self, key: int, value: int) -> None:
+        found, index, target = self._find(key)
+        if found:
+            self.slots[index] = (key, value)
+            return
+        if (self.size + 1) / self.m > self.max_load:
+            self._rehash(self.m * 2)
+            self.put(key, value)
+            return
+        was_tomb = self.slots[target] is TOMB
+        self.slots[target] = (key, value)
+        if was_tomb:
+            self.tombstones -= 1
+        self.size += 1
+
+    def get(self, key: int) -> int | None:
+        found, index, _ = self._find(key)
+        return self.slots[index][1] if found and index is not None else None
+
+    def delete(self, key: int) -> bool:
+        found, index, _ = self._find(key)
+        if not found or index is None:
+            return False
+        self.slots[index] = TOMB
+        self.tombstones += 1
+        self.size -= 1
+        return True
+
+    def items(self) -> dict[int, int]:
+        return {k: v for slot in self.slots if slot is not None and slot is not TOMB for k, v in [slot]}
+
+    def occupied(self) -> int:
+        return sum(1 for slot in self.slots if slot is not None)
+
+    def check_invariants(self) -> None:
+        assert self.size == len(self.items())
+        assert self.occupied() == self.size + self.tombstones
+        for key in self.items():
+            found, index, _ = self._find(key)
+            assert found and index is not None
+
+
+def chain_expected(alpha: float) -> tuple[float, float]:
+    """(unsuccessful, successful) expected comparisons under chaining."""
+    return 1 + alpha, 1 + alpha / 2
+
+
+def uniform_expected(alpha: float) -> tuple[float, float]:
+    """(unsuccessful, successful) expected probes under uniform hashing."""
+    return 1 / (1 - alpha), (1 / alpha) * math.log(1 / (1 - alpha))
+
+
+# --- pigeonhole on ten keys in three buckets --------------------------------------------
+counts = [0, 0, 0]
+for key in range(10):
+    counts[key % 3] += 1
+assert counts == [4, 3, 3]
+assert max(counts) >= -(-10 // 3) == 4
+
+# --- worked chaining layout -------------------------------------------------------------
+ct = ChainTable(7, max_load=1.0)
+for key in [10, 22, 31, 4, 15, 28, 17]:
+    ct.put(key, key)
+assert [len(b) for b in ct.buckets] == [1, 2, 0, 3, 1, 0, 0]
+assert ct.buckets[0] == [(28, 28)]
+assert ct.buckets[1] == [(22, 22), (15, 15)]
+assert ct.buckets[3] == [(10, 10), (31, 31), (17, 17)]
+assert ct.get(17) == 17
+assert ct.delete(31) is True
+assert ct.get(31) is None
+assert ct.get(17) == 17
+ct.check_invariants()
+
+# --- worked linear layout and tombstone -------------------------------------------------
+lt = LinearTable(7, max_load=1.0)
+lt.probes = 0
+for key in [10, 22, 31, 4, 15, 28, 17]:
+    lt.put(key, key)
+assert [slot[0] if isinstance(slot, tuple) else None for slot in lt.slots] == [28, 22, 15, 10, 31, 4, 17]
+before = lt.probes
+assert lt.get(17) == 17
+assert lt.probes - before == 4
+assert lt.delete(31) is True
+assert lt.tombstones == 1
+assert lt.get(17) == 17
+assert lt.get(31) is None
+lt.check_invariants()
+
+# --- seeded sequences against a dict oracle --------------------------------------------
+rng = random.Random(2024)
+for table_class in (ChainTable, LinearTable):
+    for trial in range(8):
+        table = table_class(5)
+        oracle: dict[int, int] = {}
+        for step in range(200):
+            key = rng.randrange(40)
+            action = rng.randrange(3)
+            if action == 0:
+                value = rng.randrange(1000)
+                table.put(key, value)
+                oracle[key] = value
+            elif action == 1:
+                assert table.get(key) == oracle.get(key)
+            else:
+                assert table.delete(key) == (key in oracle)
+                oracle.pop(key, None)
+            table.check_invariants()
+            assert table.items() == oracle
+assert ChainTable(5).moves == 0
+
+# --- the doubling bound ----------------------------------------------------------------
+for table in (ChainTable(4), LinearTable(4)):
+    for key in range(1, 101):
+        table.put(key, key)
+    assert table.size == 100
+    assert table.m >= 100
+    assert table.moves <= 2 * 100 + 4
+    table.check_invariants()
+
+# --- expectation formulae at representative loads --------------------------------------
+assert chain_expected(0)[0] == 1
+assert chain_expected(1) == (2, 1.5)
+assert uniform_expected(0.5)[0] == 2
+assert abs(uniform_expected(0.5)[1] - 2 * math.log(2)) < 1e-12
+```
+
+## Complexity and comparison {#costs}
+
+| Policy | Expected unsuccessful | Expected successful | Deletion | Worst case |
+|:--|:--|:--|:--|:--|
+| Chaining | $1+\alpha$ | $1+\alpha/2$ (uniform key) | list removal, $O(1+\alpha)$ | $\Theta(n)$ per operation |
+| Open addressing, uniform hashing | $1/(1-\alpha)$ | $\frac1\alpha\ln\frac1{1-\alpha}$ | tombstone, $O(1/(1-\alpha))$ | $\Theta(n)$ per operation |
+| Linear probing | clustering-dependent | clustering-dependent | tombstone | $\Theta(n)$ per operation |
+| CPython `dict` | documented average $O(1)$ | documented average $O(1)$ | $O(1)$ average | $O(n)$, insertion order preserved |
+
+All expected bounds assume independent uniform hashing; none is a worst-case guarantee. The open-addressing bounds require $\alpha<1$; chaining allows any $\alpha$.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Unhashable keys.** A key used in a `dict` or `set`, or in the tables above, must have a stable hash consistent with equality. A `list` cannot be a key; a user class that defines `__eq__` without `__hash__` becomes unhashable in Python. Mutable keys whose hash changes after insertion make the entry unreachable.
+:::
+
+::: {.pitfall}
+**Deleting by emptying.** As [](#proposition-tomb) shows, replacing a deleted open-addressing slot with `None` breaks probe chains and loses live keys. A tombstone must be a distinct state, skipped by searches and reused only by insertion.
+:::
+
+::: {.pitfall}
+**Tombstone accumulation.** After many deletions the live load can be small while almost every slot is a tombstone. Searches then take the cost of a nearly full table. Rehash when `(size + tombstones)/m` crosses the threshold, not only when `size/m` does.
+:::
+
+::: {.pitfall}
+**Adversarial collisions.** If an attacker knows the hash and can choose keys, all keys can be sent to one bucket or one probe path, making every operation $\Theta(n)$. The expected bounds rely on keys being independent of the hash; a public deterministic hash does not provide that. Randomised hashing restores the model, at the cost of a seed per table.
+:::
+
+::: {.pitfall}
+**Assuming a worst-case guarantee.** `dict.get` is documented as average $O(1)$; it can degrade to $O(n)$ when hashes collide. Code that must bound the worst case needs a different structure or a hash with a proved bound on the key set.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Pigeonhole instance.** A hash maps $50$ keys into $7$ slots. What is the least possible maximum bucket size, and what is the maximum number of keys that can be placed with no bucket exceeding $7$?
+
+::: {.solution title="Solution"}
+The least possible maximum is $\lceil50/7\rceil=8$ by [](#thm-pigeonhole), attained by distributing $8,7,7,7,7,7,7$. With all buckets at most $7$ the table holds at most $7\cdot7=49$ keys, so $50$ cannot fit; the two statements agree.
+:::
+
+**Problem 2 — Chaining expectation.** A chaining table has $m=100$ and $n=150$. Under SUHA, give the expected comparisons for a miss and for a hit, and state which hypothesis the hit bound uses.
+
+::: {.solution title="Solution"}
+$\alpha=1.5$. A miss costs $1+\alpha=2.5$ comparisons. A hit costs $1+\alpha/2=1.75$ under the model that the key is uniformly random among the $n$ keys and the bucket position is uniform; the insertion-order argument of [](#thm-chain) gives the slightly weaker $1+(n-1)/(2m)=1+149/200=1.745$.
+:::
+
+**Problem 3 — Open addressing at load 0.8.** Under uniform hashing with $\alpha=0.8$, bound the expected probes for a miss and a hit.
+
+::: {.solution title="Solution"}
+Miss: $1/(1-0.8)=5$. Hit: $(1/0.8)\ln(1/0.2)=1.25\ln5\approx1.25\cdot1.6094=2.0118$. Both are conditional on uniform hashing; linear probing at this load is worse because of clustering.
+:::
+
+**Problem 4 — Deletion counterexample.** With $m=5$ and linear probing, insert $0,5,10$ and then delete $5$, marking the slot empty. Which live key becomes unreachable?
+
+::: {.solution title="Solution"}
+All three hash to slot $0$: the slots are $0\mapsto0$, $1\mapsto5$, $2\mapsto10$. Deleting $5$ at slot $1$ and setting it to empty makes a search for $10$ stop at slot $1$ and report absence. A tombstone at slot $1$ lets the search continue to slot $2$ and find $10$.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Load factor | $\alpha=n/m$. |
+| Pigeonhole | With $\lvert U\rvert>m$, some slot gets at least $\lceil\lvert U\rvert/m\rceil$ keys; collisions are unavoidable. |
+| Chaining miss | $1+\alpha$ expected comparisons under SUHA. |
+| Chaining hit | $1+\alpha/2$ expected under a uniform key; $1+(n-1)/(2m)$ from insertion order alone. |
+| Open addressing miss | $1/(1-\alpha)$ expected under uniform hashing. |
+| Open addressing hit | $\frac1\alpha\ln\frac1{1-\alpha}$ expected. |
+| Resizing | doubling with a fixed load threshold gives $O(1)$ amortised and fewer than $2n$ rehash moves. |
+| Deletion | tombstones preserve probe chains; rehash to remove them. |
+| CPython `dict` | insertion order is guaranteed since 3.7; average $O(1)$, worst case $O(n)$. |
+
+::: {.quiz title="Check: expected chaining"}
+```json
+{
+  "question": "A chaining table has load factor α = 2. What is the expected number of comparisons for an unsuccessful search under SUHA?",
+  "options": [
+    {"text": "3", "correct": true, "why": "1 + α = 3: one empty check plus the expected bucket length."},
+    {"text": "2", "correct": false, "why": "That is α alone; the terminating check adds one."},
+    {"text": "1.5", "correct": false, "why": "1 + α/2 is the successful-search bound, not the unsuccessful one."}
+  ],
+  "hint": "A miss scans the whole bucket, then checks for the end."
+}
+```
+:::
+
+::: {.quiz title="Check: tombstones"}
+```json
+{
+  "question": "Why can an open-addressing table not set a deleted slot to empty?",
+  "options": [
+    {"text": "A later lookup may stop at the empty slot and miss a key beyond it", "correct": true, "why": "The empty slot terminates the probe sequence, so keys inserted after the deleted one become unreachable."},
+    {"text": "The slot would be reused too quickly", "correct": false, "why": "Reuse is allowed; the problem is search termination and reachability."},
+    {"text": "It would change the hash of the deleted key", "correct": false, "why": "The hash function is unchanged; the probe sequence's occupancy pattern is what breaks."}
+  ],
+  "hint": "Consider three keys that all hash to the same slot."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Load factor?", "back": "α = n/m, live keys divided by slots."},
+    {"front": "Pigeonhole bound?", "back": "If |U| > m, some slot receives at least ⌈|U|/m⌉ keys; collisions are unavoidable."},
+    {"front": "Chaining miss expectation?", "back": "1 + α under simple uniform hashing."},
+    {"front": "Chaining hit expectation?", "back": "1 + α/2 for a uniform key; 1 + (n−1)/(2m) from insertion order alone."},
+    {"front": "Uniform-hashing miss expectation?", "back": "1/(1−α), proved by bounding P(T ≥ i+1) by α^i."},
+    {"front": "Uniform-hashing hit expectation?", "back": "(1/α) ln(1/(1−α)), from the harmonic sum over insertion loads."},
+    {"front": "Why tombstones?", "back": "An empty slot terminates a probe sequence; a tombstone preserves reachability while marking the slot reusable."},
+    {"front": "Cost of doubling?", "back": "O(1) amortised; total rehash moves fewer than 2n."}
+  ]
+}
+```
+:::
+

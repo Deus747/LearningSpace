@@ -1,0 +1,377 @@
+---
+title: "Control Flow, Functions and Scope"
+subtitle: "Name resolution, closures, argument binding and the call stack, with recursion depth and the interpreter's limit treated as measured quantities."
+description: "LEGB resolution, late binding, default-argument timing, call frames and the recursion limit, with proofs and a trace of stack depth."
+toc: true
+toc-depth: 2
+---
+
+A function call creates a frame, binds parameters to argument objects, and executes statements in a scope whose chain extends from the function's locals through enclosing functions to the module and the builtins. The rules are simple enough to state exactly, and they explain three recurring failures: a closure that captures a loop variable, a default argument that is evaluated once, and a recursion that exceeds a fixed interpreter limit. This page defines the scope chain and the call stack, proves the resolution and depth results, and checks them against measured interpreter behaviour. The object model and aliasing rules are assumed from [Objects, References and the Data Model](data-model.qmd); iterators and generators are treated separately in [Iterators, Generators and Comprehensions](iterators-and-generators.qmd).
+
+## Scope and name resolution {#scope}
+
+::: {.definition #def-scope title="Scope and binding"}
+A **scope** is a finite partial map from names to objects (or to cells that hold objects). A **binding** is an entry in that map. The **scope chain** of a function frame is the ordered list
+$$
+L \;\to\; E_1 \;\to\; \cdots \;\to\; E_k \;\to\; G \;\to\; B,
+$$
+where $L$ is the frame's local scope, $E_1,\dots,E_k$ are the local scopes of the enclosing function definitions from innermost to outermost, $G$ is the module global scope, and $B$ is the builtins scope. A name declared `global` in a function skips $L$ and the enclosing scopes for that name; a name declared `nonlocal` skips $L$ and resolves in the nearest enclosing function scope that binds it.
+:::
+
+::: {.theorem #thm-legb title="Resolution order"}
+For a name reference that is not declared `global` or `nonlocal`, evaluation returns the binding in the first scope of the chain that contains the name. If no scope contains it, evaluation raises `NameError`. Assignments in a function bind in the local scope unless a `global` or `nonlocal` declaration redirects them.
+
+::: {.proof}
+The compiler records each name as local, free (enclosing), global or builtin, and emits a lookup instruction for the appropriate scope. At run time the frame's local map is consulted first; a free variable is read from its cell, which is owned by the enclosing frame; a global is read from the module dictionary; a builtin is read from the builtins dictionary. The first map in that order that has an entry supplies the object, which is exactly the first-binding rule. Assignment writes to the map selected by the same declaration, so the binding rule and the lookup rule agree.
+:::
+:::
+
+Shadowing is the observable consequence: an inner binding hides an outer one for the duration of the inner scope, and the outer object is unchanged. A comprehension in Python 3 introduces its own function-like scope, so its loop variable does not leak into the enclosing scope; the iterable expression itself is evaluated in the enclosing scope before the comprehension scope is entered.
+
+::: {.example #ex-scope title="Two lookups in one snippet"}
+Consider
+```text
+x = "module"
+def outer():
+    x = "enclosing"
+    def inner():
+        return x
+    return inner
+```
+The scope chain of `inner` is `inner → outer → module → builtins`. For `x`, `inner` has no binding, `outer` binds `"enclosing"`, so the lookup stops there and returns `"enclosing"`. For `len`, `inner`, `outer` and `module` have no binding and `builtins` does, so the lookup performs four checks and returns the built-in function. If `outer` did not bind `x`, the same lookup would return `"module"`.
+:::
+
+:::: {.diagram #fig-scope module="dsa/python-foundations/scope-chain" title="Scope-chain resolver for nested-function snippets" height="560"}
+Choose a snippet and a name; each step checks one scope in the chain. The highlighted card is the scope being checked, `✓` marks the binding that stops the search, and `∅` marks a scope that was checked and missed. The readouts name the resolving scope and the kind of binding.
+
+::: {.fallback}
+For the closure snippet and the name `x`, the chain checks `inner()` (miss) then `outer()` (hit, local `x = "enclosing"`): two checks, resolved in the enclosing function. For `len`, all four scopes are checked and the binding is the builtin. For the late-binding snippet, `i` resolves in the closure cell and its value is `2`.
+:::
+::::
+
+## Closures and late binding {#closures}
+
+::: {.definition #def-closure title="Closure and cell"}
+A **closure** is a function object together with the cells of the free variables it references. A **cell** is a mutable one-slot container owned by the frame that created the variable; the function's code reads and writes the cell rather than copying its value. Two closures created in the same frame share the same cells.
+:::
+
+::: {.theorem #thm-late-binding title="Closures capture cells, not values"}
+Let a loop create functions that reference the loop variable `i` without binding it as a parameter or default. Every function refers to the same cell, and after the loop terminates the cell holds the final value. Calling any of the functions therefore returns that final value, not the value of `i` at the iteration in which the function was created. Binding `i` as a default argument creates a new binding in each function's defaults and returns the value at definition time.
+
+::: {.proof}
+The loop body creates a function object whose code reads `i` from the scope that owns it: a cell when the loop is inside a function, and the global name table when the loop is at module level. That scope has one binding for `i`, and the loop updates it on each iteration. All function objects created in the loop read the same binding, so after the loop every call reads the last stored value. A default argument is evaluated when the function object is created and stored in that function's defaults tuple; each iteration creates a distinct function object with its own defaults, so the default path has one value per function.
+:::
+:::
+
+The standard failure is `funcs = [lambda: i for i in range(3)]`; every call returns `2`. The fix is `funcs = [lambda i=i: i for i in range(3)]`, which binds each value at definition time, or `functools.partial(lambda i: i, i)`, which stores the argument in the partial object. The same mechanism explains why a closure over a mutable list sees later mutations: the cell holds the list identifier, not a snapshot of the list.
+
+## Argument binding {#arguments}
+
+::: {.definition #def-binding title="Parameter binding"}
+A call evaluates the callable and the argument expressions, then binds parameters in the order: positional parameters, keyword parameters, `*args` (a tuple of extra positional arguments), keyword-only parameters, and `**kwargs` (a dictionary of extra keyword arguments). Defaults fill omitted parameters. The default expressions were evaluated once, when the `def` statement executed, and the resulting objects are stored in the function object's defaults.
+:::
+
+Two consequences follow. First, a default is not re-evaluated per call, so a mutable default is shared; this is the same aliasing result as [](data-model.qmd#thm-default). Second, `*args` is a tuple and `**kwargs` is a dictionary created at the call, so their costs are proportional to the number of extra arguments, and mutating `kwargs` inside the function does not affect the caller's variables. Keyword-only parameters (after `*`) prevent positional misuse; positional-only parameters (before `/`) keep the parameter name out of the keyword interface.
+
+::: {.example #ex-args title="Defaults and extra arguments"}
+```text
+def f(a, b=2, *rest, scale=1, **options): ...
+f(1)                 -> a=1, b=2, rest=(), scale=1, options={}
+f(1, 3, 4, 5, scale=10, tag="x")
+                     -> a=1, b=3, rest=(4, 5), scale=10, options={"tag": "x"}
+```
+The default `2` is one object stored in `f.__defaults__`; every call that omits `b` binds that same object. The tuple `(4, 5)` and the dictionary `{"tag": "x"}` are fresh objects for this call.
+:::
+
+## The call stack {#call-stack}
+
+::: {.definition #def-frame title="Call frame and call stack"}
+A **call frame** holds the function's code position, its local bindings, its cell references, the operand stack and the return address. The **call stack** is the LIFO sequence of active frames. A call pushes a frame; a return pops the top frame and resumes the caller with the returned object. The **depth** is the number of active frames at a point in execution.
+:::
+
+::: {.theorem #thm-depth title="Depth of a linear recursion"}
+For the function
+```text
+def sum_to(n):
+    if n == 0:
+        return 0
+    return n + sum_to(n - 1)
+```
+the maximum call-stack depth during `sum_to(n)` is $n+1$ frames, and the number of calls is $n+1$. The returned value is $n(n+1)/2$.
+
+::: {.proof}
+By induction on $n$. For $n=0$ the call pushes one frame and returns without another call, so depth $1=0+1$ and calls $1$. For $n>0$, the call pushes one frame, then calls `sum_to(n-1)`; by the induction hypothesis that call reaches depth $n$ above the current frame, so the total maximum is $n+1$. It makes $n$ further calls, so the total is $n+1$. The returned value satisfies $S(n)=n+S(n-1)$ with $S(0)=0$, whose solution is $n(n+1)/2$ by the same induction.
+:::
+:::
+
+:::: {.diagram #fig-stack module="dsa/python-foundations/call-stack" title="Call stack of a recursive function, frame by frame" height="600"}
+Each step is one event: a call pushes a frame, a base case returns, or a suspended frame combines a returned value. The stack is drawn with the innermost frame first; the readouts give the current depth, the maximum depth reached, the number of calls and the most recent returned value.
+
+::: {.fallback}
+Default `sum_to(4)`: calls are `sum_to(4)`, `sum_to(3)`, `sum_to(2)`, `sum_to(1)`, `sum_to(0)`; the maximum depth is $5$ and the number of calls is $5$. The base case returns `0`, then the frames return `1`, `3`, `6` and `10`; the final result is `10 = 4·5/2`.
+:::
+::::
+
+## Recursion depth and the limit {#recursion-limit}
+
+CPython imposes a limit on the number of nested Python frames; `sys.getrecursionlimit()` returns the current value. The limit is a runtime parameter, not a language constant: it can be lowered or raised with `sys.setrecursionlimit`, and other implementations need not use the same number. A recursive function whose depth exceeds the limit raises `RecursionError`. The page reports the value only by querying it at run time; no default is assumed.
+
+::: {.proposition #prop-no-tco title="No tail-call elimination"}
+CPython does not eliminate tail calls. A call in tail position still pushes a frame and remains on the stack until it returns, so a tail-recursive definition has the same depth as the corresponding non-tail recursion.
+
+::: {.proof}
+The compiler emits a call instruction for a tail call exactly as for any other call; the frame's return address is needed to return the callee's value to the caller. After the callee returns, the caller still executes its return instruction and pops its own frame. No transformation rewrites the caller's frame into the callee's, so the stack grows by one frame per call.
+:::
+:::
+
+The practical consequence is that deep recursion must be converted to an explicit stack stored on the heap. The conversion preserves the order of work but moves the frames out of the interpreter's call stack, so the limit no longer applies. The space cost is the same in the worst case, $O(d)$ frames, but the constant and the limit are under program control.
+
+::: {.theorem #thm-explicit title="Explicit-stack simulation"}
+A recursive computation with maximum depth $d$ can be simulated by an iterative program that maintains an explicit stack of at most $d$ records. If each recursive call does a constant amount of work outside its children, the iterative program uses $O(d)$ auxiliary space and the same number of calls.
+
+::: {.proof}
+Push a record when the recursive function would push a frame, storing the arguments and the position in the function body; pop it when the function would return, restoring the caller's position. The explicit stack mirrors the interpreter's frame stack one-for-one, so its maximum size is $d$. The order of pushes and pops is identical, hence the work and the result are identical; only the storage location changes.
+:::
+:::
+
+## Implementation {#implementation}
+
+The block checks closure cells, late binding and its two fixes, default identity, argument packing, a measured recursion limit, and an explicit-stack version of the same recursion. The limit is set to a small value, exercised, and restored in a `finally` block.
+
+```python
+import functools
+import sys
+
+
+# A closure owns a cell; nonlocal writes that cell.
+def make_counter():
+    count = 0
+
+    def increment():
+        nonlocal count
+        count += 1
+        return count
+
+    return increment
+
+
+counter = make_counter()
+assert [counter(), counter(), counter()] == [1, 2, 3]
+assert counter() == 4
+
+# Late binding: every lambda shares the loop cell.
+funcs = [lambda: i for i in range(3)]
+assert [f() for f in funcs] == [2, 2, 2]
+
+fixed_default = [lambda i=i: i for i in range(3)]
+assert [f() for f in fixed_default] == [0, 1, 2]
+
+fixed_partial = [functools.partial(lambda i: i, i) for i in range(3)]
+assert [f() for f in fixed_partial] == [0, 1, 2]
+
+# Defaults are evaluated once and stored on the function object.
+def with_default(value, bucket=[]):
+    bucket.append(value)
+    return bucket
+
+
+first = with_default(1)
+second = with_default(2)
+assert first is second
+assert first is with_default.__defaults__[0]
+assert with_default.__defaults__[0] == [1, 2]
+
+
+def fresh(value, bucket=None):
+    if bucket is None:
+        bucket = []
+    bucket.append(value)
+    return bucket
+
+
+assert fresh(1) is not fresh(1)
+
+# *args is a tuple, **kwargs is a fresh dict.
+def pack(a, *rest, scale=1, **options):
+    return a, rest, scale, options
+
+
+a, rest, scale, options = pack(1, 2, 3, scale=10, tag="x")
+assert a == 1 and rest == (2, 3) and scale == 10 and options == {"tag": "x"}
+assert isinstance(rest, tuple) and isinstance(options, dict)
+
+# Measure the recursion limit instead of assuming it.
+old_limit = sys.getrecursionlimit()
+assert old_limit > 10
+
+
+def measure_depth(limit):
+    """Lower the limit temporarily, recurse until RecursionError, and restore it."""
+    previous = sys.getrecursionlimit()
+    sys.setrecursionlimit(limit)
+    depth = 0
+
+    def dive():
+        nonlocal depth
+        depth += 1
+        dive()
+
+    try:
+        dive()
+    except RecursionError:
+        pass
+    else:
+        raise AssertionError("the recursion limit was not reached")
+    finally:
+        sys.setrecursionlimit(previous)
+    return depth
+
+
+depth = measure_depth(80)
+assert 0 < depth <= 80, depth
+assert sys.getrecursionlimit() == old_limit
+
+
+# The same linear recursion with an explicit stack does not touch the limit.
+def sum_to_iterative(n):
+    stack = []
+    total = 0
+    while stack or n > 0:
+        if n > 0:
+            stack.append(n)
+            n -= 1
+        else:
+            total += stack.pop()
+    return total
+
+
+assert sum_to_iterative(4) == 10
+assert sum_to_iterative(100) == 5050
+assert sum_to_iterative(0) == 0
+assert sys.getrecursionlimit() == old_limit
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Late binding in a loop.** `[lambda: i for i in range(3)]` returns three functions that all read the same cell; every call returns `2`. Binding the value with a default or `functools.partial` fixes it, but a closure over a mutable object still sees later mutations of that object.
+:::
+
+::: {.pitfall}
+**Mutable default.** `def f(x, acc=[])` appends to one list across calls. The default is evaluated at definition, so the signature's apparent empty list is a single shared object. Use `None` and allocate inside the body.
+:::
+
+::: {.pitfall}
+**Assuming a recursion-limit value.** A hard-coded limit such as `1000` is not portable and can be lower in an embedded interpreter or already partly consumed by the caller. Query the limit, lower it only temporarily, and restore it in `finally`.
+:::
+
+::: {.pitfall}
+**Expecting tail-call optimisation.** A tail-recursive function still grows the stack in CPython. Rewriting the recursion as a loop with an explicit stack is the portable fix.
+:::
+
+::: {.pitfall}
+**Comprehension scope.** In Python 3 the loop variable of a comprehension is local to the comprehension and does not leak; code that reads `x` after `[x for x in xs]` raises `NameError`. In Python 2 the same code leaked the variable, so translated code can depend on the wrong behaviour.
+:::
+
+::: {.pitfall}
+**`nonlocal` without an enclosing binding.** `nonlocal x` requires an `x` in an enclosing function scope; a module global needs `global`. Using the wrong declaration raises `SyntaxError` at compile time.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Closure output.** Give the output of `[lambda: i for i in range(4)]` evaluated at the end and the output after replacing each lambda with `lambda i=i: i`. Explain the difference with [](#thm-late-binding).
+
+::: {.solution title="Solution"}
+The first list returns `[3, 3, 3, 3]`: one cell is shared and holds the last value. The second returns `[0, 1, 2, 3]`: each default is evaluated at function creation and stored in that function's defaults. The cell path reads after the loop; the default path reads a per-function value.
+:::
+
+**Problem 2 — Depth.** For the `sum_to` recurrence, give the depth and number of calls for `n = 7`, and the returned value. How many frames are active when the base case returns?
+
+::: {.solution title="Solution"}
+By [](#thm-depth), depth $=7+1=8$ and calls $=8$. The returned value is $7\cdot8/2=28$. At the moment the base case executes, all eight frames are active: `sum_to(7)` through `sum_to(0)`.
+:::
+
+**Problem 3 — Argument binding.** Give the values of `a`, `b`, `rest`, `scale` and `options` for `f(1, 3, 4, 5, scale=10, tag="x")` with the signature of [](#ex-args).
+
+::: {.solution title="Solution"}
+`a = 1`, `b = 3`, `rest = (4, 5)`, `scale = 10`, `options = {"tag": "x"}`. Positional arguments fill `a`, `b` and then `rest`; `scale` is keyword-only because it follows `*rest`; the remaining keyword goes into `**options`.
+:::
+
+**Problem 4 — Explicit stack.** Convert `factorial(n) = n · factorial(n-1)` with base `factorial(0) = 1` to an iterative function with an explicit stack, and give the stack contents for `n = 4` immediately before the first multiplication.
+
+::: {.solution title="Solution"}
+Push `4, 3, 2, 1` while decreasing; when `n` reaches `0`, start popping and multiplying into an accumulator initialised to `1`. Immediately before the first multiplication the stack is `[4, 3, 2, 1]` and the accumulator is `1`; the pops multiply `1·1`, then `2`, then `3`, then `4`, giving `24`.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Scope chain | local → enclosing (innermost first) → global → builtins. |
+| Lookup | First scope in the chain with a binding wins; absent everywhere is `NameError`. |
+| Closure | Function plus cells of its free variables; closures share cells. |
+| Late binding | Loop-created closures read the final cell value; defaults or `partial` bind per function. |
+| Defaults | Evaluated once at `def`; a mutable default is shared across calls. |
+| Arguments | Positional, keyword, `*args` tuple, keyword-only, `**kwargs` dict. |
+| Frame | Locals, cells, code position, operand stack, return address; calls push, returns pop. |
+| Linear recursion | `sum_to(n)` has depth and call count `n+1`; value `n(n+1)/2`. |
+| Limit | Query `sys.getrecursionlimit()`; CPython has no tail-call elimination; use an explicit stack for depth. |
+
+::: {.quiz title="Check: scope"}
+```json
+{
+  "question": "In the closure snippet, where does `inner` find `x` if `outer` binds `x = \"enclosing\"`?",
+  "options": [
+    {"text": "In `outer`'s enclosing-function scope", "correct": true, "why": "`inner` has no local `x`; the next scope in the chain is `outer`, which binds it."},
+    {"text": "In the module globals", "correct": false, "why": "The module is checked only after the enclosing function scopes."},
+    {"text": "In the builtins", "correct": false, "why": "Builtins are the last scope and do not contain `x`."}
+  ],
+  "hint": "The chain starts at the innermost function."
+}
+```
+:::
+
+::: {.quiz title="Check: late binding"}
+```json
+{
+  "question": "What does `[f() for f in [lambda: i for i in range(3)]]` return?",
+  "options": [
+    {"text": "`[2, 2, 2]`", "correct": true, "why": "All three lambdas share the loop cell, which holds 2 after the loop."},
+    {"text": "`[0, 1, 2]`", "correct": false, "why": "That requires a per-iteration binding such as `lambda i=i: i`."},
+    {"text": "`[3, 3, 3]`", "correct": false, "why": "`range(3)` ends at 2; the cell holds the last assigned value."}
+  ],
+  "hint": "The closure captures the cell, not a snapshot."
+}
+```
+:::
+
+::: {.quiz title="Check: recursion limit"}
+```json
+{
+  "question": "What is the maximum depth of `sum_to(5)` during the call, including the base case?",
+  "options": [
+    {"text": "6", "correct": true, "why": "Frames sum_to(5) through sum_to(0) are active at the base case."},
+    {"text": "5", "correct": false, "why": "That counts the non-base calls only; the base case adds a frame."},
+    {"text": "10", "correct": false, "why": "10 is the returned value, not the number of frames."}
+  ],
+  "hint": "The recurrence for depth is D(n) = D(n − 1) + 1 with D(0) = 1."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Order of name resolution?", "back": "Local, enclosing functions innermost to outermost, global, builtins."},
+    {"front": "What does a closure capture?", "back": "Cells for its free variables, not copies of their values."},
+    {"front": "Why do loop-created lambdas all return the last value?", "back": "They share one cell owned by the enclosing frame, and the loop updates that cell."},
+    {"front": "Fix for late binding?", "back": "Bind the value per function with a default argument (`lambda i=i: i`) or `functools.partial`."},
+    {"front": "When is a default argument evaluated?", "back": "Once, when the `def` statement executes; the object is stored in the function's defaults."},
+    {"front": "Depth of `sum_to(n)`?", "back": "n + 1 frames, including the base case; n + 1 calls; value n(n+1)/2."},
+    {"front": "Does CPython optimise tail calls?", "back": "No: a tail call still pushes a frame and returns through the caller."},
+    {"front": "How is deep recursion avoided?", "back": "Replace the interpreter stack with an explicit heap stack of O(d) records."}
+  ]
+}
+```
+:::

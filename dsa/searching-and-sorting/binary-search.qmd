@@ -1,0 +1,442 @@
+---
+title: "Binary Search"
+subtitle: "Half-open invariants for lower and upper bounds, comparison counting, and bisection on monotone predicates and real intervals."
+description: "Binary search derived from a loop invariant: lower_bound, upper_bound, membership, answer-space search and floating-point bisection, with exact comparison counts."
+toc: true
+toc-depth: 2
+---
+
+Binary search answers a query about a sorted sequence by discarding half of the remaining candidates per comparison. The mechanism is simple; the difficulty is the boundary convention. This page fixes one convention, the half-open interval $[lo, hi)$, derives every variant from a loop invariant, counts the comparisons exactly, and extends the same invariant to a monotone predicate on an integer answer space and to bisection on a real interval. The cost model is the comparison model: reading an array cell and comparing two values cost one unit each, and no other operation is counted. Familiarity with sorted arrays and with the definition of $O(\log n)$ from [](../analysis/asymptotic-notation.qmd) is assumed; the recurrence for the comparison count is a special case of the analysis in [](../analysis/recurrences.qmd). The Python `bisect` module is treated as the reference implementation of the same two bounds.
+
+## Definitions {#definitions}
+
+Throughout, $a$ is a sequence of $n$ values indexed $0,\dots,n-1$, sorted in nondecreasing order: $a_0\le a_1\le\cdots\le a_{n-1}$. A range is written $[lo,hi)$ and contains the indices $lo,lo+1,\dots,hi-1$; the empty range has $lo=hi$.
+
+::: {.definition #def-bounds title="Lower bound, upper bound and membership"}
+For a value $x$, the **lower bound** is
+$$
+\operatorname{lb}(a,x)=\min\{\,i\in\{0,\dots,n\}\;:\;a_j\ge x\ \text{for every }j\ge i\,\},
+$$
+with $\operatorname{lb}(a,x)=n$ when no element is at least $x$. Equivalently, it is the first index $i$ with $a_i\ge x$, or $n$ if none exists. The **upper bound** $\operatorname{ub}(a,x)$ is the first index with $a_i>x$, or $n$. **Membership** asks whether some index has $a_i=x$.
+:::
+
+Because $a$ is sorted, the predicate $a_i<x$ is true on a prefix and false afterwards, and $a_i\le x$ is true on a prefix and false afterwards. Both bounds therefore have the same shape: find the first index in a half-open interval at which a monotone predicate becomes false.
+
+::: {.definition #def-cost title="Comparison count"}
+A binary-search run performs one comparison per iteration: it reads $a_{mid}$ and compares it with $x$. The **comparison count** is the number of iterations, including the final iteration that makes the range empty. Assignments to $lo$, $hi$ and $mid$ are not counted. This is the standard comparison-model cost; it is also the count returned by the implementations below.
+:::
+
+::: {.definition #def-predicate title="Monotone predicate and the first-true problem"}
+Let $P$ be a predicate on the integers of a closed interval $[L,H]$. It is **monotone** if $P(i)$ false and $i<j$ imply $P(j)$ false; equivalently, the true values form a suffix. Given $P(L)$ false and $P(H)$ true, the **first-true problem** asks for the least $i\in[L,H]$ with $P(i)$ true.
+:::
+
+## The half-open invariant {#invariant}
+
+The lower-bound search keeps two indices $lo$ and $hi$ with $0\le lo\le hi\le n$. The invariant has two parts: every index below $lo$ is too small, and every index at or above $hi$ is not too small. The answer is the unique index that separates the two regions, and the loop shrinks the gap until the regions meet.
+
+::: {.theorem #thm-lower title="Lower-bound correctness"}
+Let $a$ be sorted and let $x$ be any value. The procedure
+
+```text
+lo, hi = 0, n
+while lo < hi:
+    mid = (lo + hi) // 2
+    if a[mid] < x: lo = mid + 1
+    else:          hi = mid
+return lo
+```
+
+returns $\operatorname{lb}(a,x)$. It terminates after at most $\lfloor\log_2 n\rfloor+1$ comparisons for $n\ge1$, and with no comparison for $n=0$.
+
+::: {.proof title="Proof by loop invariant"}
+Write $I$ for the conjunction of two statements at the start of every iteration:
+$$
+\text{(i) } a_j<x \text{ for all } 0\le j<lo,
+\qquad
+\text{(ii) } a_j\ge x \text{ for all } hi\le j<n.
+$$
+*Initialisation.* With $lo=0$ and $hi=n$, both ranges are empty, so $I$ holds vacuously.
+
+*Maintenance.* Let $m=\lfloor(lo+hi)/2\rfloor$, so $lo\le m<hi$. If $a_m<x$, then by sortedness every $j\le m$ has $a_j<x$; setting $lo=m+1$ preserves (i), and (ii) is untouched because $hi$ does not change. If $a_m\ge x$, then every $j\ge m$ has $a_j\ge x$; setting $hi=m$ preserves (ii), and (i) is untouched because $lo$ does not change.
+
+*Termination.* Each iteration strictly decreases $hi-lo$: if $a_m<x$ then the new length is $hi-m-1$, and if $a_m\ge x$ it is $m-lo$; both are at most $\lfloor(hi-lo)/2\rfloor$ and strictly smaller because $lo<hi$. Hence the loop ends with $lo=hi$.
+
+At termination, (i) says every index below $lo$ has value $<x$, and (ii) says every index at or above $lo$ has value $\ge x$. Therefore $lo$ is exactly the first index with $a_{lo}\ge x$, or $n$ if no such index exists; that is $\operatorname{lb}(a,x)$.
+
+*Comparison bound.* Let $m_0=n$ and let $m_{k+1}\le\lfloor m_k/2\rfloor$ be the length after $k$ iterations. After $k$ iterations $m_k\le\lfloor n/2^k\rfloor$. The loop stops as soon as $m_k=0$, and the least such $k$ is $\lfloor\log_2 n\rfloor+1$ for $n\ge1$; for $n=0$ it stops immediately with zero comparisons.
+:::
+:::
+
+The same invariant with the comparison $a_m\le x$ gives the upper bound: (i) becomes $a_j\le x$ below $lo$, and (ii) becomes $a_j>x$ at or above $hi$.
+
+::: {.proposition #prop-upper title="Upper bound and membership"}
+Replacing the test $a_{mid}<x$ by $a_{mid}\le x$ in [](#thm-lower) returns $\operatorname{ub}(a,x)$. Consequently $x$ occurs in $a$ exactly when $\operatorname{lb}(a,x)<n$ and $a_{\operatorname{lb}(a,x)}=x$, and the number of occurrences of $x$ is $\operatorname{ub}(a,x)-\operatorname{lb}(a,x)$.
+
+::: {.proof title="Proof"}
+The upper-bound invariant is $a_j\le x$ for $j<lo$ and $a_j>x$ for $j\ge hi$. The maintenance argument is the same with $\le$ in place of $<$, and at termination $lo$ is the first index whose value exceeds $x$. If $x$ occurs, its first occurrence is at $\operatorname{lb}(a,x)$ and the elements equal to $x$ form the contiguous block from $\operatorname{lb}(a,x)$ to $\operatorname{ub}(a,x)-1$; otherwise the two bounds coincide and the block is empty.
+:::
+:::
+
+A comparison-based search has no better worst case than the bound above up to a constant: there are $n+1$ possible answers ($n$ positions plus "absent"), and a comparison has two outcomes.
+
+::: {.proposition #prop-search-lower title="Decision-tree lower bound for searching"}
+Any comparison-based algorithm that determines the lower bound of $x$ in a sorted array of length $n$ performs at least $\lceil\log_2(n+1)\rceil$ comparisons in the worst case.
+
+::: {.proof title="Proof"}
+Fix the array and consider the algorithm's decision tree on all $n+1$ possible insertion positions of $x$ (including the two ends). A leaf is labelled by the answer. Two different answers must reach different leaves: if two inputs with different lower bounds followed the same comparison outcomes, the algorithm would return the same index for both, which is wrong for at least one. A binary tree of height $h$ has at most $2^h$ leaves, so $2^h\ge n+1$, hence $h\ge\lceil\log_2(n+1)\rceil$.
+:::
+:::
+
+For $n=10$ this lower bound is $\lceil\log_2 11\rceil=4$, and [](#thm-lower) uses at most $\lfloor\log_2 10\rfloor+1=4$. On lengths that are one less than a power of two the two bounds coincide; otherwise they differ by at most one.
+
+### Off-by-one analysis {#off-by-one}
+
+Three conventions appear in practice. They are all correct if the invariant is stated with the same convention; mixing them produces the classic failures.
+
+| Interval | Initial values | Loop condition | Update when $a_m<x$ | Update otherwise | Returns |
+|:--|:--|:--|:--|:--|:--|
+| Half-open $[lo,hi)$ | $0,n$ | $lo<hi$ | $lo=m+1$ | $hi=m$ | $lo$ |
+| Closed $[lo,hi]$ | $0,n-1$ | $lo\le hi$ | $lo=m+1$ | $hi=m-1$ | $lo$ (insertion point) |
+| Half-open, upper bound | $0,n$ | $lo<hi$ | $lo=m+1$ if $a_m\le x$ | $hi=m$ | $lo$ |
+
+The closed-interval form must handle $n=0$, where the initial $hi=-1$ makes the loop body unreachable and the returned insertion point $0$ is still correct. The half-open form needs no special case for the empty array: the range is already empty and the loop is skipped. Mixing the closed update $hi=m-1$ with the half-open condition $lo<hi$ loses the candidate at $m$ when $a_m\ge x$ and can return an index one too small.
+
+:::: {.diagram #fig-bsearch module="dsa/searching-and-sorting/binary-search-stepper" title="Binary search on a sorted array with duplicates" height="640"}
+The default array is $[1,3,3,5,8,8,8,10,12,15]$ and the query is the lower bound of $8$. Cells outside $[lo,hi)$ are dashed and faded; the midpoint is marked and carries the comparison symbol; the answer cell is green with a check. The readouts give the exact comparison count. The array and target are editable up to 16 integers; a non-sorted input is rejected with a visible message.
+
+::: {.fallback}
+For $[1,3,3,5,8,8,8,10,12,15]$ and $x=8$, the lower bound is index $4$. The ranges are $[0,10)\to[0,5)\to[3,5)\to[3,4)\to[4,4)$, with midpoints $5,2,4,3$ and four comparisons. The upper bound is index $7$ after four comparisons; $x=9$ has lower bound $7$ and is absent.
+:::
+::::
+
+## Worked example {#worked-example}
+
+Take $a=(1,3,3,5,8,8,8,10,12,15)$, $n=10$.
+
+**Lower bound of $8$.** Initially $[0,10)$.
+
+| Step | $lo$ | $hi$ | $mid$ | $a_{mid}$ | Decision | New range |
+|:--|--:|--:|--:|--:|:--|:--|
+| 1 | 0 | 10 | 5 | 8 | $8\ge 8$, keep $5$ as candidate | $[0,5)$ |
+| 2 | 0 | 5 | 2 | 3 | $3<8$, discard through $2$ | $[3,5)$ |
+| 3 | 3 | 5 | 4 | 8 | $8\ge 8$ | $[3,4)$ |
+| 4 | 3 | 4 | 3 | 5 | $5<8$ | $[4,4)$ |
+
+The loop ends with $lo=hi=4$, so $\operatorname{lb}(a,8)=4$; the element $8$ first occurs at index $4$, and the count of comparisons is $4=\lfloor\log_2 10\rfloor+1$.
+
+**Upper bound of $8$.** The first three steps give $[0,10)\to[6,10)\to[6,8)\to[6,7)$ after comparing $a_5=8\le8$, $a_8=12>8$, $a_7=10>8$; the fourth compares $a_6=8\le8$ and moves to $[7,7)$. Thus $\operatorname{ub}(a,8)=7$ and the multiplicity is $7-4=3$.
+
+**Absent value.** For $x=9$ the comparisons are $a_5=8<9$, $a_8=12\ge9$, $a_7=10\ge9$, $a_6=8<9$, ending at $[7,7)$: the insertion point is $7$, and $a_7=10\neq9$.
+
+## Searching an answer space {#answer-space}
+
+When the candidates are the integers of an interval and the predicate is monotone, the same halving argument applies without an array. The interval is closed, $[lo,hi]$, because both endpoints are candidate answers; the sentinel $hi$ is required to be true.
+
+::: {.theorem #thm-first-true title="First-true correctness"}
+Let $P$ be monotone on $[L,H]$ with $P(L)$ false and $P(H)$ true. The procedure
+
+```text
+lo, hi = L, H
+while lo < hi:
+    mid = (lo + hi) // 2
+    if P(mid): hi = mid
+    else:      lo = mid + 1
+return lo
+```
+
+returns the least $i$ with $P(i)$ true, using at most $\lceil\log_2(H-L+1)\rceil$ evaluations of $P$.
+
+::: {.proof title="Proof"}
+Maintain the invariant: $P(j)$ is false for every $j<lo$ that has been excluded, and the answer lies in $[lo,hi]$. Initially the answer lies in $[L,H]$ by hypothesis. If $P(mid)$ is true, monotonicity makes every $j\ge mid$ a candidate no earlier than $mid$, so the answer lies in $[lo,mid]$; if $P(mid)$ is false, no $j\le mid$ can be the first true value, so the answer lies in $[mid+1,hi]$. The interval length strictly decreases, so the loop terminates with $lo=hi$, which must be the answer. The length after $k$ evaluations is at most $\lceil m/2^k\rceil$ for the current $m=hi-lo+1$; it reaches $1$ after $\lceil\log_2 m\rceil$ evaluations. The initial length is $H-L+1$.
+:::
+:::
+
+The bound depends on the width of the answer interval, not on any input size $n$. This is what makes answer-space search useful when the predicate is expensive and the range is small, and it is why a tighter sentinel reduces the evaluation count even when both sentinels are true.
+
+:::: {.diagram #fig-predicate module="dsa/searching-and-sorting/predicate-search" title="Bisection on a monotone predicate" height="620"}
+The default predicate is $P(n): n^2\ge 50$ on $n=0,\dots,20$. The strip marks the midpoint being evaluated, the current bracket, and—once the run ends—every value below the answer as false (dashed) and every value at or above it as true (green). A second preset searches the first prefix index whose cumulative sum reaches a target. The target is bounded and an out-of-range target is rejected visibly.
+
+::: {.fallback}
+For $P(n):n^2\ge 50$ on $[0,20]$, the midpoints are $10,5,8,7$: $P(10)$ and $P(8)$ are true, $P(5)$ and $P(7)$ are false. The first true value is $n=8$ after four evaluations. On the smaller domain $[0,10]$ the same answer costs three evaluations.
+:::
+::::
+
+### Floating-point bisection {#float-bisection}
+
+For a continuous monotone function $f$ with $f(lo)\le0<f(hi)$, bisection maintains the bracket and halves its width. After $k$ iterations the width is $(hi-lo)/2^k$, so reaching width at most $\epsilon$ takes
+
+$$
+k=\left\lceil\log_2\frac{hi-lo}{\epsilon}\right\rceil
+$$
+
+iterations. This is a bound on the bracket, not on the distance from the returned point to the exact root: the returned midpoint can be up to half the final bracket away from the root, and floating-point rounding changes the bracket by at most one unit in the last place per evaluation. A stopping rule based on $f(mid)=0$ is unsafe for functions that never attain zero in floating point; the width rule is deterministic.
+
+::: {.example #ex-float title="Bisecting \(\sqrt2\)"}
+On $[1,2]$ with $\epsilon=10^{-3}$, the bound is $\lceil\log_2(1/10^{-3})\rceil=\lceil9.966\rceil=10$ iterations. The final bracket has width $2^{-10}=0.0009765625\le10^{-3}$, and its midpoint differs from $\sqrt2=1.41421356\ldots$ by at most $0.00048828125$.
+:::
+
+## Implementation {#implementation}
+
+The reference implementation uses one helper for each bound and an instrumented copy for counting. The randomized checks compare against `bisect` and against linear oracles; the predicate and floating-point checks assert the exact values derived above.
+
+```python
+import math
+import random
+from bisect import bisect_left, bisect_right
+
+
+def lower_bound(a, x):
+    """Return the first index i with a[i] >= x, or len(a)."""
+    lo, hi = 0, len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] < x:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def upper_bound(a, x):
+    """Return the first index i with a[i] > x, or len(a)."""
+    lo, hi = 0, len(a)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if a[mid] <= x:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def lower_bound_count(a, x):
+    """lower_bound plus the number of array comparisons."""
+    lo, hi, comparisons = 0, len(a), 0
+    while lo < hi:
+        mid = (lo + hi) // 2
+        comparisons += 1
+        if a[mid] < x:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo, comparisons
+
+
+def first_true(lo, hi, pred):
+    """Least i in [lo, hi] with pred(i), given pred(hi) and monotonicity."""
+    assert pred(hi), "the sentinel must be true"
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if pred(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def first_true_count(lo, hi, pred):
+    """first_true plus the number of predicate evaluations."""
+    assert pred(hi)
+    evaluations = 0
+    while lo < hi:
+        mid = (lo + hi) // 2
+        evaluations += 1
+        if pred(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo, evaluations
+
+
+def bisect_float(lo, hi, target, eps):
+    """Bisect x*x = target on a bracket with lo*lo <= target < hi*hi."""
+    steps = 0
+    while hi - lo > eps:
+        mid = (lo + hi) / 2
+        if mid * mid < target:
+            lo = mid
+        else:
+            hi = mid
+        steps += 1
+    return (lo + hi) / 2, steps
+
+
+# --- exact worked example ---------------------------------------------------------
+a = [1, 3, 3, 5, 8, 8, 8, 10, 12, 15]
+assert lower_bound(a, 8) == 4 and upper_bound(a, 8) == 7
+assert upper_bound(a, 8) - lower_bound(a, 8) == 3
+assert lower_bound(a, 9) == 7 and a[7] != 9
+assert lower_bound_count(a, 8) == (4, 4)
+assert lower_bound(a, 0) == 0 and upper_bound(a, 99) == len(a)
+assert lower_bound([], 5) == 0 and upper_bound([], 5) == 0
+
+# --- randomized comparison with the bisect module and linear oracles ---------------
+rng = random.Random(20240517)
+for _ in range(500):
+    n = rng.randrange(0, 25)
+    values = sorted(rng.randrange(-4, 8) for _ in range(n))
+    x = rng.randrange(-5, 9)
+    assert lower_bound(values, x) == bisect_left(values, x)
+    assert upper_bound(values, x) == bisect_right(values, x)
+    linear_lb = next((i for i, v in enumerate(values) if v >= x), n)
+    linear_ub = next((i for i, v in enumerate(values) if v > x), n)
+    assert lower_bound(values, x) == linear_lb
+    assert upper_bound(values, x) == linear_ub
+
+# --- the worst-case comparison bound ----------------------------------------------
+for n in range(1, 129):
+    bound = math.floor(math.log2(n)) + 1
+    zeros = [0] * n
+    for x in (-1, 0, 1):
+        index, comparisons = lower_bound_count(zeros, x)
+        assert index in (0, n)
+        assert comparisons <= bound, (n, x, comparisons, bound)
+
+# --- answer-space search ----------------------------------------------------------
+assert first_true(0, 10, lambda m: m * m >= 50) == 8
+assert first_true_count(0, 10, lambda m: m * m >= 50) == (8, 3)
+assert first_true(0, 20, lambda m: m * m >= 50) == 8
+assert first_true_count(0, 20, lambda m: m * m >= 50) == (8, 4)
+# 13*14/2 = 91 < 100 <= 105 = 14*15/2.
+assert first_true(0, 20, lambda m: m * (m + 1) // 2 >= 100) == 14
+# first bad version: 1..100, version 37 is the first bad one.
+assert first_true(1, 100, lambda v: v >= 37) == 37
+
+# --- floating-point bisection -----------------------------------------------------
+root, steps = bisect_float(1.0, 2.0, 2.0, 1e-3)
+assert steps == 10
+assert abs(root - math.sqrt(2.0)) <= 0.00048828125
+assert bisect_float(1.0, 2.0, 2.0, 1e-6)[1] == 20
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Comparisons | Extra space | Requires |
+|:--|:--|:--|:--|
+| Linear scan | $\Theta(n)$ | $O(1)$ | sorted or unsorted |
+| `lower_bound` / `upper_bound` | $\Theta(\log n)$ (at most $\lfloor\log_2 n\rfloor+1$) | $O(1)$ | sorted array, random access |
+| Membership | $\Theta(\log n)$ | $O(1)$ | sorted array |
+| `bisect_left` / `bisect_right` | $\Theta(\log n)$ | $O(1)$ | sorted list; implemented in C |
+| Answer-space search | $\Theta(\log(H-L+1))$ predicate evaluations | $O(1)$ | monotone predicate, true sentinel |
+
+The $\Theta(\log n)$ upper bound is tight in the comparison model by [](#prop-search-lower). On a linked list, reaching the midpoint costs $\Theta(n)$, so binary search degrades to linear time unless the structure supports $O(1)$ indexing. The `bisect` functions return an insertion point rather than a found/not-found flag; membership is the additional check $i<n$ and $a_i=x$.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Unsorted input.** On $a=(1,9,2,8,3,7)$ and $x=7$, `lower_bound` compares $a_3=8\ge7$ and discards indices $4,5$, where the value $7$ actually is. Binary search requires the nondecreasing precondition; a single inversion can hide the answer.
+:::
+
+::: {.pitfall}
+**Using membership where a bound is required.** In $[1,3,3,5,8,8,8]$, a membership search for $8$ may stop at index $4$, $5$ or $6$ depending on the midpoint sequence. The count of occurrences and the insertion point require lower and upper bounds; stopping at the first equality is not enough.
+:::
+
+::: {.pitfall}
+**Mixing interval conventions.** With the half-open range $[0,n)$ but the closed-interval update $hi=mid-1$ when $a_{mid}\ge x$, the candidate at $mid$ is discarded. For $[1,3]$ and $x=3$: $mid=0$, $a_0=1<3$ gives $lo=1$; $mid=1$, $a_1=3\ge3$ gives $hi=0$, and the loop returns $0$ instead of $1$.
+:::
+
+::: {.pitfall}
+**A non-monotone predicate.** The first-true procedure assumes that once $P$ becomes true it stays true. For $P(n)=n$ even on $[0,10]$, $P(10)$ is true but the returned index is $0$ or another even number depending on the path, and values after the answer may be false.
+:::
+
+::: {.pitfall}
+**Floating-point stopping on equality.** For a function whose root is irrational, `f(mid) == 0` may never hold, and the loop relying on it does not terminate. The width rule of [floating-point bisection](#float-bisection) always terminates. Conversely, a width rule with $\epsilon$ below the spacing of floats can stall when $lo$ and $hi$ become adjacent representable numbers; the loop condition should include that case.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Trace a lower bound.** For $a=(1,3,3,5,8,8,8,10,12,15)$, trace the lower bound of $5$ and give the comparison count.
+
+::: {.solution title="Solution"}
+$[0,10)$: $mid=5$, $a_5=8\ge5$, so $[0,5)$. $mid=2$, $a_2=3<5$, so $[3,5)$. $mid=4$, $a_4=8\ge5$, so $[3,4)$. $mid=3$, $a_3=5\ge5$, so $[3,3)$. The answer is $3$ after four comparisons. The element $5$ occurs once, at index $3$.
+:::
+
+**Problem 2 — First prefix index.** For the prefix sums $(4,11,13,22,27,28)$, find the least index $i$ with prefix sum at least $15$, using the first-true procedure on $[0,5]$.
+
+::: {.solution title="Solution"}
+$P(5)=28\ge15$ is the true sentinel. $mid=2$: $P(2)=13<15$, so $[3,5]$. $mid=4$: $P(4)=27\ge15$, so $[3,4]$. $mid=3$: $P(3)=22\ge15$, so $[3,3]$. The answer is index $3$ after three evaluations; the prefix through index $2$ is $13$ and through index $3$ is $22$.
+:::
+
+**Problem 3 — First bad version.** There are $100$ versions, versions before $37$ are good, and version $37$ and later are bad. Trace the first-true search on $[1,100]$ and give the number of predicate evaluations.
+
+::: {.solution title="Solution"}
+$[1,100]$: $mid=50$ bad, $[1,50]$. $mid=25$ good, $[26,50]$. $mid=38$ bad, $[26,38]$. $mid=32$ good, $[33,38]$. $mid=35$ good, $[36,38]$. $mid=37$ bad, $[36,37]$. $mid=36$ good, $[37,37]$. The answer is $37$ after seven evaluations. The crude bound is $\lceil\log_2 100\rceil=7$, so this trace attains it.
+:::
+
+**Problem 4 — Why Python does not overflow.** Explain why `(lo + hi) // 2` is safe in Python but the same expression can overflow in a language with fixed-width signed integers, and give the standard repair.
+
+::: {.solution title="Solution"}
+Python integers have arbitrary precision, so the sum is exact for every representable $lo,hi$. In a 32-bit signed type, $lo+hi$ can exceed $2^{31}-1$ even when both indices fit, producing a negative midpoint and an out-of-range access. The repair is `lo + (hi - lo) // 2`, which never exceeds $hi$ and is therefore representable whenever $hi$ is. The half-open invariant does not change.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Invariant | For the lower bound: $a_j<x$ below $lo$ and $a_j\ge x$ at or above $hi$. |
+| Update | If $a_{mid}<x$ then $lo=mid+1$; otherwise $hi=mid$. |
+| Answer | $lo=hi$ is the first index with $a_i\ge x$, or $n$. |
+| Upper bound | Replace $<$ by $\le$: first index with $a_i>x$. |
+| Count | At most $\lfloor\log_2 n\rfloor+1$ comparisons; at least $\lceil\log_2(n+1)\rceil$ in the worst case. |
+| Duplicates | Multiplicity is $\operatorname{ub}(a,x)-\operatorname{lb}(a,x)$; membership alone is insufficient. |
+| Answer space | Closed $[lo,hi]$, true sentinel at $hi$, at most $\lceil\log_2(H-L+1)\rceil$ evaluations. |
+| Floating point | Stop when $hi-lo\le\epsilon$; $k=\lceil\log_2((hi-lo)/\epsilon)\rceil$ iterations. |
+
+::: {.quiz title="Check: the update"}
+```json
+{
+  "question": "In the half-open lower-bound loop, a[mid] >= x. Which update preserves the invariant?",
+  "options": [
+    {"text": "hi = mid", "correct": true, "why": "Indices at or above mid are all >= x, and mid remains a candidate for the first such index."},
+    {"text": "hi = mid - 1", "correct": false, "why": "This discards mid, which may be the answer; for [1,3] and x=3 it returns 0."},
+    {"text": "lo = mid + 1", "correct": false, "why": "This moves in the wrong direction: the answer cannot be below a value that is already >= x."}
+  ],
+  "hint": "The new range must still contain the first index whose value is at least x."
+}
+```
+:::
+
+::: {.quiz title="Check: comparison count"}
+```json
+{
+  "question": "What is the worst-case comparison count of the half-open lower bound for n = 16?",
+  "options": [
+    {"text": "5", "correct": true, "why": "floor(log2 16) + 1 = 4 + 1 = 5."},
+    {"text": "4", "correct": false, "why": "Four comparisons leave a range of length 1, which still needs one more comparison to empty it."},
+    {"text": "16", "correct": false, "why": "That is the cost of a linear scan, not of halving."}
+  ],
+  "hint": "Count the iterations needed to reduce 16 to 0 by repeated floor halving."
+}
+```
+:::
+
+::: {.quiz title="Check: answer space"}
+```json
+{
+  "question": "A monotone predicate is searched on the integer interval [0, 1000] with a true sentinel at 1000. What is the maximum number of evaluations?",
+  "options": [
+    {"text": "10", "correct": true, "why": "ceil(log2(1001)) = 10; 2^9 = 512 < 1001 <= 1024 = 2^10."},
+    {"text": "9", "correct": false, "why": "Nine evaluations distinguish at most 512 outcomes, fewer than the 1001 candidates."},
+    {"text": "1000", "correct": false, "why": "That is a linear scan over the answer space."}
+  ],
+  "hint": "The bound uses the number of candidate integers, H - L + 1."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "State the lower-bound invariant.", "back": "a[j] < x for j < lo; a[j] >= x for j >= hi; the answer lies in [lo, hi]."},
+    {"front": "Which update follows a[mid] < x?", "back": "lo = mid + 1, because mid and everything left of it are too small."},
+    {"front": "Which update follows a[mid] >= x?", "back": "hi = mid, keeping mid as a candidate for the first index at or above x."},
+    {"front": "Worst-case comparison count of lower_bound?", "back": "floor(log2 n) + 1 for n >= 1, and 0 for n = 0."},
+    {"front": "How is the multiplicity of x computed?", "back": "upper_bound(a, x) - lower_bound(a, x); the equal values form one contiguous block."},
+    {"front": "What does answer-space search require?", "back": "A monotone predicate on an integer interval and a true sentinel at the high endpoint."},
+    {"front": "Floating bisection stopping rule?", "back": "Stop when hi - lo <= epsilon; the iteration count is ceil(log2((hi - lo) / epsilon))."},
+    {"front": "Why is a[mid] == x not enough for a lower bound?", "back": "Equal values may occur earlier; only the invariant identifies the first one."}
+  ]
+}
+```
+:::

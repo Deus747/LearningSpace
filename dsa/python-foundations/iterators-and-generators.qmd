@@ -1,0 +1,401 @@
+---
+title: "Iterators, Generators and Comprehensions"
+subtitle: "The iteration protocol as a three-state machine, generators as suspended frames, and the memory cost of lazy versus materialised pipelines."
+description: "Iterable versus iterator, the __iter__/__next__/StopIteration protocol, generator suspension and resumption, comprehension scope and itertools."
+toc: true
+toc-depth: 2
+---
+
+A `for` loop does not know about lists, files or ranges: it knows one protocol. An iterable produces an iterator, an iterator produces successive values and signals exhaustion with `StopIteration`. Generators implement that protocol by suspending a function frame at each `yield` and resuming it on the next request. This page defines the protocol, proves its laws and the generator state-machine correspondence, derives the memory difference between lazy and materialised pipelines, and records the scope rule for comprehensions. The object and call-frame models are assumed from [Objects, References and the Data Model](data-model.qmd) and [Control Flow, Functions and Scope](control-flow-and-functions.qmd).
+
+## Iterables and iterators {#protocol}
+
+::: {.definition #def-iterable title="Iterable and iterator"}
+An **iterable** is an object whose type defines `__iter__`, or an object whose type defines `__getitem__` with integer indices (the sequence protocol). An **iterator** is an object whose type defines `__next__` and whose `__iter__` returns itself. `iter(x)` calls `x.__iter__()` when present; otherwise, for the sequence protocol, it returns an iterator that calls `x[0]`, `x[1]`, … until `IndexError`. `next(it)` calls `it.__next__()`; exhaustion is signalled by raising `StopIteration`.
+:::
+
+::: {.definition #def-iterator-state title="Iterator state machine"}
+An iterator has three observable states. **Fresh**: no value has been produced. **Running**: at least one value has been produced and the iterator has not signalled exhaustion. **Exhausted**: `StopIteration` has been raised. The transition on `next` is: fresh $\to$ running with the first value, running $\to$ running with the next value, and running $\to$ exhausted with `StopIteration`. The exhausted state is absorbing: every later `next` raises `StopIteration` again. For an empty iterator the first `next` goes directly from fresh to exhausted.
+:::
+
+::: {.example #ex-iterator-trace title="Exact trace of three next calls"}
+For `values = [10, 20]` and `it = iter(values)`, the state and result of each call are:
+
+| call | state after | returned | remaining |
+|:--|:--|:--|--:|
+| initial | fresh | — | 2 |
+| `next(it)` | running | `10` | 1 |
+| `next(it)` | running | `20` | 0 |
+| `next(it)` | exhausted | raises `StopIteration` | 0 |
+| `next(it)` again | exhausted | raises `StopIteration` | 0 |
+
+The fourth call is the transition to exhaustion; the fifth shows that the exhausted state is absorbing. The `for` desugaring stops at the fourth call and never performs the fifth.
+:::
+
+::: {.theorem #thm-iter-laws title="Protocol laws"}
+For an iterator $it$: `iter(it) is it`. For an iterable $x$, the object returned by `iter(x)` is an iterator, and repeated `next` calls on it produce the elements in the iterable's iteration order followed by `StopIteration`. The `for` statement
+```text
+for value in x:
+    body(value)
+```
+is equivalent to
+```text
+it = iter(x)
+while True:
+    try:
+        value = next(it)
+    except StopIteration:
+        break
+    body(value)
+```
+up to the handling of `break`, `continue` and the loop's `else` clause.
+
+::: {.proof}
+The `for` statement evaluates `iter(x)` once, then calls `next` before each iteration. `StopIteration` terminates the loop; any other exception propagates. The bytecode for the loop is the same protocol expressed with `FOR_ITER`, which calls the iterator's `__next__` and jumps to the loop exit on `StopIteration`. An iterator's `__iter__` returns `self` by the definition of iterator, so `iter(it) is it`. The exhausted state is absorbing because `__next__` has no transition out of it: a conforming implementation raises again.
+:::
+:::
+
+A generator is an iterator, and a generator function is a function whose body contains `yield`; calling it does not execute the body. The generator object implements `__iter__` and `__next__`, so it can be used anywhere an iterator is expected. A list is iterable but not an iterator: `iter(list)` returns a new list iterator each time, and the list itself has no `__next__`.
+
+:::: {.diagram #fig-iterator module="dsa/python-foundations/iterator-protocol" title="Iterator state across repeated next() calls" height="520"}
+The values are a fixed preset or an edited list of at most eight integers. Each step is one `next` call; the current element is marked `▶`, consumed elements `✓`, and the exhausted frame adds the `StopIteration` marker. The readouts track the call count, the state and the number of elements remaining.
+
+::: {.fallback}
+Default values `[10, 20, 30]`: `iter(values)` is fresh; `next` returns `10`, then `20`, then `30`; the fourth call raises `StopIteration`. At that point the call count is `4`, the state is `exhausted`, and the remaining count is `0`. For the empty preset, the first `next` already raises `StopIteration`.
+:::
+::::
+
+## The protocol laws {#laws}
+
+The laws are small but they rule out several common implementations. An object that defines `__getitem__` but not `__iter__` is iterable through the sequence protocol; the fallback calls `__getitem__(0)`, `__getitem__(1)`, and so on, and stops only on `IndexError`. If `__getitem__` never raises `IndexError`, the loop never terminates. An object that defines `__iter__` but returns something that is not an iterator fails at the first `next`. An iterator whose `__iter__` returns a fresh iterator instead of `self` violates `iter(it) is it` and can make `for` loops restart unexpectedly.
+
+::: {.proposition #prop-single-pass title="Iterators are single-pass"}
+An iterator has one position. Consuming it in one loop leaves it exhausted for every later loop. An iterable such as a list can produce a fresh iterator on each `iter` call, which is why a list can be traversed repeatedly while a generator cannot.
+
+::: {.proof}
+The iterator's state is stored in the object (or in the generator frame). `next` advances that state; `iter(it)` returns the same object by [](#thm-iter-laws), so a second loop starts from the current state, not from the beginning. A list's `__iter__` allocates a new iterator each time, so its position is per-iterator and the list itself is unchanged.
+:::
+:::
+
+## Generators {#generators}
+
+::: {.definition #def-generator title="Generator and suspension"}
+A **generator function** is a function whose body contains `yield`. Calling it returns a **generator object** without executing the body. Each `next` resumes the generator at its saved instruction pointer with its local frame intact, runs until the next `yield` (returning the yielded value) or until the function returns (raising `StopIteration`). A `yield from iterable` delegates to a sub-iterator and forwards its values and its final `StopIteration` value.
+:::
+
+::: {.theorem #thm-generator-machine title="Generators are resumable state machines"}
+A generator is equivalent to a state machine whose state is (instruction pointer, local bindings, evaluation stack). A `yield` transition returns the yielded object and leaves the state otherwise unchanged; the next `next` call resumes from the instruction after the yield with the same locals. The sequence of yielded values is the sequence the equivalent eager function would produce, and the generator raises `StopIteration` exactly when the body returns.
+
+::: {.proof}
+By induction on the number of suspensions. At creation the frame is at the first instruction and no body statement has run. A resume executes statements until a `yield`; the yield records the return value and the current instruction pointer and locals, then returns to the caller. The next resume starts at the recorded pointer with the recorded locals, so execution continues exactly where it stopped. When the body reaches a `return` or falls off the end, the generator raises `StopIteration`, optionally carrying the return value. The eager function executes the same statements in the same order, so the yielded sequence and the final result agree.
+:::
+:::
+
+The state is observable through `inspect.getgeneratorstate`: `GEN_CREATED`, `GEN_RUNNING`, `GEN_SUSPENDED`, `GEN_CLOSED`. The `send` method resumes with a value that becomes the result of the suspended `yield` expression; `throw` raises an exception at the suspension point; `close` raises `GeneratorExit` there. These are the same state machine with an input channel at the yield.
+
+:::: {.diagram #fig-generator module="dsa/python-foundations/generator-resume" title="A generator suspending at yield and resuming with its locals" height="600"}
+The source is `running_sum(n)`, which accumulates `1 + 2 + … + i` and yields the running total. The highlighted line is the line executing in the resumed frame; the chips show the locals that survive the suspension. The slider changes `n` from 0 to 8.
+
+::: {.fallback}
+For `n = 3`, the generator is created without running; the resumptions yield `1`, `3`, `6`. After the third yield the frame is suspended with `i = 3` and `total = 6`; the next resume ends the loop and raises `StopIteration`. The yielded sequence is exactly the prefix sums of `1, 2, 3`.
+:::
+::::
+
+## Laziness and memory {#laziness}
+
+::: {.theorem #thm-lazy-memory title="Lazy pipelines use O(k) live state"}
+Consider a pipeline of $k$ generator stages, each consuming one item and yielding one item, over an input of $n$ items. At any moment the live generator state is $O(k)$: one suspended frame per stage plus the current item. A materialised pipeline that builds a list at every stage stores $\Theta(kn)$ item references at its peak. The lazy pipeline therefore trades repeated traversal for a factor of $n$ in stored items.
+
+::: {.proof}
+Each stage's frame is suspended at its `yield` after producing one item; it holds its locals and the single item in flight. The stage upstream of it is also suspended at a yield, and the stage downstream has not requested the next item yet. By induction on the stage index, the number of live frames is $k$ and the number of live items is at most $k+1$. A materialised stage stores all $n$ outputs in a list; with $k$ such stages, the lists together hold $kn$ references, even if only the final result is consumed.
+:::
+:::
+
+The constant matters in practice: a generator frame is larger than a list slot, so for small $n$ a list comprehension can use less total memory than a deep generator chain. The asymptotic statement is about growth in $n$, not about a fixed overhead. A generator also pays a resumption cost per item, which is a constant per item under the word-RAM model but a larger constant than a tight C loop.
+
+## Comprehensions and scope {#comprehensions}
+
+A list, set or dictionary comprehension is evaluated eagerly and produces a container. A generator expression produces a generator lazily. All four forms have their own scope in Python 3: the loop variable is local to the comprehension and does not leak into the enclosing function. The leftmost `for` iterable is evaluated in the enclosing scope before the comprehension scope is entered, which is why `[x for x in xs]` can read `xs` but `x` is not visible afterwards.
+
+The evaluation order is left to right: for `[f(x, y) for x in xs for y in ys if p(x, y)]`, the `for x` loop is outer, `for y` is inner, and the condition is tested after both bindings. A generator expression captures the same scope but delays evaluation; if the underlying iterable is mutated before consumption, the generator sees the mutation at consumption time, not at creation time.
+
+## Itertools {#itertools}
+
+`itertools` provides composable lazy building blocks. `count(start, step)` is infinite; `islice(it, n)` takes a prefix; `chain(a, b)` concatenates; `tee(it, k)` returns $k$ independent iterators by buffering the items that one branch has consumed and the others have not; `groupby(it, key)` groups consecutive equal keys and therefore requires the input to be sorted by that key; `product`, `permutations`, `combinations` and `combinations_with_replacement` enumerate combinatorial tuples. `zip_longest` pads the shorter input. Each preserves laziness except where buffering is inherent: `tee` buffers, `groupby` buffers one group, and the combinatorial iterators buffer their index state but not the whole input.
+
+## Implementation {#implementation}
+
+The block compares a hand-written iterator class with a generator, checks exhaustion and `iter(callable, sentinel)`, builds an in-order tree traversal as a generator, and counts produced items through a lazy pipeline. `inspect.getgeneratorstate` is a public standard-library function; no CPython frame internals are asserted.
+
+```python
+import inspect
+import itertools
+
+
+class CountUp:
+    """Iterator over 0, 1, ..., n-1, written without a generator."""
+
+    def __init__(self, n):
+        self.n = n
+        self.i = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= self.n:
+            raise StopIteration
+        value = self.i
+        self.i += 1
+        return value
+
+
+def count_up(n):
+    """Generator with the same observable sequence as CountUp(n)."""
+    for i in range(n):
+        yield i
+
+
+assert list(CountUp(4)) == list(count_up(4)) == [0, 1, 2, 3]
+it = iter(CountUp(2))
+assert iter(it) is it
+assert next(it) == 0 and next(it) == 1
+try:
+    next(it)
+except StopIteration:
+    pass
+else:
+    raise AssertionError("exhaustion must raise StopIteration")
+try:
+    next(it)
+except StopIteration:
+    pass
+else:
+    raise AssertionError("the exhausted state is absorbing")
+
+# A list is iterable but not an iterator; each iter() call is fresh.
+values = [1, 2]
+assert iter(values) is not iter(values)
+assert list(values) == [1, 2] and list(values) == [1, 2]
+
+# Generator states are observable through the public helper.
+gen = count_up(1)
+assert inspect.getgeneratorstate(gen) == inspect.GEN_CREATED
+assert next(gen) == 0
+assert inspect.getgeneratorstate(gen) == inspect.GEN_SUSPENDED
+try:
+    next(gen)
+except StopIteration:
+    pass
+assert inspect.getgeneratorstate(gen) == inspect.GEN_CLOSED
+
+# iter(callable, sentinel) stops before the sentinel is returned.
+queue = [10, 20, 0, 30]
+def take():
+    return queue.pop(0)
+
+
+assert list(iter(take, 0)) == [10, 20]
+assert queue == [30]
+
+# yield from delegates to a sub-iterator.
+def prefix(n):
+    yield from range(n)
+    yield from range(n, 2 * n)
+
+
+assert list(prefix(3)) == [0, 1, 2, 3, 4, 5]
+
+# In-order traversal as a generator over an explicit node class.
+class Node:
+    __slots__ = ("value", "left", "right")
+
+    def __init__(self, value, left=None, right=None):
+        self.value = value
+        self.left = left
+        self.right = right
+
+
+def inorder(node):
+    if node is None:
+        return
+    yield from inorder(node.left)
+    yield node.value
+    yield from inorder(node.right)
+
+
+tree = Node(2, Node(1), Node(3))
+assert list(inorder(tree)) == [1, 2, 3]
+
+# Laziness: an infinite generator is consumed only as far as islice asks.
+def naturals():
+    i = 0
+    while True:
+        yield i
+        i += 1
+
+
+assert list(itertools.islice(naturals(), 5)) == [0, 1, 2, 3, 4]
+assert list(itertools.islice(itertools.count(10, 2), 3)) == [10, 12, 14]
+assert list(itertools.chain([1, 2], [3])) == [1, 2, 3]
+
+# A pipeline consumes one item at a time.
+def pipeline_probe():
+    produced = 0
+
+    def source(n):
+        nonlocal produced
+        for i in range(n):
+            produced += 1
+            yield i
+
+    pipeline = (x * x for x in source(100) if x % 2 == 0)
+    assert next(pipeline) == 0
+    assert next(pipeline) == 4
+    return produced
+
+
+assert pipeline_probe() == 3
+
+# Comprehension scope: the loop variable does not leak in Python 3.
+def comprehension_scope():
+    return [x * x for x in range(3)], "x" in locals()
+
+
+assert comprehension_scope() == ([0, 1, 4], False)
+
+# The sequence protocol stops on IndexError, not on a false value.
+class Three:
+    def __getitem__(self, index):
+        if index < 3:
+            return index
+        raise IndexError
+
+
+assert list(Three()) == [0, 1, 2]
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Reusing an exhausted generator.** A generator consumed by one loop is exhausted for the next. Calling `list(g)` twice returns the values once and `[]` the second time. Materialise into a list when repeated traversal is required.
+:::
+
+::: {.pitfall}
+**Mutating a list while iterating.** Appending during `for x in xs` can loop forever because the list iterator checks the current length on each step. Iterate over a copy or collect the additions.
+:::
+
+::: {.pitfall}
+**Sequence protocol without `IndexError`.** A class whose `__getitem__` returns a value for every integer makes `for` and `in` non-terminating. The protocol has no other stop condition.
+:::
+
+::: {.pitfall}
+**`groupby` on unsorted input.** `itertools.groupby` starts a new group whenever the key changes, so equal keys that are separated produce separate groups. Sort by the key first when one group per key is required.
+:::
+
+::: {.pitfall}
+**Late binding in a generator expression.** A generator expression that closes over a loop variable sees the variable's value at consumption time. Bind the value with a default argument or a local variable before creating the generator.
+:::
+
+::: {.pitfall}
+**`tee` is not free.** `itertools.tee` buffers every item consumed by the fastest branch until the slower branches catch up. On a long or infinite input, the buffer can grow without the caller noticing.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Hand trace.** Give the sequence of states and return values for `it = iter([10, 20])` under three `next` calls.
+
+::: {.solution title="Solution"}
+Initial state fresh. First `next` returns `10` and leaves the iterator running with one item remaining. Second `next` returns `20` and leaves it running with zero items remaining. Third `next` raises `StopIteration` and moves the state to exhausted; a fourth call raises again.
+:::
+
+**Problem 2 — Generator locals.** For `running_sum(4)`, give the locals at each suspension and the yielded values.
+
+::: {.solution title="Solution"}
+The yields are `1, 3, 6, 10`. The suspensions hold `(i, total) = (1,1), (2,3), (3,6), (4,10)`. After the fourth resume the loop ends, the frame closes, and the next request raises `StopIteration`.
+:::
+
+**Problem 3 — Memory.** A pipeline has three generator stages over $n$ items; a materialised version builds a list at each stage. Compare the peak stored items.
+
+::: {.solution title="Solution"}
+The lazy pipeline stores one item per stage in flight, so $O(1)$ items for fixed three stages, plus three frames. The materialised version stores $n$ items in each of three lists, so $3n$ references. The lazy version is asymptotically smaller; both process $n$ items.
+:::
+
+**Problem 4 — Comprehension scope.** What does `[x for x in range(3)]; print(x)` do in Python 3, and why?
+
+::: {.solution title="Solution"}
+The comprehension has its own function-like scope, so `x` is local to it and does not leak; the `print(x)` raises `NameError` unless `x` was bound in the enclosing scope for another reason. The iterable `range(3)` is evaluated in the enclosing scope before the comprehension scope is entered.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Iterable | Defines `__iter__`, or `__getitem__` for the sequence protocol. |
+| Iterator | Defines `__next__`; `__iter__` returns `self`; raises `StopIteration` when exhausted. |
+| `for` | `iter(x)` once, then `next` until `StopIteration`. |
+| States | Fresh → running → exhausted; exhausted is absorbing. |
+| Generator | Calling the function creates a generator; `yield` suspends, `next` resumes with locals intact. |
+| `yield from` | Delegates to a sub-iterator and forwards its values and final result. |
+| Laziness | Generator pipelines keep O(k) live state for k stages; materialised lists keep O(kn). |
+| Comprehension | Own scope in Python 3; eager for list/set/dict, lazy for a generator expression. |
+| itertools | `islice`, `chain`, `count`, `tee`, `groupby`, `product`, `permutations`, `combinations`; `groupby` needs sorted keys. |
+
+::: {.quiz title="Check: protocol"}
+```json
+{
+  "question": "What must `iter(it)` return for an iterator `it`?",
+  "options": [
+    {"text": "`it` itself", "correct": true, "why": "An iterator's __iter__ returns self, so for loops resume the same position."},
+    {"text": "A fresh iterator at the start", "correct": false, "why": "That would make an iterator restartable and violate single-pass semantics."},
+    {"text": "A list of the remaining items", "correct": false, "why": "That materialises the iterator and is not the protocol."}
+  ],
+  "hint": "Iterators are single-pass."
+}
+```
+:::
+
+::: {.quiz title="Check: generators"}
+```json
+{
+  "question": "What is preserved when a generator suspends at a yield?",
+  "options": [
+    {"text": "Its local bindings and instruction pointer", "correct": true, "why": "The frame is suspended, so locals and the resume point survive."},
+    {"text": "Only the yielded value", "correct": false, "why": "The generator must resume with its loop variables and accumulators intact."},
+    {"text": "A copy of the entire input", "correct": false, "why": "A generator is lazy and does not materialise its input."}
+  ],
+  "hint": "The generator frame is a suspended call frame."
+}
+```
+:::
+
+::: {.quiz title="Check: memory"}
+```json
+{
+  "question": "A three-stage generator pipeline over n items stores how many items at peak?",
+  "options": [
+    {"text": "O(1) items, apart from the three frames", "correct": true, "why": "Each stage holds one item in flight and suspends."},
+    {"text": "Θ(n) items", "correct": false, "why": "That is the materialised pipeline, which stores a list per stage."},
+    {"text": "Θ(n²) items", "correct": false, "why": "No stage stores all pairs."}
+  ],
+  "hint": "Count the items in flight between suspended stages."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Difference between iterable and iterator?", "back": "An iterable produces an iterator via `__iter__`; an iterator produces values via `__next__` and returns itself from `__iter__`."},
+    {"front": "How does a for loop stop?", "back": "It catches `StopIteration` from `next`."},
+    {"front": "What is an iterator's state after exhaustion?", "back": "Absorbing: every later `next` raises `StopIteration` again."},
+    {"front": "What does calling a generator function do?", "back": "Creates a generator object without executing the body."},
+    {"front": "What does yield suspend?", "back": "The frame, including local bindings and the instruction pointer, until the next resume."},
+    {"front": "Lazy versus materialised pipeline memory?", "back": "Lazy keeps O(k) live state for k stages; materialised keeps O(kn) items."},
+    {"front": "Where is a comprehension variable bound?", "back": "In the comprehension's own scope in Python 3; it does not leak."},
+    {"front": "Why does groupby need sorted input?", "back": "It starts a new group whenever the key changes, so equal keys must be consecutive."}
+  ]
+}
+```
+:::

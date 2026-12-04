@@ -1,0 +1,620 @@
+---
+title: "Trees and Heaps in Python"
+subtitle: "Node classes with __slots__, explicit-stack traversals that avoid the recursion limit, invariant-checked BST and AVL trees, heapq, a dict trie and a Fenwick tree."
+description: "Engineering the tree structures in Python: iterative traversals, recursion-limit behaviour, AVL invariants, heapq interoperation, dict tries and Fenwick trees, with assertions."
+toc: true
+toc-depth: 2
+---
+
+Python's recursion limit turns a correct recursive tree algorithm into a runtime error on a deep tree, and its object model determines the memory cost of every node. This page implements the section's structures with the language's protocols: node classes with `__slots__`, pre-, in- and post-order traversals driven by an explicit stack, a generator form of the same traversals, an AVL tree with an invariant checker, a hand-written heap checked against `heapq`, a dictionary-backed trie and a Fenwick tree. The theory is in [](binary-search-trees.qmd), [](balanced-trees.qmd), [](heaps.qmd), [](tries.qmd) and [](segment-and-fenwick-trees.qmd); this page is about the implementation choices and their costs. The block uses only the standard library and is deterministic.
+
+## Definitions {#definitions}
+
+::: {.definition #def-recursion-limit title="Interpreter recursion limit"}
+CPython maintains a limit on the number of nested Python frames. `sys.getrecursionlimit()` returns the current limit, and exceeding it raises `RecursionError`. The limit is an interpreter safety bound, not a property of the algorithm: the same traversal can be expressed with an explicit stack and run to any depth that fits in memory. The exact default is an implementation detail and must be queried, never assumed.
+:::
+
+::: {.definition #def-explicit-stack title="Explicit-stack traversal"}
+An **explicit-stack traversal** stores the pending nodes in a Python list (or `collections.deque`) instead of in call frames. The list is the stack: `append` pushes, `pop` removes the most recently pushed node. The maximum length of this list is the traversal's **stack depth**, which for a depth-first traversal of a tree is at most the height plus one.
+:::
+
+::: {.definition #def-slots title="__slots__ and node layout"}
+A class with `__slots__ = ("key", "left", "right")` stores those attributes in fixed slots instead of a per-instance `__dict__`. This removes the dictionary overhead per node and prevents adding new attributes. It is appropriate for the many small nodes of a tree; it also means that `__dict__`, `vars(node)` and dynamic attributes are unavailable.
+:::
+
+## Iterative traversals {#iterative}
+
+The recursive pre-order is three lines: visit the node, recurse left, recurse right. The explicit-stack version replaces the call stack with a list and must preserve the same order.
+
+::: {.lemma #lem-iterative-preorder title="Explicit-stack pre-order correctness"}
+For a binary tree, the procedure
+
+```text
+stack = [root] if root else []
+while stack:
+    node = stack.pop()
+    visit(node)
+    if node.right: stack.append(node.right)
+    if node.left:  stack.append(node.left)
+```
+
+visits the nodes in pre-order, and its stack contains at most $h+1$ nodes, where $h$ is the tree height.
+
+::: {.proof title="Simulation of the recursion stack"}
+The recursive pre-order visits a node, then its left subtree, then its right subtree. The explicit stack is last-in, first-out: after popping and visiting a node, the algorithm pushes its right child and then its left child, so the left child is popped first. This is exactly the order in which the recursive calls would run. By induction on the subtree, the traversal of the left subtree completes before the right subtree begins, so the visit order is pre-order.
+
+At any time the stack contains at most one pending right child for each node on the current root-to-node path, plus the node being processed; the path length is at most $h$, so the stack length is at most $h+1$. For a chain, the stack stays at length one because each node has only a right child and the left push is skipped.
+:::
+:::
+
+The in-order iterative form descends to the leftmost node, visiting nodes while unwinding:
+
+```text
+stack = []
+node = root
+while stack or node:
+    while node:
+        stack.append(node)
+        node = node.left
+    node = stack.pop()
+    visit(node)
+    node = node.right
+```
+
+Its invariant is that the stack holds the ancestors whose left subtrees are finished and whose own visit (in-order) is pending. The proof is the same simulation argument: the inner loop follows the recursive descent into left children, and after visiting a node the algorithm moves to its right subtree.
+
+Post-order needs either a visited flag or two stacks. The two-stack form pushes the root on the first stack, pops it, pushes it on the output stack, and pushes its left and right children on the first stack; the output stack then yields post-order when popped. The cost is the same $O(n)$ time and $O(h)$ space, with a second stack of up to $n$ nodes.
+
+::: {.proposition #prop-generator-traversal title="Traversals as generators"}
+Replacing `visit(node)` by `yield node.key` in any of the iterative procedures produces a generator that yields the traversal lazily. Its memory is $O(h)$ for the stack, not $O(n)$ for a materialised list, and it can be stopped early without visiting the remaining nodes.
+:::
+
+## Python trees {#python-trees}
+
+The BST and AVL implementations use a `Node` class with `__slots__` and store the height in each AVL node. The BST invariant checker passes inherited lower and upper bounds, not only the parent's key; the AVL checker additionally verifies the stored height and the balance factor.
+
+The AVL insertion is the recursive descent of [](balanced-trees.qmd) followed by a rebalance on the way back up. The four cases are selected by the balance factor of the taller child; a single rotation repairs LL/RR and a double rotation repairs LR/RL. The height stored at each node makes the balance factor $O(1)$ to read.
+
+The heap is a plain list. `heapq` implements a min-heap, so a max-heap is obtained by negating the keys or by writing the comparison in a hand-written sift. The page implements both and checks that the hand-written max-heap extracts the same sequence as `heapq` on negated keys. The trie stores children in a dictionary, which is appropriate for the small alphabets of the examples and for sparse Unicode; the Fenwick tree stores a 1-indexed list.
+
+## Worked trace {#worked-trace}
+
+Take a right chain of eight nodes, $0\to1\to\cdots\to7$, and a recursion limit of $5$. The recursive pre-order calls depth $1$ for node $0$, depth $2$ for node $1$, and so on; at node $4$ the depth is $5$, and the recursive call for node $5$ would need depth $6$, which exceeds the limit. The interpreter raises `RecursionError` before node $5$ is visited. The explicit-stack traversal pushes node $0$, pops and visits it, pushes node $1$, and so on; the stack never holds more than one node, so the chain length is irrelevant to the stack depth.
+
+The depth difference is the point of the diagram: the recursive algorithm's space is the height of the tree, and a chain of $n$ nodes has height $n-1$; the explicit stack's space is also $O(h)$ in general, but for this chain it is $O(1)$ because each node has only a right child. On a balanced tree both are $O(\log n)$; on a skewed tree the recursive form can exceed the interpreter limit while the explicit form does not.
+
+:::: {.diagram #fig-traversal-stack module="dsa/trees/traversal-stack" title="Recursive call stack versus explicit stack on a right chain" height="680"}
+The default chain has 12 nodes and the recursion limit is 6. The recursive trace shows the call stack growing one frame per node and stops with an error at depth 7 after visiting nodes 0–5; the explicit-stack trace shows the stack containing at most one node and completes the visit of all 12. The chain length and limit are bounded and validated.
+
+::: {.fallback}
+With $n=12$ and limit $6$, the recursive traversal visits nodes $0,1,2,3,4,5$ and then fails at depth $7$ with `RecursionError`; the explicit-stack traversal visits all $12$ nodes with maximum stack depth $1$.
+:::
+::::
+
+## Implementation {#implementation}
+
+The block defines the node classes, both traversal forms, an AVL tree with its checker, a hand-written max-heap, a trie and a Fenwick tree. It tests the traversals against each other, triggers and handles `RecursionError` at a controlled limit, and compares the heap with `heapq`.
+
+```python
+import heapq
+import math
+import sys
+from collections import deque
+
+
+class Node:
+    __slots__ = ("key", "left", "right", "height")
+
+    def __init__(self, key):
+        self.key = key
+        self.left = None
+        self.right = None
+        self.height = 1
+
+
+def preorder_recursive(node, out):
+    if node is None:
+        return
+    out.append(node.key)
+    preorder_recursive(node.left, out)
+    preorder_recursive(node.right, out)
+
+
+def preorder_iterative(root):
+    out = []
+    stack = [root] if root is not None else []
+    while stack:
+        node = stack.pop()
+        out.append(node.key)
+        if node.right is not None:
+            stack.append(node.right)
+        if node.left is not None:
+            stack.append(node.left)
+    return out
+
+
+def preorder_generator(root):
+    """Lazy pre-order: yields keys without materialising the traversal."""
+    stack = [root] if root is not None else []
+    while stack:
+        node = stack.pop()
+        yield node.key
+        if node.right is not None:
+            stack.append(node.right)
+        if node.left is not None:
+            stack.append(node.left)
+
+
+def inorder_iterative(root):
+    out = []
+    stack = []
+    node = root
+    while stack or node is not None:
+        while node is not None:
+            stack.append(node)
+            node = node.left
+        node = stack.pop()
+        out.append(node.key)
+        node = node.right
+    return out
+
+
+def postorder_two_stacks(root):
+    if root is None:
+        return []
+    first = [root]
+    second = []
+    while first:
+        node = first.pop()
+        second.append(node)
+        if node.left is not None:
+            first.append(node.left)
+        if node.right is not None:
+            first.append(node.right)
+    return [node.key for node in reversed(second)]
+
+
+def levelorder(root):
+    if root is None:
+        return []
+    out = []
+    queue = deque([root])
+    while queue:
+        node = queue.popleft()
+        out.append(node.key)
+        if node.left is not None:
+            queue.append(node.left)
+        if node.right is not None:
+            queue.append(node.right)
+    return out
+
+
+def chain(n):
+    root = Node(0)
+    current = root
+    for key in range(1, n):
+        current.right = Node(key)
+        current = current.right
+    return root
+
+
+class BST:
+    """Binary search tree with a bounds-based invariant check."""
+
+    def __init__(self):
+        self.root = None
+
+    def insert(self, key):
+        def go(node):
+            if node is None:
+                return Node(key)
+            if key == node.key:
+                raise ValueError("duplicate")
+            if key < node.key:
+                node.left = go(node.left)
+            else:
+                node.right = go(node.right)
+            return node
+        self.root = go(self.root)
+
+    def __contains__(self, key):
+        node = self.root
+        while node is not None:
+            if key == node.key:
+                return True
+            node = node.left if key < node.key else node.right
+        return False
+
+    def inorder(self):
+        return inorder_iterative(self.root)
+
+    def check(self):
+        def walk(node, low, high):
+            if node is None:
+                return
+            assert low < node.key < high
+            walk(node.left, low, node.key)
+            walk(node.right, node.key, high)
+        walk(self.root, float("-inf"), float("inf"))
+        assert self.inorder() == sorted(self.inorder())
+
+
+class AVL:
+    def __init__(self):
+        self.root = None
+        self.size = 0
+
+    @staticmethod
+    def _h(node):
+        return node.height if node is not None else 0
+
+    def _update(self, node):
+        node.height = 1 + max(self._h(node.left), self._h(node.right))
+
+    def _rotate_right(self, y):
+        x = y.left
+        y.left = x.right
+        x.right = y
+        self._update(y)
+        self._update(x)
+        return x
+
+    def _rotate_left(self, x):
+        y = x.right
+        x.right = y.left
+        y.left = x
+        self._update(x)
+        self._update(y)
+        return y
+
+    def _rebalance(self, node):
+        self._update(node)
+        bf = self._h(node.left) - self._h(node.right)
+        if bf > 1:
+            if self._h(node.left.left) < self._h(node.left.right):  # LR
+                node.left = self._rotate_left(node.left)
+            return self._rotate_right(node)
+        if bf < -1:
+            if self._h(node.right.left) > self._h(node.right.right):  # RL
+                node.right = self._rotate_right(node.right)
+            return self._rotate_left(node)
+        return node
+
+    def insert(self, key):
+        def go(node):
+            if node is None:
+                return Node(key)
+            if key == node.key:
+                raise ValueError("duplicate")
+            if key < node.key:
+                node.left = go(node.left)
+            else:
+                node.right = go(node.right)
+            return self._rebalance(node)
+
+        self.root = go(self.root)
+        self.size += 1
+
+    def height(self):
+        return -1 if self.root is None else self.root.height - 1
+
+    def inorder(self):
+        return inorder_iterative(self.root)
+
+    def check(self):
+        def walk(node, low, high):
+            if node is None:
+                return 0
+            assert low < node.key < high
+            left = walk(node.left, low, node.key)
+            right = walk(node.right, node.key, high)
+            assert node.height == 1 + max(left, right)
+            assert abs(left - right) <= 1
+            return node.height
+        walk(self.root, float("-inf"), float("inf"))
+
+
+def sift_down_max(a, i):
+    while True:
+        left = 2 * i + 1
+        if left >= len(a):
+            return
+        large = left
+        if left + 1 < len(a) and a[left + 1] > a[left]:
+            large = left + 1
+        if a[large] <= a[i]:
+            return
+        a[i], a[large] = a[large], a[i]
+        i = large
+
+
+def heap_push_max(a, value):
+    a.append(value)
+    i = len(a) - 1
+    while i > 0:
+        parent = (i - 1) // 2
+        if a[i] <= a[parent]:
+            break
+        a[i], a[parent] = a[parent], a[i]
+        i = parent
+
+
+def heap_pop_max(a):
+    if not a:
+        raise IndexError("empty heap")
+    maximum = a[0]
+    last = a.pop()
+    if a:
+        a[0] = last
+        sift_down_max(a, 0)
+    return maximum
+
+
+# --- traversals agree --------------------------------------------------------------
+tree = Node(4)
+tree.left = Node(2)
+tree.right = Node(6)
+tree.left.left = Node(1)
+tree.left.right = Node(3)
+tree.right.left = Node(5)
+tree.right.right = Node(7)
+recursive = []
+preorder_recursive(tree, recursive)
+assert preorder_iterative(tree) == recursive == [4, 2, 1, 3, 6, 5, 7]
+assert list(preorder_generator(tree)) == recursive
+assert inorder_iterative(tree) == [1, 2, 3, 4, 5, 6, 7]
+assert postorder_two_stacks(tree) == [1, 3, 2, 5, 7, 6, 4]
+assert levelorder(tree) == [4, 2, 6, 1, 3, 5, 7]
+
+# --- recursion limit is a real boundary, restored afterwards ----------------------
+deep = chain(80)
+old_limit = sys.getrecursionlimit()
+try:
+    sys.setrecursionlimit(40)
+    try:
+        preorder_recursive(deep, [])
+        raise AssertionError("the recursive traversal should hit the limit")
+    except RecursionError:
+        pass
+finally:
+    sys.setrecursionlimit(old_limit)
+assert len(preorder_iterative(deep)) == 80
+
+# --- BST invariants ---------------------------------------------------------------
+bst = BST()
+for key in [50, 30, 70, 20, 40, 60, 80]:
+    bst.insert(key)
+bst.check()
+assert bst.inorder() == [20, 30, 40, 50, 60, 70, 80]
+assert 60 in bst and 65 not in bst
+
+# --- AVL invariants on sorted input ------------------------------------------------
+avl = AVL()
+for key in range(100):
+    avl.insert(key)
+avl.check()
+assert avl.inorder() == list(range(100))
+assert avl.height() < 1.44 * math.log2(102)
+
+# --- hand-written max-heap versus heapq on negated keys ----------------------------
+values = [5, 3, 8, 1, 9, 2, 7, 4, 6, 0]
+hand = []
+for value in values:
+    heap_push_max(hand, value)
+extracted = [heap_pop_max(hand) for _ in range(len(values))]
+assert extracted == sorted(values, reverse=True)
+
+negated = [-v for v in values]
+heapq.heapify(negated)
+assert [-heapq.heappop(negated) for _ in range(len(values))] == extracted
+
+# --- dictionary trie ---------------------------------------------------------------
+class TrieNode:
+    __slots__ = ("children", "terminal")
+
+    def __init__(self):
+        self.children = {}
+        self.terminal = False
+
+
+class Trie:
+    def __init__(self):
+        self.root = TrieNode()
+
+    def insert(self, word):
+        node = self.root
+        for ch in word:
+            node = node.children.setdefault(ch, TrieNode())
+        node.terminal = True
+
+    def count_prefix(self, prefix):
+        node = self.root
+        for ch in prefix:
+            if ch not in node.children:
+                return 0
+            node = node.children[ch]
+
+        def count(current):
+            return (1 if current.terminal else 0) + sum(count(child) for child in current.children.values())
+
+        return count(node)
+
+
+trie = Trie()
+for word in ["car", "cart", "cat", "dog", "do"]:
+    trie.insert(word)
+assert trie.count_prefix("ca") == 3
+assert trie.count_prefix("do") == 2
+assert trie.count_prefix("x") == 0
+
+# --- Fenwick tree ------------------------------------------------------------------
+class Fenwick:
+    def __init__(self, values):
+        self.n = len(values)
+        self.tree = [0] * (self.n + 1)
+        for i, value in enumerate(values, start=1):
+            self.tree[i] += value
+            parent = i + (i & -i)
+            if parent <= self.n:
+                self.tree[parent] += self.tree[i]
+
+    def prefix(self, i):
+        total = 0
+        while i > 0:
+            total += self.tree[i]
+            i -= i & -i
+        return total
+
+
+fen = Fenwick([3, 2, -1, 6, 5, 4, -3, 7])
+assert fen.prefix(7) == 16
+assert fen.prefix(8) == 23
+assert fen.prefix(0) == 0
+```
+
+## Complexity and comparison {#complexity}
+
+| Operation | Implementation | Cost in CPython |
+|:--|:--|:--|
+| Node creation | class with `__slots__` | one object with fixed slots, no per-instance `__dict__` |
+| Pre/in/post-order | explicit stack | $O(n)$ time, $O(h)$ stack |
+| Level-order | `collections.deque` | $O(n)$ time, $O(w)$ queue for maximum width $w$ |
+| Recursive traversal | Python call frames | $O(n)$ time, $O(h)$ frames, subject to the interpreter limit |
+| BST search/insert/delete | node walk | $O(h)$ comparisons |
+| AVL search/insert/delete | node walk plus rotations | $O(\log n)$ with the height bound |
+| Heap push/pop | list plus sift | $O(\log n)$ |
+| `heapq` push/pop | C implementation on a list | $O(\log n)$; min-heap only |
+| Trie operation | dict children | $O(L)$ expected |
+| Fenwick prefix/update | list index arithmetic | $O(\log n)$ |
+
+The table separates language costs from algorithm costs. `__slots__` changes the memory constant, not the asymptotic bound; an explicit stack changes the recursion-limit failure mode, not the $O(h)$ space. The one case where the language changes the algorithm is `heapq`, which is a min-heap: a max-heap needs negated keys or a wrapper with reversed comparison.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Treating `sys.setrecursionlimit` as a design.** Raising the limit postpones `RecursionError` but does not create stack space; a deep enough tree still crashes the interpreter or exhausts the C stack. An explicit stack is the portable solution; raising the limit is acceptable only with a proven bound on the depth.
+:::
+
+::: {.pitfall}
+**A recursive post-order that visits twice.** A post-order implementation that appends the node before both recursive calls produces pre-order, not post-order. The two-stack form or a `(node, visited)` marker is needed; the order of the push and the visit is the whole algorithm.
+:::
+
+::: {.pitfall}
+**`heapq` is a min-heap.** Calling `heapq.heappush` on positive priorities and then `heappop` returns the smallest, not the largest. For a max-priority queue, push `-priority` (and negate on pop) or wrap the priority in a class with `__lt__` reversed; forgetting one negation returns the wrong task.
+:::
+
+::: {.pitfall}
+**Using a list as a queue.** `list.pop(0)` shifts every remaining element and makes BFS quadratic. `collections.deque.popleft()` is $O(1)$ amortised; the level-order implementation uses it for that reason.
+:::
+
+::: {.pitfall}
+**`__slots__` with a missing attribute.** A slotted class cannot gain an attribute that is not listed; assigning `node.parent` when `parent` is absent raises `AttributeError`. Add every field used by the algorithms to `__slots__`, or accept the per-instance dictionary.
+:::
+
+::: {.pitfall}
+**Mutating a container while iterating it.** Adding a child while a generator traverses a trie or a tree can invalidate the traversal order or raise `RuntimeError: dictionary changed size during iteration`. Materialise the children list or defer the mutation until after the traversal.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Iterative in-order.** Write the explicit-stack in-order for the tree of the implementation and give the stack contents after visiting $1$ and after visiting $3$.
+
+::: {.solution title="Solution"}
+Starting at the root $4$, descend left: stack $[4,2,1]$, pop and visit $1$; after visiting $1$ the stack is $[4,2]$ and the next node is $1$'s right child (null). Then pop $2$, visit it, and move to $2$'s right child $3$: stack $[4]$, push $3$, pop and visit $3$. After visiting $1$ the stack is $[4,2]$; after visiting $3$ it is $[4]$.
+:::
+
+**Problem 2 — Recursion depth.** A balanced binary tree has $n=2^{20}-1$ nodes. Estimate the recursion depth and compare it with the explicit-stack depth.
+
+::: {.solution title="Solution"}
+A balanced tree of height $h$ has at most $2^{h+1}-1$ nodes, so $2^{20}-1$ nodes fit height $19$ (edges) and recursion depth $20$ calls. The explicit stack for a depth-first traversal also holds at most $h+1=20$ nodes. Neither is close to a typical recursion limit; the limit matters for skewed trees, where $h$ can be $n-1$.
+:::
+
+**Problem 3 — AVL versus BST height.** Build a BST and an AVL tree from $0,1,\dots,99$ in increasing order. Give the heights and explain the difference.
+
+::: {.solution title="Solution"}
+The plain BST is a right chain of height $99$ (edges). The AVL tree is balanced by rotations and has height at most $1.44\log_2(101)-1\approx8.6$, so at most $8$ edges for $100$ nodes (the implementation's exact height can be checked by the assertion). The AVL height is logarithmic because every node's balance factor is in $\{-1,0,1\}$; the BST has no such invariant.
+:::
+
+**Problem 4 — `heapq` max-heap.** Show how to use `heapq` to pop the largest of $(3,1,4,1,5)$.
+
+::: {.solution title="Solution"}
+Push the negations $(-3,-1,-4,-1,-5)$; `heapify` makes the smallest negation $-5$ the root. `heappop` returns $-5$, whose negation is $5$, the largest. Repeating returns $4,3,1,1$ after negation. The two $1$s are equal, so their order is not specified by the heap.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Recursion limit | An interpreter bound; query it with `sys.getrecursionlimit()`; exceeding it raises `RecursionError`. |
+| Explicit stack | Replace call frames with a list; pre-order pushes right then left; space $O(h)$. |
+| In-order | Descend left, pop and visit, move right; the stack holds pending ancestors. |
+| Post-order | Two stacks or a visited marker; visiting before both recursions gives pre-order instead. |
+| `__slots__` | Fixed attributes, no per-instance `__dict__`, less memory per node. |
+| AVL check | Height stored per node, balance factor in $\{-1,0,1\}$, BST bounds inherited. |
+| `heapq` | Min-heap on a list; negate keys for a max-heap. |
+| Trie | Dict children; prefix count is a subtree terminal count. |
+| Fenwick | 1-indexed list; prefix clears lowbit, update adds it. |
+
+::: {.quiz title="Check: recursion limit"}
+```json
+{
+  "question": "Which change removes the RecursionError for a deep tree traversal?",
+  "options": [
+    {"text": "Replacing the recursive calls with an explicit stack", "correct": true, "why": "The explicit stack uses heap-allocated list storage instead of Python call frames."},
+    {"text": "Calling sys.setrecursionlimit with a larger number", "correct": false, "why": "It postpones the error but can exhaust the C stack; it is not a bound on the algorithm's needs."},
+    {"text": "Adding __slots__ to the node class", "correct": false, "why": "Slots reduce per-node memory but do not change call depth."}
+  ],
+  "hint": "Which storage does the traversal use for pending nodes?"
+}
+```
+:::
+
+::: {.quiz title="Check: heapq"}
+```json
+{
+  "question": "What does heapq.heappop return from a heap of positive priorities?",
+  "options": [
+    {"text": "The smallest priority", "correct": true, "why": "heapq is a min-heap; the root is the minimum."},
+    {"text": "The largest priority", "correct": false, "why": "That requires negating keys or a reversed wrapper."},
+    {"text": "The most recently pushed item", "correct": false, "why": "That is stack behaviour, not heap order."}
+  ],
+  "hint": "The name of the module's heap order is the clue."
+}
+```
+:::
+
+::: {.quiz title="Check: post-order"}
+```json
+{
+  "question": "What order does a traversal produce if it visits a node before recursing on both children?",
+  "options": [
+    {"text": "Pre-order", "correct": true, "why": "Visiting the root before its subtrees is the definition of pre-order."},
+    {"text": "Post-order", "correct": false, "why": "Post-order visits after both subtrees."},
+    {"text": "In-order", "correct": false, "why": "In-order visits between the left and right subtrees."}
+  ],
+  "hint": "Compare the position of the visit with the two recursive calls."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "How is Python's recursion limit queried?", "back": "sys.getrecursionlimit(); the default is an implementation detail and is never assumed."},
+    {"front": "Explicit-stack pre-order: push order?", "back": "Pop and visit, then push right, then left, so the left child is processed first."},
+    {"front": "Explicit-stack in-order invariant?", "back": "The stack holds ancestors whose left subtrees are finished and whose visit is pending."},
+    {"front": "How does post-order avoid visiting early?", "back": "Use two stacks or a visited flag; visit after both children."},
+    {"front": "What does __slots__ change?", "back": "It stores fixed attributes without a per-instance __dict__, reducing node memory."},
+    {"front": "AVL invariant checked in code?", "back": "Stored height equals 1 + max child height; balance factor in {-1,0,1}; BST bounds hold."},
+    {"front": "How to use heapq as a max-heap?", "back": "Push negated priorities and negate on pop, or use a reversed comparison wrapper."},
+    {"front": "Why deque for level-order?", "back": "popleft is O(1) amortised; list.pop(0) shifts the whole list."}
+  ]
+}
+```
+:::
+
+## References {#references}
+
+- Python Software Foundation. “heapq — Heap queue algorithm”. *Python 3 documentation*, accessed 2026-12-05. <https://docs.python.org/3/library/heapq.html>.
+- Python Software Foundation. “sys — System-specific parameters and functions”. *Python 3 documentation*, accessed 2026-12-05. <https://docs.python.org/3/library/sys.html>.

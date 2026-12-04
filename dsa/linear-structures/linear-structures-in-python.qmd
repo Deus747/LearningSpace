@@ -1,0 +1,495 @@
+---
+title: "Linked Lists, Stacks and Queues in Python"
+subtitle: "Node classes with __slots__ and protocols, linked and circular-buffer implementations, and the element-move counts that decide when collections.deque is the correct queue."
+description: "Protocol-driven node containers, a counted comparison of list.pop(0), collections.deque and a linked queue, and invariant-checked seeded oracles."
+toc: true
+toc-depth: 2
+---
+
+This page implements the section's linear structures in Python and measures the operation that distinguishes them: moving elements. A queue built on `list.pop(0)` is quadratic in the number of dequeues, while a block-based `collections.deque` and a linked queue with head and tail pointers move no elements at all. The page defines the protocol surface, proves the move counts, and checks every implementation against a built-in oracle on seeded operation sequences. The cost model is CPython's documented container behaviour: $O(1)$ amortised `list.append`, $O(1)$ at both ends of `deque`, and $O(n)$ for `list.pop(0)`. The theory of the structures is in [Linked Lists](linked-lists.qmd) and [Stacks, Queues and Deques](stacks-queues-deques.qmd).
+
+## Protocol surface {#protocols}
+
+::: {.definition #def-container-protocol title="Sequence and container protocols"}
+A class supports the **sized** protocol by defining `__len__`, the **iterable** protocol by defining `__iter__`, and the **container** protocol by defining `__contains__`. Indexing uses `__getitem__`; assignment uses `__setitem__`; deletion uses `__delitem__`. A class that defines `__len__` and `__getitem__` also gets iteration and membership from Python's fallbacks, but those fallbacks scan by index and can be $O(n)$ even when a direct `__contains__` would be $O(1)$.
+:::
+
+::: {.definition #def-node-class title="Node class invariant"}
+A `Node` has `value` and `next` attributes; `next` is either another `Node` or `None`. A singly linked list is a chain of nodes from `head` to `None`. With a tail reference, `tail.next is None` and `tail` is the last node (or `None` for an empty list). With `__slots__ = ("value", "next")`, instances have no `__dict__`, so each node stores exactly the two references plus the object header.
+:::
+
+`__repr__` should be bounded: a cyclic list must not make `repr` recurse forever. The implementation prints at most a fixed number of nodes and then an ellipsis. `__slots__` is inherited: a subclass that needs extra attributes must declare its own `__slots__`, otherwise it silently regains a `__dict__`.
+
+## Move counts {#moves}
+
+::: {.theorem #thm-list-queue title="Element moves in a list queue"}
+Starting from a Python list of $n$ elements, $n$ calls to `pop(0)` move
+$$
+(n-1)+(n-2)+\cdots+0=\frac{n(n-1)}{2}
+$$
+elements in total. A `collections.deque` performs no element moves at either end; a linked queue with head and tail pointers performs no element moves either, but allocates one node per enqueue.
+
+::: {.proof title="Proof by summation"}
+The first `pop(0)` removes index $0$ and shifts the remaining $n-1$ references one position left. The second shifts $n-2$, and the $k$-th shifts $n-k$. After $n$ pops the total is $\sum_{k=1}^{n}(n-k)=n(n-1)/2$. A deque is a block-based ring buffer: popping the front advances an index and may release a block, without moving the stored elements. A linked queue removes the head node and updates one pointer; no value is copied.
+:::
+:::
+
+For $n=8$ the list moves $28$ elements; for $n=64$ it moves $2016$; for $n=1024$ it moves $523{,}776$. The count is quadratic, so a BFS that uses `pop(0)` on a list scales quadratically in the number of vertices even though the graph traversal itself is linear.
+
+::: {.proposition #proposition-memory title="Memory trade-off"}
+A Python list stores an array of references with capacity slack; a linked node stores a value reference and a next reference plus the object header. For small integers and many nodes, the linked representation usually consumes more memory per element, while the array has better locality. `collections.deque` stores blocks of references and is the practical compromise: $O(1)$ at both ends, block-wise locality, and no per-element node object.
+:::
+
+::: {.theorem #thm-circular-python title="Circular queue representation"}
+With `head`, `size` and capacity $c$, the logical queue is the sequence
+$$
+\texttt{buf}[\texttt{head}],\ \texttt{buf}[(\texttt{head}+1)\bmod c],\ \dots,\ \texttt{buf}[(\texttt{head}+\texttt{size}-1)\bmod c].
+$$
+Enqueue writes at index $(\texttt{head}+\texttt{size})\bmod c$ and increments `size`; dequeue reads index `head`, clears it, advances `head` modulo $c$ and decrements `size`.
+
+::: {.proof title="Proof by the representation invariant"}
+The invariant is that the displayed sequence is the queue from front to back, that `size` is its length, and that every other cell is `None`. Initially `size = 0` and the sequence is empty. Enqueue appends at the first position after the last live item, which is exactly $(\texttt{head}+\texttt{size})\bmod c$, and increments the length; no live cell moves. Dequeue removes the first item, so the remaining items keep their relative order and the new front is the old second item at $(\texttt{head}+1)\bmod c$. Clearing the old cell preserves the “other cells are None” clause. `size` distinguishes a full buffer from an empty one even when `head` coincides with the next write index.
+:::
+:::
+
+The same invariant explains why a circular queue can be faster than a linked queue despite the same asymptotic bound: enqueue and dequeue write one cell and update two integers, with no allocation. The trade-off is a fixed capacity and the need to handle overflow explicitly; a growable deque combines both by allocating additional blocks.
+
+::: {.proposition #prop-iteration title="Iteration cost and state"}
+Iterating a `SinglyLinkedList` or `LinkedQueue` of $n$ nodes performs exactly $n$ node visits and uses $O(1)$ extra space for the current node. A `list` iterator reads $n$ contiguous references; a `deque` iterator walks blocks. A sequence-protocol fallback that calls `__getitem__(0), __getitem__(1), \dots` costs $\Theta(n)$ for an array-backed container but $\Theta(n^2)$ for a linked one, because each indexed access restarts at the head.
+
+::: {.proof title="Proof"}
+The generator in `__iter__` starts at `_head` and follows one `next` link per yield, so it visits each node once and keeps only the current node and the generator frame. The fallback repeatedly calls `__getitem__`, which for the linked list walks from the head to index $i$, costing $i+1$ link steps; summing over $i=0,\dots,n-1$ gives $n(n+1)/2$ steps. Defining `__iter__` removes that factor.
+:::
+:::
+
+## Worked example {#example}
+
+A queue workload enqueues $8$ items and then dequeues all of them.
+
+- `list` with `pop(0)`: moves $7+6+5+4+3+2+1+0=28$.
+- `collections.deque`: moves $0$.
+- linked queue: moves $0$, eight node allocations.
+- inserting at index $0$ of a list of length $8$ moves $8$ elements; inserting at index $8$ moves $0$.
+
+The same workload with $n=64$ gives $2016$ list moves, confirming the $n(n-1)/2$ formula rather than a constant factor.
+
+:::: {.diagram #fig-moves module="dsa/linear-structures/move-counters" title="Element moves for a FIFO workload as n doubles" height="520"}
+The bars compare `list.pop(0)`, `collections.deque` and a linked queue at $n=4,8,16,32,64$. The selected implementation is highlighted and the readout gives its exact count; the other bars remain visible for scale.
+
+::: {.fallback}
+At $n=32$: list moves $32\cdot31/2=496$, deque $0$, linked list $0$. At $n=64$: list $2016$, the other two $0$.
+:::
+::::
+
+## Implementation {#implementation}
+
+```python
+from collections import deque
+import random
+
+
+class Node:
+    """Singly linked node; __slots__ removes the per-instance __dict__."""
+
+    __slots__ = ("value", "next")
+
+    def __init__(self, value: int, next: "Node | None" = None) -> None:
+        self.value = value
+        self.next = next
+
+
+class SinglyLinkedList:
+    """A list with head and tail references, sized and iterable."""
+
+    __slots__ = ("_head", "_tail", "_len")
+
+    def __init__(self) -> None:
+        self._head: Node | None = None
+        self._tail: Node | None = None
+        self._len = 0
+
+    def append(self, value: int) -> None:
+        node = Node(value)
+        if self._tail is None:
+            self._head = self._tail = node
+        else:
+            self._tail.next = node
+            self._tail = node
+        self._len += 1
+
+    def __len__(self) -> int:
+        return self._len
+
+    def __iter__(self):
+        node = self._head
+        while node is not None:
+            yield node.value
+            node = node.next
+
+    def __contains__(self, value: object) -> bool:
+        return any(item == value for item in self)
+
+    def __repr__(self) -> str:
+        values = []
+        node = self._head
+        while node is not None and len(values) < 100:
+            values.append(str(node.value))
+            node = node.next
+        tail = "..." if node is not None else ""
+        return "SinglyLinkedList([" + ", ".join(values) + "]" + tail + ")"
+
+    def check_invariants(self) -> None:
+        count = 0
+        node = self._head
+        seen: set[int] = set()
+        while node is not None:
+            assert id(node) not in seen
+            seen.add(id(node))
+            count += 1
+            node = node.next
+        assert count == self._len
+        if self._len == 0:
+            assert self._head is None and self._tail is None
+        else:
+            assert self._tail is not None and self._tail.next is None
+
+
+class LinkedStack:
+    """LIFO stack with a singly linked list; push/pop at the head."""
+
+    __slots__ = ("_head", "_len")
+
+    def __init__(self) -> None:
+        self._head: Node | None = None
+        self._len = 0
+
+    def push(self, value: int) -> None:
+        self._head = Node(value, self._head)
+        self._len += 1
+
+    def pop(self) -> int:
+        if self._head is None:
+            raise IndexError("pop from empty stack")
+        node = self._head
+        self._head = node.next
+        self._len -= 1
+        return node.value
+
+    def __len__(self) -> int:
+        return self._len
+
+    def __iter__(self):
+        node = self._head
+        while node is not None:
+            yield node.value
+            node = node.next
+
+
+class LinkedQueue:
+    """FIFO queue with head and tail; no element moves."""
+
+    __slots__ = ("_head", "_tail", "_len")
+
+    def __init__(self) -> None:
+        self._head: Node | None = None
+        self._tail: Node | None = None
+        self._len = 0
+
+    def enqueue(self, value: int) -> None:
+        node = Node(value)
+        if self._tail is None:
+            self._head = self._tail = node
+        else:
+            self._tail.next = node
+            self._tail = node
+        self._len += 1
+
+    def dequeue(self) -> int:
+        if self._head is None:
+            raise IndexError("dequeue from empty queue")
+        node = self._head
+        self._head = node.next
+        if self._head is None:
+            self._tail = None
+        self._len -= 1
+        return node.value
+
+    def __len__(self) -> int:
+        return self._len
+
+
+class CircularQueue:
+    """Fixed-capacity FIFO with head/size arithmetic."""
+
+    __slots__ = ("_buf", "capacity", "head", "size", "moves")
+
+    def __init__(self, capacity: int) -> None:
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
+        self._buf: list[int | None] = [None] * capacity
+        self.capacity = capacity
+        self.head = 0
+        self.size = 0
+        self.moves = 0
+
+    def enqueue(self, value: int) -> None:
+        if self.size == self.capacity:
+            raise OverflowError("queue is full")
+        self._buf[(self.head + self.size) % self.capacity] = value
+        self.size += 1
+
+    def dequeue(self) -> int:
+        if self.size == 0:
+            raise IndexError("dequeue from empty queue")
+        value = self._buf[self.head]
+        self._buf[self.head] = None
+        self.head = (self.head + 1) % self.capacity
+        self.size -= 1
+        assert value is not None
+        return value
+
+    def __len__(self) -> int:
+        return self.size
+
+    def check_invariants(self) -> None:
+        assert 0 <= self.size <= self.capacity
+        assert 0 <= self.head < self.capacity
+        assert sum(1 for x in self._buf if x is not None) == self.size
+
+
+def list_queue_moves(n: int) -> int:
+    """Element moves performed by n dequeues from a list built by appending n items."""
+    queue = list(range(n))
+    moves = 0
+    while queue:
+        queue.pop(0)
+        moves += len(queue)
+    return moves
+
+
+# --- move formula ------------------------------------------------------------------------
+for n in range(0, 40):
+    assert list_queue_moves(n) == n * (n - 1) // 2
+assert list_queue_moves(8) == 28
+assert list_queue_moves(64) == 2016
+
+# --- linked list protocols and invariants ------------------------------------------------
+linked = SinglyLinkedList()
+for value in range(10):
+    linked.append(value)
+assert len(linked) == 10
+assert list(linked) == list(range(10))
+assert 7 in linked and 99 not in linked
+assert repr(linked).startswith("SinglyLinkedList([0, 1, 2")
+linked.check_invariants()
+assert not hasattr(Node(1), "__dict__")
+
+# --- seeded linked list against a Python list --------------------------------------------
+rng = random.Random(31)
+for _ in range(50):
+    linked = SinglyLinkedList()
+    oracle: list[int] = []
+    for _ in range(40):
+        value = rng.randint(-20, 20)
+        linked.append(value)
+        oracle.append(value)
+        linked.check_invariants()
+        assert len(linked) == len(oracle)
+        assert list(linked) == oracle
+        assert (value in linked) is True
+
+# --- stack and queue against list/deque oracles ------------------------------------------
+for _ in range(100):
+    stack = LinkedStack()
+    model: list[int] = []
+    for _ in range(50):
+        if rng.random() < 0.6:
+            value = rng.randint(-9, 9)
+            stack.push(value)
+            model.append(value)
+        else:
+            if not model:
+                try:
+                    stack.pop()
+                    raise AssertionError("empty pop must raise")
+                except IndexError:
+                    pass
+            else:
+                assert stack.pop() == model.pop()
+        assert len(stack) == len(model)
+
+for _ in range(100):
+    queue = LinkedQueue()
+    model_q: deque[int] = deque()
+    for _ in range(50):
+        if rng.random() < 0.6:
+            value = rng.randint(-9, 9)
+            queue.enqueue(value)
+            model_q.append(value)
+        else:
+            if not model_q:
+                try:
+                    queue.dequeue()
+                    raise AssertionError("empty dequeue must raise")
+                except IndexError:
+                    pass
+            else:
+                assert queue.dequeue() == model_q.popleft()
+        assert len(queue) == len(model_q)
+
+# --- circular queue against a deque oracle ------------------------------------------------
+for _ in range(100):
+    cap = rng.randint(1, 6)
+    cq = CircularQueue(cap)
+    model_c: deque[int] = deque()
+    for _ in range(60):
+        if rng.random() < 0.55:
+            if len(model_c) == cap:
+                try:
+                    cq.enqueue(0)
+                    raise AssertionError("full enqueue must raise")
+                except OverflowError:
+                    pass
+            else:
+                value = rng.randint(-9, 9)
+                cq.enqueue(value)
+                model_c.append(value)
+        else:
+            if not model_c:
+                try:
+                    cq.dequeue()
+                    raise AssertionError("empty dequeue must raise")
+                except IndexError:
+                    pass
+            else:
+                assert cq.dequeue() == model_c.popleft()
+        cq.check_invariants()
+        assert list(cq._buf[(cq.head + k) % cap] for k in range(cq.size)) == list(model_c)
+
+# --- collections.deque is the production queue -------------------------------------------
+dq: deque[int] = deque()
+for value in range(10):
+    dq.append(value)
+assert dq.popleft() == 0
+assert dq.pop() == 9
+assert len(dq) == 8
+```
+
+## Complexity and comparison {#costs}
+
+| Operation | Python `list` | `collections.deque` | Linked list here |
+|:--|:--|:--|:--|
+| push/enqueue at the end | $O(1)$ amortised | $O(1)$ | $O(1)$ |
+| pop/dequeue at the front | $\Theta(n)$ | $O(1)$ | $O(1)$ |
+| pop at the end | $O(1)$ | $O(1)$ | $O(1)$ for a stack |
+| index the middle | $O(1)$ | $O(n)$ | $O(n)$ |
+| element moves for $n$ FIFO operations | $n(n-1)/2$ | $0$ | $0$ |
+| per-element allocation | none | blocks | one node |
+| iteration locality | contiguous | block-wise | pointer chasing |
+
+`collections.deque` is the correct queue in Python: it is implemented as a block-based ring buffer, gives $O(1)$ at both ends, and keeps iteration fast. A hand-written linked queue is instructive and avoids per-block indexing, but each enqueue allocates a node and the allocator decides where it goes.
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Using `list.pop(0)` in a loop.** The move count is quadratic, not linear. A BFS on a graph with $10^5$ vertices can perform about $5\cdot10^9$ reference moves. Use `collections.deque`.
+:::
+
+::: {.pitfall}
+**Indexing a deque in the middle.** `dq[i]` costs $O(\min(i,n-i))$ in CPython's block structure, not $O(1)$. A loop over indices is quadratic; iterate the deque instead.
+:::
+
+::: {.pitfall}
+**Unbounded `__repr__` on a cycle.** A linked list whose tail points back into the list makes a naive `repr` follow pointers forever. Bound the number of printed nodes and detect a repeated `id`, as the implementation does.
+:::
+
+::: {.pitfall}
+**`__slots__` inherited incorrectly.** A subclass without its own `__slots__` gets a `__dict__` again, so the memory saving disappears and attributes can be added silently. Declare `__slots__ = ()` in every subclass that adds no fields.
+:::
+
+::: {.pitfall}
+**Mutating during iteration.** Appending to a `SinglyLinkedList` while iterating can visit the new node if the iterator follows `next` from the current node; removing a node can detach the rest. Snapshot the values or define the iterator to stop at the length captured at the start.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Move count.** How many element moves does a list queue perform for $100$ enqueues followed by $100$ dequeues, and how does it compare with a deque?
+
+::: {.solution title="Solution"}
+$100\cdot99/2=4950$ moves for the list; the deque performs $0$ element moves and changes only block indices. The ratio grows linearly with $n$, so the list is asymptotically worse.
+:::
+
+**Problem 2 — Linked queue tail update.** A `LinkedQueue` has one element. Give the pointer updates for a dequeue and then an enqueue.
+
+::: {.solution title="Solution"}
+Dequeue: let `node = head`; set `head = node.next` (which is `None`); because `head` is now `None`, set `tail = None`; decrement the length. Enqueue: create a node; since `tail is None`, set both `head` and `tail` to the new node; increment the length.
+:::
+
+**Problem 3 — Protocol fallback.** A class defines `__len__` and `__getitem__` but not `__iter__`. What does `for x in obj` do, and what is its cost for an array-backed container?
+
+::: {.solution title="Solution"}
+Python falls back to the sequence iteration protocol: it calls `obj[0]`, `obj[1]`, ... until `IndexError`. Each index is $O(1)$ for an array, so the loop is $O(n)$ with $n$ exception checks at the end; a direct `__iter__` avoids the exceptions and can be faster, and for a linked list the indexed fallback would be $\Theta(n^2)$.
+:::
+
+**Problem 4 — Memory.** Why is a `collections.deque` usually preferable to a linked list for a queue, beyond the operation counts?
+
+::: {.solution title="Solution"}
+A deque stores references in blocks with no per-element node object and no per-node allocator metadata, giving better memory density and locality; iteration walks blocks rather than following a pointer per element. A linked list allocates one object per element, which costs the object header plus the link and scatters nodes in memory.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Protocol | `__len__`, `__iter__`, `__contains__`, `__getitem__`, `__setitem__`, `__delitem__`. |
+| `__slots__` | removes `__dict__`; must be repeated in subclasses that add fields. |
+| List queue | $n$ dequeues move $n(n-1)/2$ elements, $\Theta(n^2)$. |
+| Deque | block-based ring buffer; $O(1)$ at both ends, $O(1)$ amortised append. |
+| Linked queue | $O(1)$ ends with head and tail; one allocation per enqueue; no element moves. |
+| Circular queue | head/size arithmetic; capacity fixed; full and empty distinguished by size. |
+| `repr` | bound the node count to survive cycles. |
+
+::: {.quiz title="Check: list queue"}
+```json
+{
+  "question": "How many element moves do 10 dequeues from a list of 10 elements perform?",
+  "options": [
+    {"text": "45", "correct": true, "why": "9 + 8 + … + 0 = 45 = 10·9/2."},
+    {"text": "10", "correct": false, "why": "That counts the removals, not the shifts."},
+    {"text": "100", "correct": false, "why": "That is n², not n(n−1)/2."}
+  ],
+  "hint": "The first pop shifts 9 references, the second 8, and so on."
+}
+```
+:::
+
+::: {.quiz title="Check: deque complexity"}
+```json
+{
+  "question": "Which operation is NOT O(1) on a collections.deque?",
+  "options": [
+    {"text": "Indexing an element in the middle", "correct": true, "why": "It walks blocks from the nearer end, O(min(i, n−i))."},
+    {"text": "append at the right", "correct": false, "why": "Deque append is O(1)."},
+    {"text": "popleft", "correct": false, "why": "Removing the left end is O(1)."}
+  ],
+  "hint": "A deque is optimized for the ends, not for random access."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Element moves for n list dequeues?", "back": "n(n−1)/2, from shifting the remaining references each time."},
+    {"front": "Why __slots__ in a node?", "back": "It removes the per-instance __dict__, storing only value and next."},
+    {"front": "When must a linked queue update its tail?", "back": "On enqueue into an empty queue and on dequeue that empties the queue."},
+    {"front": "Circular queue full/empty distinction?", "back": "A size field; head alone cannot distinguish the two states."},
+    {"front": "Iteration fallback without __iter__?", "back": "__getitem__ with increasing indices until IndexError; O(n) for arrays, Θ(n²) for linked nodes."},
+    {"front": "Production FIFO choice?", "back": "collections.deque: O(1) at both ends, block storage, no per-node object."},
+    {"front": "Deque middle index?", "back": "O(min(i, n−i)) — not O(1)."},
+    {"front": "Safe __repr__ for a linked list?", "back": "Print a bounded number of nodes and stop; never follow an unbounded cycle."}
+  ]
+}
+```
+:::
