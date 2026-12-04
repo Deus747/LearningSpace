@@ -15,7 +15,8 @@ node_modules/
 # Archives created while preparing or sharing the site
 *.zip
 
-# Papers are never committed; local reference copies live outside the repository
+# Papers are never committed. Local reference copies live in references/ (git-ignored, kept on this machine only)
+/references/
 *.pdf
 
 # Environment files

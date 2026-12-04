@@ -41,6 +41,9 @@ jobs:
       - name: Check links and assets in the built site
         run: node scripts/check-site.cjs
 
+      - name: Run the Python examples on the pages
+        run: node scripts/check-python.cjs
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

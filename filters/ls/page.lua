@@ -49,7 +49,12 @@ local STATUS = {published = "Published", draft = "Draft", planned = "Planned"}
 function M.includes(info, root, rel)
   quarto.doc.include_text("after-body",
     '<script>window.__LS_ROOT=' .. string.format("%q", root) .. ';</script>' ..
-    '<script src="' .. root .. 'assets/js/runtime/boot.js" defer></script>')
+    '<script src="' .. root .. 'assets/js/runtime/boot.js" defer></script>' ..
+    '<script src="' .. root .. 'assets/js/runtime/layout.js" defer></script>')
+  -- Restore remembered panel widths before first paint so the layout does not jump on every page load.
+  quarto.doc.include_text("in-header",
+    "<script>(function(){try{var s=document.documentElement.style,a=+localStorage.getItem('ls-sidebar-w'),b=+localStorage.getItem('ls-toc-w');" ..
+    "if(a>=180&&a<=420)s.setProperty('--ls-sidebar-w',a+'px');if(b>=140&&b<=360)s.setProperty('--ls-toc-w',b+'px')}catch(e){}})()</script>")
   local title
   if info.track then
     title = catalog.tracks[info.track].title

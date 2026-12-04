@@ -4,8 +4,10 @@
  * Responsibilities
  *   1. Know every toolkit library and its dependencies (LIBS) and load them on demand, in order.
  *   2. Find <figure data-diagram="track/name"> frames, and when one nears the viewport load
- *      assets/js/diagrams/<track>/<name>.js, load the libraries it declares in `requires`,
- *      then call its mount(stage, ctx).
+ *      assets/js/diagrams/<track>/<name>.js, load the libraries it declares in `requires` (one after
+ *      another, in the declared order) and the stylesheets it declares in `styles`, then call mount(stage, ctx).
+ *      A `requires` name that is not in LIBS resolves to assets/js/lib/<name>.js, so a new library needs no
+ *      registration; list the libraries it depends on before it. A `styles` name "a/b" is assets/css/diagrams/a/b.css.
  *   3. Load the quiz library when a page contains quizzes or flashcards.
  *
  * A diagram module is a classic script that calls Lab.diagram.define(id, spec); see docs/DIAGRAMS.md.
@@ -18,7 +20,7 @@
   const Lab = root.Lab = root.Lab || {};
   const prefix = (root.__LS_ROOT || '') + 'assets/js/';
 
-  /** Toolkit libraries: name -> {src relative to assets/js/, needs: [names]}. Add new libraries here. */
+  /** Toolkit libraries with dependencies of their own: name -> {src relative to assets/js/, needs: [names]}. */
   const LIBS = {
     core: {src: 'lib/core.js'},
     rng: {src: 'lib/rng.js', needs: ['core']},
@@ -34,6 +36,20 @@
     cnn: {src: 'lib/cnn.js', needs: ['rng']}
   };
 
+  const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const STYLE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+
+  /** Registered library, or the by-name default assets/js/lib/<name>.js (no dependencies); null for an invalid name. */
+  function libEntry(name) {
+    if (Object.prototype.hasOwnProperty.call(LIBS, name)) return LIBS[name];
+    return NAME.test(String(name)) ? {src: 'lib/' + name + '.js'} : null;
+  }
+
+  /** Stylesheet URL for a diagram `styles` entry, or null when the name is not a plain path of lowercase words. */
+  function styleUrl(name) {
+    return STYLE.test(String(name)) ? (root.__LS_ROOT || '') + 'assets/css/diagrams/' + name + '.css' : null;
+  }
+
   const cache = new Map();
 
   function loadScript(url) {
@@ -47,10 +63,33 @@
     });
   }
 
+  const styles = new Map();
+
+  function loadStyle(name) {
+    if (styles.has(name)) return styles.get(name);
+    const href = styleUrl(name);
+    if (!href) return Promise.reject(new Error('invalid style name "' + name + '"'));
+    const promise = new Promise(function (resolve, reject) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = function () { resolve(); };
+      link.onerror = function () { reject(new Error('could not load ' + href)); };
+      document.head.appendChild(link);
+    });
+    styles.set(name, promise);
+    return promise;
+  }
+
+  /** Load names strictly in order: a library may rely on globals defined by those listed before it. */
+  function loadInOrder(names, loader) {
+    return names.reduce(function (chain, name) { return chain.then(function () { return loader(name); }); }, Promise.resolve());
+  }
+
   function load(name) {
     if (cache.has(name)) return cache.get(name);
-    const lib = LIBS[name];
-    if (!lib) return Promise.reject(new Error('unknown library "' + name + '"'));
+    const lib = libEntry(name);
+    if (!lib) return Promise.reject(new Error('invalid library name "' + name + '"'));
     const promise = Promise.all((lib.needs || []).map(load)).then(function () { return loadScript(prefix + lib.src); });
     cache.set(name, promise);
     return promise;
@@ -67,7 +106,7 @@
       .then(function () {
         const spec = Lab.diagram.get(id);
         if (!spec) throw new Error('module "' + id + '" did not call Lab.diagram.define("' + id + '", ...)');
-        return Promise.all((spec.requires || []).map(load)).then(function () { return spec; });
+        return Promise.all([loadInOrder(spec.requires || [], load), Promise.all((spec.styles || []).map(loadStyle))]).then(function () { return spec; });
       })
       .then(function (spec) {
         stage.classList.remove('is-loading');
@@ -100,8 +139,10 @@
     if (document.querySelector('.lab-quiz, .lab-flashcards')) load('quiz');
   }
 
-  Lab.runtime = {LIBS: LIBS, load: load, loadScript: loadScript, prefix: prefix, mountFigure: mountFigure};
+  Lab.runtime = {LIBS: LIBS, libEntry: libEntry, styleUrl: styleUrl, load: load, loadStyle: loadStyle, loadScript: loadScript, prefix: prefix, mountFigure: mountFigure};
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true});
+  if (typeof document === 'undefined') {
+    if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
+  } else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once: true});
   else init();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

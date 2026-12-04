@@ -14,7 +14,7 @@ Lab.diagram.define('track/name', {
 });
 ```
 
-Used from a page with `::: {.diagram module="track/name" title="..." height="520"}`. The runtime loads the file when the figure nears the viewport, loads every library in `requires` (with its dependencies) in order, then calls `mount`.
+Used from a page with `::: {.diagram module="track/name" title="..." height="520"}`. The runtime loads the file when the figure nears the viewport, then loads every library in `requires` **one after another in the declared order** (each library's own dependencies first), loads each stylesheet in `styles`, then calls `mount`. A library name that is not registered in `boot.js` resolves to `assets/js/lib/<name>.js`, so list a library's dependencies (for example `core`, `ui`) before it.
 
 `ctx` provides `id`, `figure`, `stage`, `props` (string attributes from the div), `store(name, initial)`, `onThemeChange(fn)` (canvas drawing only; SVG and HTML using CSS variables follow the scheme automatically) and `Lab`.
 
@@ -33,7 +33,9 @@ Used from a page with `::: {.diagram module="track/name" title="..." height="520
 | `quiz` | `Lab.Quiz`, `Lab.Flashcards` (loaded automatically for `.quiz`/`.flashcards`) |
 | `cnn` | `Lab.CNN`: pure convolution, pooling, shapes, receptive fields, gradients, a tiny trainable model |
 
-Every library's header comment documents its exact API. To add a library, create `assets/js/lib/<name>.js` following the UMD-lite pattern in `AGENTS.md`, register it in `LIBS` in `boot.js`, and add a test file.
+Every library's header comment documents its exact API. To add a library, create `assets/js/lib/<name>.js` following the UMD-lite pattern in `AGENTS.md`, put its pure logic under test in `tests/<name>.test.cjs`, and name it in a diagram's `requires` after the libraries it depends on. No registration is needed; register it in `LIBS` in `boot.js` only when other libraries depend on it.
+
+**Styles.** A diagram that needs CSS beyond the shared toolkit declares `styles: ['<track>/<name>']` and puts the rules in `assets/css/diagrams/<track>/<name>.css`. It is loaded on demand, so nothing is added to `_quarto.yml`. Use only `--lab-*` and `--ls-*` tokens (never literal colours) and prefix every class with a short unique name (for example `dsa-hash-`) so that styles from different diagrams cannot collide.
 
 ## Visual rules
 

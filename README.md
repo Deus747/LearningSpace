@@ -12,6 +12,7 @@ node scripts/sync.cjs --check    fail if generated files are stale
 node --test tests/*.test.cjs     unit tests (built-in runner, no install)
 quarto render                    build to _site/
 node scripts/check-site.cjs      verify links and assets in _site/
+node scripts/check-python.cjs    run every ```python block in the pages
 ```
 
 On Windows, if `quarto` is not on `PATH`: `& "C:\Program Files\Quarto\bin\quarto.exe" render`.

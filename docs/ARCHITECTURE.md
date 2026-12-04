@@ -23,13 +23,14 @@ concept .qmd --> filters/ls.lua (+ catalog data) --> HTML --> assets/js/runtime/
 | Path | Role |
 |:--|:--|
 | `catalog/` | Source of truth for structure. `_util.cjs` provides `c()` and `s()`. |
-| `scripts/` | `sync.cjs`, `check-site.cjs`, and `lib/` (`catalog`, `pages`, `emit`, `icons`). |
+| `scripts/` | `sync.cjs`, `check-site.cjs`, `check-python.cjs`, and `lib/` (`catalog`, `pages`, `emit`, `icons`). |
 | `filters/` | `ls.lua` entry point and `ls/{util,blocks,figures,page}.lua`; `ls/catalog-data.lua` is generated. |
 | `assets/theme/` | `light.scss`, `dark.scss`: palette and the `--ls-*` and `--lab-*` custom properties. |
 | `assets/css/` | `base`, `shell`, `components`, `diagram`, `catalog`, `ui`, `fonts`; `components/` (toolkit widgets) and `diagrams/` (per-track diagram styles). |
 | `assets/js/lib/` | Browser libraries (UMD-lite, attached to `Lab`); pure logic is Node-testable. |
 | `assets/js/diagrams/<track>/` | One file per diagram module. |
-| `assets/js/runtime/boot.js` | Library registry and lazy mounting. |
+| `assets/js/runtime/boot.js` | Library resolution (registered or by name), lazy diagram mounting and per-diagram styles. |
+| `assets/js/runtime/layout.js` | Resizable sidebar and TOC (widths in CSS variables, remembered in `localStorage`); grid override in `shell.css`. |
 | `assets/js/vendor/`, `assets/fonts/` | Vendored third-party code with licences (Anime.js, Inter, JetBrains Mono). |
 | `system/` | Hand-written pages documenting the site itself. |
 | `templates/`, `docs/` | Authoring templates and these documents (excluded from rendering). |

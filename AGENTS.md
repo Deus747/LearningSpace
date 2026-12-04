@@ -14,7 +14,7 @@ Maintain a public, static Quarto website: a rigorous technical reference for mat
 ## Constraints
 
 - GitHub Pages project site: all internal links are relative; a root-absolute link such as `/learn/...` is a bug. Link `.qmd` sources (Quarto rewrites them) except inside raw HTML.
-- Static only: no server, login, database, progress tracking or persistence.
+- Static only: no server, login, database, progress tracking or persistence of user data. The one exception is layout preferences kept in `localStorage` (panel widths, the colour scheme): they contain no personal data and are never required for the page to work.
 - No frameworks, no npm runtime dependencies, no CDNs. Third-party code is limited to Quarto's MathJax, vendored Anime.js (`assets/js/vendor/`, owner-approved) and vendored OFL fonts (`assets/fonts/`).
 - No Mermaid code blocks in site pages. Diagrams are SVG or HTML produced by diagram modules.
 - No SVG `<a>` elements (they break Quarto's navigation script); overlay HTML links instead.
@@ -42,7 +42,7 @@ Maintain a public, static Quarto website: a rigorous technical reference for mat
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 ```
 
-- Libraries live in `assets/js/lib/` and are registered in `LIBS` in `boot.js`. Each header documents its exact API; read it before use and do not duplicate helpers.
+- Libraries live in `assets/js/lib/`. A name in a diagram's `requires` that is not in `LIBS` (in `boot.js`) resolves to `assets/js/lib/<name>.js`, so a new library needs no registration; list its dependencies before it. A diagram may declare `styles: ['<track>/<name>']`, loaded from `assets/css/diagrams/<track>/<name>.css`. Each header documents its exact API; read it before use and do not duplicate helpers.
 - Pure logic (state machines, layouts, scale maths, gradients, grading) is separated from rendering and unit-tested with `node:test`. Randomised demonstrations use fixed seeds.
 - Components take plain-data state, redraw idempotently and expose `destroy()`.
 - Diagram modules only draw and wire; computation belongs in a tested library.
@@ -54,7 +54,7 @@ Maintain a public, static Quarto website: a rigorous technical reference for mat
 - Every concept page ends with `## Quick revision {#quick-revision}`. Front matter has `title`, `subtitle`, `toc: true`; omit dates.
 - A concept has one home track. Other tracks reference it through `needs`/`also` and add only domain-specific material.
 - Python is a section of DSA (`python-foundations`) plus a `<topic>-in-python` concept at the end of each data-structure section, tagged `python` in the catalog; it is not a track.
-- `docs/REFERENCES.md` is the verified survey list per track, a source list for authors and not site content. Every field of an entry must be verified against Crossref, the arXiv page or Semantic Scholar, with the retrieval date; never fill one from memory. Never commit a PDF (`*.pdf` is git-ignored); local copies are kept outside the repository.
+- `docs/REFERENCES.md` is the verified survey list per track, a source list for authors and not site content. Every field of an entry must be verified against Crossref, the arXiv page or Semantic Scholar, with the retrieval date; never fill one from memory. Local PDF copies live in the git-ignored `references/surveys/`; never commit a PDF or that folder.
 - Never invent measurements, experiment outcomes, citations, dates or learning progress. Verify worked arithmetic by running it.
 - Do not publish private or confidential information; the site is public.
 
@@ -66,6 +66,7 @@ From the repository root:
 2. `node --test tests/*.test.cjs`
 3. `quarto render` (Windows: `& "C:\Program Files\Quarto\bin\quarto.exe" render`; when launched from a Node-based tool unset `NODE_CHANNEL_FD` and `NODE_CHANNEL_SERIALIZATION_MODE`; stop any preview server first)
 4. `node scripts/check-site.cjs`
-5. Inspect the changed pages at desktop and mobile widths, in both colour schemes. Exercise every control and check the browser console. State honestly any check that was unavailable.
+5. `node scripts/check-python.cjs` (runs every ` ```python ` block in the pages)
+6. Inspect the changed pages at desktop (1440px), laptop (1366px) and mobile widths, in both colour schemes. Exercise every control and check the browser console. State honestly any check that was unavailable.
 
 Summarise changed files, checks, limitations and architecture decisions. Do not commit, push or deploy without direction.

@@ -90,6 +90,7 @@ node scripts/sync.cjs --check     generated files match the catalog
 node --test tests/*.test.cjs      unit tests
 quarto render                     full build
 node scripts/check-site.cjs       links, assets and fragments in _site
+node scripts/check-python.cjs     run every python block on the pages (self-contained, with assertions)
 ```
 
 On Windows run Quarto as `& "C:\Program Files\Quarto\bin\quarto.exe" render`. If the render is started from a Node-based tool, unset `NODE_CHANNEL_FD` and `NODE_CHANNEL_SERIALIZATION_MODE` first. Stop any local preview server before rendering because it can lock `_site`.

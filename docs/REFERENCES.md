@@ -1,14 +1,14 @@
 # Reference surveys
 
-One long review paper per track, kept as a **source list for authors and agents** writing concept pages. These are not shown on the site. Each is linked by DOI (and arXiv where one exists); no paper is stored in the repository.
+One long review paper per track, kept as a **source list for authors and agents** writing concept pages. These are not shown on the site. Each is linked by DOI (and arXiv where one exists); no paper is committed to the repository.
 
-**Local copies.** The seven selected papers are archived as PDFs on the maintainer's machine, outside the repository, in a sibling folder named `LearningSpace-references/surveys/`, with an `INDEX.md` there recording each file's source URL, version and SHA-256. They are for reading while writing a page. If the folder is missing, fetch the paper from its DOI or arXiv link.
+**Local copies.** The seven selected papers are kept as PDFs on the maintainer's machine in `references/surveys/` inside the working copy, with an `INDEX.md` there recording each file's source URL, version and SHA-256. The folder is git-ignored (as is every `*.pdf`), so it exists only locally and is absent from a fresh clone. They are for reading while writing a page; if the folder is missing, fetch the paper from its DOI or arXiv link.
 
 ## Rules
 
 - Every field below was checked against a primary source before it was written: bibliographic data against Crossref or the publisher page, the scope note against the paper's abstract, the citation count against the Semantic Scholar graph API. Do not fill a field from memory.
 - Citation counts are snapshots (read 2026-12-04) and differ between indices; the IEEE Xplore page for Jain, Duin and Mao showed 4,688 citing papers on the same day that Semantic Scholar reported 7,132. Re-read a count before quoting it.
-- Never commit a PDF to this repository (`*.pdf` is git-ignored). Several of these papers are publisher-copyrighted and the repository is public. Use a paper as a source for derivations and cited claims on a page, and cite it by DOI in that page's References section, not by file path.
+- Never commit a PDF or the `references/` folder (both are git-ignored). Several of these papers are publisher-copyrighted and the repository is public. Use a paper as a source for derivations and cited claims on a page, and cite it by DOI in that page's References section, not by file path.
 - To add an entry, verify it the same way and keep the same fields.
 
 ## Selected survey per track

@@ -335,3 +335,76 @@ nav.quarto-page-breadcrumbs .breadcrumb {
 
 /* The active row's accent bar is a straight edge; only the right corners are rounded. */
 #quarto-sidebar .sidebar-item-container:has(> .active) { border-radius: 0 var(--ls-radius-sm) var(--ls-radius-sm) 0; }
+
+/* ------------------------------------------------------------------ page grid and resizable panels */
+
+/*
+ * Quarto's docked layouts hard-code the panel widths. From the desktop breakpoint up, replace the grid
+ * with one driven by --ls-sidebar-w and --ls-toc-w (set by assets/js/runtime/layout.js) and let the centre
+ * column take the rest. The named lines are the ones Quarto attaches its elements to. Below 992px Quarto's
+ * own collapsed layout applies unchanged.
+ */
+@media (min-width: 992px) {
+  body.docked:not(.fullcontent) .page-columns,
+  body.docked.fullcontent .page-columns {
+    max-width: var(--ls-shell-max);
+    margin-inline: auto;
+    grid-template-columns:
+      [screen-start] 0px
+      [screen-start-inset page-start] var(--ls-sidebar-w)
+      [page-start-inset body-start-outset body-start] var(--ls-gap)
+      [body-content-start] minmax(0, 1fr)
+      [body-content-end] var(--ls-gap)
+      [body-end] var(--ls-toc-w)
+      [body-end-outset page-end-inset page-end] 0px
+      [screen-end-inset screen-end];
+  }
+
+  /* Pages without a TOC give that width to the centre column. */
+  body.docked.fullcontent .page-columns {
+    grid-template-columns:
+      [screen-start] 0px
+      [screen-start-inset page-start] var(--ls-sidebar-w)
+      [page-start-inset body-start-outset body-start] var(--ls-gap)
+      [body-content-start] minmax(0, 1fr)
+      [body-content-end] var(--ls-gap)
+      [body-end body-end-outset page-end-inset page-end] 0px
+      [screen-end-inset screen-end];
+  }
+}
+
+.ls-resizer {
+  position: fixed;
+  top: var(--ls-nav-h);
+  bottom: 0;
+  z-index: 900;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.ls-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.ls-resizer:hover::after,
+.ls-resizer:focus-visible::after,
+.ls-resizer.is-dragging::after { background: var(--ls-accent); }
+
+.ls-resizer:focus-visible::after { box-shadow: 0 0 0 2px var(--ls-accent-soft); }
+
+/* While dragging, keep the cursor and stop text selection and iframe/figure hover effects. */
+html.ls-resizing, html.ls-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+@media (max-width: 991.98px) {
+  .ls-resizer { display: none; }
+}
