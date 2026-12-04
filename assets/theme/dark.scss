@@ -1,0 +1,101 @@
+/*-- scss:defaults --*/
+
+// Palette. Keep every --ls-* / --lab-* token below in sync with light.scss
+// (tests/theme.test.cjs enforces name parity).
+$ls-bg: #08090d;
+$ls-surface: #0e1017;
+$ls-surface-2: #141722;
+$ls-surface-3: #1a1e2b;
+$ls-border: #212637;
+$ls-border-strong: #2f3649;
+$ls-text: #eceef6;
+$ls-text-2: #c9cddd;
+$ls-muted: #9aa2b8;
+$ls-faint: #6c7490;
+$ls-accent: #8b8dff;
+
+$font-family-sans-serif: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+$font-size-root: 16px;
+$body-bg: $ls-bg;
+$body-color: $ls-text-2;
+$primary: $ls-accent;
+$link-color: $ls-accent;
+$link-decoration: none;
+$link-hover-color: #b3b5ff;
+$headings-color: $ls-text;
+$headings-font-weight: 700;
+$code-color: #c4b5fd;
+$code-bg: $ls-surface-2;
+$border-radius: 0.5rem;
+$border-color: $ls-border;
+
+$navbar-bg: #000000;
+$navbar-fg: $ls-text-2;
+$navbar-hl: $ls-accent;
+$sidebar-bg: transparent;
+$sidebar-fg: $ls-muted;
+$sidebar-hl: $ls-accent;
+$footer-bg: transparent;
+$footer-fg: $ls-muted;
+$toc-color: $ls-accent;
+$toc-font-size: 0.8125rem;
+
+$grid-sidebar-width: 288px;
+$grid-body-width: 860px;
+$grid-margin-width: 232px;
+$grid-column-gutter-width: 2rem;
+
+/*-- scss:rules --*/
+
+:root {
+  --ls-bg: #{$ls-bg};
+  --ls-surface: #{$ls-surface};
+  --ls-surface-2: #{$ls-surface-2};
+  --ls-surface-3: #{$ls-surface-3};
+  --ls-border: #{$ls-border};
+  --ls-border-strong: #{$ls-border-strong};
+  --ls-text: #{$ls-text};
+  --ls-text-2: #{$ls-text-2};
+  --ls-muted: #{$ls-muted};
+  --ls-faint: #{$ls-faint};
+  --ls-accent: #{$ls-accent};
+  --ls-accent-fg: #0b0b12;
+  --ls-accent-soft: rgba(139, 141, 255, 0.14);
+  --ls-glass: rgba(8, 9, 13, 0.72);
+  --ls-shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --ls-shadow-md: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px -18px rgba(0, 0, 0, 0.75);
+  --ls-code-bg: #0b0d14;
+  --ls-hatch: rgba(236, 238, 246, 0.30);
+  --ls-nav-bg: #000000;
+  --ls-btn-bg: #eceef6;
+  --ls-btn-fg: #08090d;
+  --ls-shelf: #2a2d3a;
+  --ls-shelf-edge: #14161f;
+
+  --ls-track-maths: #c084fc;
+  --ls-track-dsa: #fb923c;
+  --ls-track-ml: #38bdf8;
+  --ls-track-dl: #818cf8;
+  --ls-track-cv: #2dd4bf;
+  --ls-track-nlp: #fb7185;
+  --ls-track-rl: #a3e635;
+
+  --lab-active: #60a5fa;
+  --lab-active-fill: rgba(96, 165, 250, 0.15);
+  --lab-candidate: #fbbf24;
+  --lab-candidate-fill: rgba(251, 191, 36, 0.13);
+  --lab-success: #4ade80;
+  --lab-success-fill: rgba(74, 222, 128, 0.13);
+  --lab-error: #f87171;
+  --lab-error-fill: rgba(248, 113, 113, 0.15);
+  --lab-inactive: #94a3b8;
+  --lab-inactive-fill: rgba(148, 163, 184, 0.14);
+  --lab-extra: #c4b5fd;
+  --lab-extra-fill: rgba(196, 181, 253, 0.15);
+  --lab-fg: #{$ls-text};
+  --lab-bg: #{$ls-surface};
+  --lab-surface: #{$ls-surface-2};
+  --lab-border: #{$ls-border};
+  --lab-muted: #{$ls-muted};
+}

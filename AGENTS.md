@@ -2,83 +2,70 @@
 
 ## Goal
 
-Maintain a public, static Quarto study website: a rigorous interactive technical textbook, a revision hub and a dated learning diary. Learning quality comes before decorative UI. Read this file, `TEACHING_GUIDE.md` and `templates/lesson.qmd` before authoring or editing lessons.
+Maintain a public, static Quarto website: a rigorous technical reference for mathematics, DSA, classical ML, deep learning, computer vision, NLP and reinforcement learning, built around executable diagrams. Correctness and depth come before decoration. Read `docs/AUTHORING.md` and `templates/concept.qmd` before writing a page, and `docs/DIAGRAMS.md` before writing a diagram.
 
-## Architecture and constraints
+## Architecture
 
-- Source pages are `.qmd`; configuration is `_quarto.yml`; the site renders to `_site/` and is published by `.github/workflows/publish.yml` to GitHub Pages. `templates/**` is excluded from rendering.
-- All internal links are relative. The site is a GitHub Pages project site, so a root-absolute link such as `/learn/...` is a bug. Link `.qmd` sources (Quarto rewrites them to `.html`), not hand-written output paths, except inside raw HTML where Pandoc cannot rewrite the link.
-- Styling is split in two layers:
-  - `assets/css/lab.css` owns the design tokens (`--lab-*`), article layout, lesson blocks and the `.lab*` shell.
-  - `assets/css/components/*.css` owns one visual component each and is loaded after `lab.css`.
-  Never add page-local `<style>` blocks. Use the existing variables and classes; new shared styles belong in `lab.css`, new component styles in the matching component file.
-- JavaScript is vanilla browser JavaScript with no frameworks, no npm runtime dependencies and no third-party CDNs. Quarto's bundled MathJax is the only third-party browser library. Diagrams are committed SVG; do not add Mermaid code blocks. Pele may render diagram source to SVG at build time, but it is never a runtime dependency.
-  - `assets/js/lib/` contains shared UMD-lite modules attached to the global `Lab` namespace.
-  - `assets/js/lessons/<lesson-slug>.js` contains one lesson's wiring and lesson-specific logic only.
-  - Each library is loadable in Node without a DOM; DOM code must be guarded with `typeof document === 'undefined'`.
-  - Pure logic (state machines, layouts, scale maths, grading) is separated from rendering and unit-tested.
-- Tests use the built-in `node:test` runner: `node --test tests/*.test.cjs`. No test framework install is required.
-- Python is displayed in self-contained fenced ` ```python ` blocks with correct, runnable examples and assertions. Do not add executable `{python}` chunks: the site is intentionally static and has no execute/freeze configuration for Python or Jupyter.
-- GitHub Pages is static. There is no server, login, database, progress tracker or persistence layer. Do not add one unless explicitly requested.
+- Structure is data. `catalog/site.cjs` and `catalog/<track>.cjs` define tracks, sections and concepts. `node scripts/sync.cjs` validates them and writes the home page, track and section pages (`index.qmd` files), `_catalog.yml` (navbar and sidebars) and `filters/ls/catalog-data.lua`. These files are generated and committed; never edit them by hand, and run `node scripts/sync.cjs --check` to detect drift. Navigation entries are never added to `_quarto.yml`.
+- Concept pages are hand-written `.qmd` files at `<track>/<section>/<concept>.qmd`. The Lua filter `filters/ls.lua` (run at `pre-ast`) turns fenced divs into themed blocks, numbers and cross-references them, and adds the meta strip, previous/next links and connections.
+- Diagrams are modules at `assets/js/diagrams/<track>/<name>.js` registered with `Lab.diagram.define`; pages use `::: {.diagram module="<track>/<name>"}`. `assets/js/runtime/boot.js` lazy-loads the module and its declared libraries. Do not add per-page `<script>` tags.
+- Full description: `docs/ARCHITECTURE.md`.
 
-## Module convention
+## Constraints
 
-Every browser library follows this pattern:
+- GitHub Pages project site: all internal links are relative; a root-absolute link such as `/learn/...` is a bug. Link `.qmd` sources (Quarto rewrites them) except inside raw HTML.
+- Static only: no server, login, database, progress tracking or persistence.
+- No frameworks, no npm runtime dependencies, no CDNs. Third-party code is limited to Quarto's MathJax, vendored Anime.js (`assets/js/vendor/`, owner-approved) and vendored OFL fonts (`assets/fonts/`).
+- No Mermaid code blocks in site pages. Diagrams are SVG or HTML produced by diagram modules.
+- No SVG `<a>` elements (they break Quarto's navigation script); overlay HTML links instead.
+- Python is displayed as self-contained ` ```python ` blocks with assertions; never executable `{python}` chunks.
+- Never add page-local `<style>` blocks or hard-coded colours.
+
+## Styling
+
+- `assets/theme/{light,dark}.scss` define every colour token and must define identical token names. Dark is the default scheme. Test both.
+- `base.css` (tokens, prose), `shell.css` (navbar, sidebar, TOC, title block), `components.css` (blocks, proofs, figures), `catalog.css` (generated pages), `ui.css` (widgets), `diagram.css` and `components/*.css` (diagram toolkit), `diagrams/<track>.css` (per-track diagram styles). Put new shared styles in the matching file.
+- The diagram contract keeps its names: `--lab-*` tokens, `.lab-*` classes and `role-<name>` classes (`active`, `candidate`, `success`, `error`, `inactive`, `extra`, `default`). Generic widget classes are `ui-*`.
+- Colour is never the only encoding; add a glyph, label, hatching or dash pattern. Every visual has a title and caption; interactive ones have a legend (`Lab.legend`).
+- Use semantic headings, readable widths, keyboard-operable controls, visible focus states and `role="status"` live regions.
+
+## JavaScript modules
 
 ```js
 (function (root) {
   'use strict';
   const Lab = root.Lab = root.Lab || {};
   // pure functions first ...
-  // DOM components after, guarded for Node ...
+  // DOM code after, guarded with typeof document === 'undefined' ...
   Lab.Something = Something;
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 ```
 
-- `core.js` must load first in the browser. Other modules look up `Lab.el`, `Lab.svg`, `Lab.legend`, etc. lazily at call time.
-- Do not duplicate helpers. Reuse `Lab.el`, `Lab.svg`, `Lab.Stepper`, `Lab.Quiz`, `Lab.Flashcards`, `Lab.card`, `Lab.readout` and the visualisation libraries.
-- Every library header documents its exact API. Read the header before using a component.
-- Components accept a plain-data state, redraw idempotently from `update(state)`, and expose `destroy()`. Do not hide mutable state inside the DOM.
+- Libraries live in `assets/js/lib/` and are registered in `LIBS` in `boot.js`. Each header documents its exact API; read it before use and do not duplicate helpers.
+- Pure logic (state machines, layouts, scale maths, gradients, grading) is separated from rendering and unit-tested with `node:test`. Randomised demonstrations use fixed seeds.
+- Components take plain-data state, redraw idempotently and expose `destroy()`.
+- Diagram modules only draw and wire; computation belongs in a tested library.
 
-## Visual system
+## Writing
 
-- Semantic role colours are defined only in `assets/css/lab.css`: `active` (blue), `candidate` (amber), `success` (green), `error` (red), `inactive` (grey), `extra` (purple), `default` (neutral). HTML and SVG elements carry `role-<name>`.
-- Colour is never the only encoding. Add a short text tag, glyph, label or dash pattern so the diagram remains readable without colour.
-- Every visual has a title, a caption or explanation, and (for interactive components) a visible legend built with `Lab.legend`.
-- The six recurring diagram archetypes and their design rules are documented in `TEACHING_GUIDE.md`: memory diagram, tree diagram, neural architecture, optimisation plot, state transition diagram and algorithm-trace/DP table.
-- Respect light and dark mode. Quarto adds `quarto-dark` to `<body>`; test both. Do not hard-code a colour in a lesson.
-- Use semantic headings, readable widths, keyboard-operable controls, visible focus states, live status regions (`role="status"` with `aria-live="polite"`) and mobile-friendly layouts.
-
-## Lesson authoring
-
-- Start from `templates/lesson.qmd`. Lesson files live in `learn/dsa/`, `learn/rl/`, `learn/python/` or `learn/ml/` and use lowercase-hyphen slugs. Written slugs are fixed by the subject index, sidebar and revision hub.
-  - DSA: D01–D28 on the DSA index.
-  - Python: P01–P12 on the Python index.
-  - ML: M01–M12 on the ML index.
-  - RL: L01–L03 on the RL index.
-- Every lesson ends with the exact H2 `## Quick revision` so the revision hub can link to `#quick-revision`.
-- The front matter includes `title`, `subtitle`, an optional `description`, `categories` (`[DSA]`, `[RL]`, `[Python]` or `[ML]`), and `format: html: toc: true`. Omit dates from lesson front matter.
-- Interactive blocks are raw HTML `<div class="lab" id="...">` with a `<noscript>` fallback. Because Pandoc does not process Markdown inside raw HTML, use plain HTML or `<code>` there and write MathJax delimiters as `\(...\)` rather than `$...$`.
-- Scripts go at the end of the body as plain `<script src="../../assets/js/lib/core.js"></script>` tags in dependency order: core, rng (if used), quiz, visual libraries, then the lesson file. No `defer`.
-- Place a "Predict first" prompt before every lab and a "What to observe" explanation after it.
-- Keep the lesson structure from `TEACHING_GUIDE.md`: objectives/prerequisites, motivation, formal definitions, visual model, derivation, worked example, lab, implementation, dry run/experiment, analysis, edge cases, practice, quick revision.
-- When a lesson is added or renamed, update `_quarto.yml`, the subject index and the revision hub master table. Never leave a sidebar entry pointing at a non-existent page.
-
-## Content integrity
-
-- Never invent measured results, experiment outcomes, learning progress, diary entries, dates, citations or references. Worked arithmetic must be exact and reproducible.
-- Do not publish private or confidential information. The site is public.
-- Preserve existing notes and URLs unless the task explicitly replaces them. Avoid rewriting unrelated content.
-- Use consistent notation, numbering, prerequisites and links within a subject.
+- Register: technical and precise. Define symbols before use, state assumptions and domains, give exact arithmetic, separate what is proved from what is observed. No coaching tone, no rhetorical questions, no cheerleading.
+- Proofs and derivations are collapsible (`.proof`, `.derivation`, `.solution`) and sit directly under the formula or statement they justify.
+- Every concept page ends with `## Quick revision {#quick-revision}`. Front matter has `title`, `subtitle`, `toc: true`; omit dates.
+- A concept has one home track. Other tracks reference it through `needs`/`also` and add only domain-specific material.
+- Python is a section of DSA (`python-foundations`) plus a `<topic>-in-python` concept at the end of each data-structure section, tagged `python` in the catalog; it is not a track.
+- `docs/REFERENCES.md` is the verified survey list per track, a source list for authors and not site content. Every field of an entry must be verified against Crossref, the arXiv page or Semantic Scholar, with the retrieval date; never fill one from memory. Never commit a PDF (`*.pdf` is git-ignored); local copies are kept outside the repository.
+- Never invent measurements, experiment outcomes, citations, dates or learning progress. Verify worked arithmetic by running it.
+- Do not publish private or confidential information; the site is public.
 
 ## Completion checks
 
-1. Check equations, assumptions, boundary conditions and every worked arithmetic step.
-2. Test pure browser logic with deterministic unit tests; use fixed seeds for randomized demonstrations.
-3. From the repository root, run:
-   - `node --test tests/*.test.cjs`
-   - `quarto render`
-   On Windows, if `quarto` is not on `PATH`, use `& "C:\Program Files\Quarto\bin\quarto.exe" render`.
-4. Inspect the rendered page on desktop and mobile widths, in light and dark mode. Exercise every control, check the browser console, equations, code blocks, navigation and links. If a check is unavailable, state that honestly.
-5. Summarize changed files, checks, limitations and any dependency or architecture decisions. Do not push or deploy without direction.
+From the repository root:
+
+1. `node scripts/sync.cjs --check`
+2. `node --test tests/*.test.cjs`
+3. `quarto render` (Windows: `& "C:\Program Files\Quarto\bin\quarto.exe" render`; when launched from a Node-based tool unset `NODE_CHANNEL_FD` and `NODE_CHANNEL_SERIALIZATION_MODE`; stop any preview server first)
+4. `node scripts/check-site.cjs`
+5. Inspect the changed pages at desktop and mobile widths, in both colour schemes. Exercise every control and check the browser console. State honestly any check that was unavailable.
+
+Summarise changed files, checks, limitations and architecture decisions. Do not commit, push or deploy without direction.

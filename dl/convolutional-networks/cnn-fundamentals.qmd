@@ -1,0 +1,479 @@
+---
+title: "Convolutional Layers and CNN Fundamentals"
+subtitle: "Cross-correlation, weight sharing, translation equivariance, receptive fields, and backpropagation through convolutional layers."
+description: "The convolutional layer as a constrained linear map: output-size arithmetic, parameter counts, equivariance, receptive-field recurrence, pooling, and the gradients of a convolution."
+toc: true
+toc-depth: 2
+---
+
+A convolutional layer is a linear map whose weight matrix is sparse and tied: each output reads a small neighbourhood of the input, and every output uses the same weights at a different offset. This page derives the arithmetic that follows from that constraint (output sizes, parameter counts, receptive fields), the symmetry it buys (translation equivariance), and the gradients needed to train it. Familiarity with matrix–vector products and with backpropagation through a computation graph is assumed.
+
+## Cross-correlation and convolution {#operator}
+
+Throughout, tensors are indexed from $0$ and padding is zero padding. For a single-channel image $x\in\mathbb{R}^{N\times N}$, let $\tilde x$ denote $x$ extended by $P$ zero rows and columns on every side, so $\tilde x\in\mathbb{R}^{(N+2P)\times(N+2P)}$.
+
+::: {.definition #def-corr title="Discrete cross-correlation"}
+For a kernel $w\in\mathbb{R}^{K\times K}$, stride $S\ge1$ and padding $P\ge0$, the cross-correlation $y=x\star w$ is
+
+$$
+y_{r,c}\;=\;\sum_{i=0}^{K-1}\sum_{j=0}^{K-1}\tilde x_{\,rS+i,\;cS+j}\;w_{i,j}.
+$$
+
+The output index $(r,c)$ ranges over the window positions that lie wholly inside $\tilde x$.
+:::
+
+::: {.definition #def-conv title="Discrete convolution"}
+Convolution is cross-correlation with the kernel rotated by $180^\circ$: $x * w \;=\; x\star\operatorname{rot}_{180}(w)$, where $\operatorname{rot}_{180}(w)_{i,j}=w_{K-1-i,\,K-1-j}$.
+:::
+
+Deep-learning libraries implement [](#def-corr) and call it convolution. The distinction has no effect on learning: $w\mapsto\operatorname{rot}_{180}(w)$ is a bijection of parameter space, so both layers represent the same set of functions and gradient descent reaches the same set of solutions up to relabelling. It matters when a fixed kernel is imported from signal-processing code. Genuine convolution is commutative and associative; cross-correlation is neither.
+
+:::: {.diagram #fig-explorer module="dl/cnn/filter-explorer" title="Cross-correlation of a 10×10 image with a 3×3 kernel" height="660"}
+The window of [](#def-corr) at position $(r,c)$ (outlined in the image) produces the highlighted feature-map cell. The kernel and the image are editable; stride and padding change the set of window positions.
+
+::: {.fallback}
+For the default image (a 7), the vertical-edge kernel, stride 1 and no padding, the feature map is $8\times8$. Its first row is $3,0,0,0,0,0,0,-3$: positive where the window meets the left edge of the top bar, negative at its right edge.
+:::
+::::
+
+### Output size {#output-size}
+
+::: {.theorem #thm-outsize title="Output side length"}
+If $N+2P\ge K$, the number of valid window positions along one axis is
+
+$$
+\left\lfloor\frac{N+2P-K}{S}\right\rfloor+1 .
+$$
+
+If $N+2P-K$ is not divisible by $S$, the last $(N+2P-K)\bmod S$ columns of $\tilde x$ are not read by any window.
+
+::: {.proof title="Proof"}
+A window starting at offset $rS$ lies inside $\tilde x$ iff $0\le rS$ and $rS+K\le N+2P$, i.e. $0\le r\le (N+2P-K)/S$. The integers in that range are $r=0,1,\dots,\lfloor (N+2P-K)/S\rfloor$, which is $\lfloor (N+2P-K)/S\rfloor+1$ values. The last window ends at column $\lfloor (N+2P-K)/S\rfloor S+K-1$; every column after it is unread, and there are $(N+2P-K)\bmod S$ of them.
+:::
+:::
+
+**Same padding.** For odd $K$ and $S=1$, choosing $P=(K-1)/2$ gives $N+2P-K+1=N$, so the spatial size is preserved. For even $K$ the required padding $P=(K-1)/2$ is not an integer; frameworks then pad asymmetrically, which shifts the output by half a pixel. Odd kernels avoid this.
+
+::: {.example title="Hand computation"}
+Take the $5\times5$ image $x$ with rows $(1,2,0,1,3)$, $(0,1,3,2,1)$, $(2,0,1,0,2)$, $(1,3,2,1,0)$, $(0,1,0,2,1)$ and the Sobel-type kernel $w$ with rows $(-1,0,1)$, $(-2,0,2)$, $(-1,0,1)$. With $S=1$, $P=0$, [](#thm-outsize) gives $\lfloor(5-3)/1\rfloor+1=3$. The first window is rows $0$–$2$, columns $0$–$2$:
+
+$$
+y_{0,0}=\underbrace{(-1\cdot1+0\cdot2+1\cdot0)}_{-1}+\underbrace{(-2\cdot0+0\cdot1+2\cdot3)}_{6}+\underbrace{(-1\cdot2+0\cdot0+1\cdot1)}_{-1}=4 .
+$$
+
+The full output is $\begin{pmatrix}4&1&0\\2&-1&-2\\1&-3&-2\end{pmatrix}$. With $S=2$ it is the corner submatrix $\begin{pmatrix}4&0\\1&-2\end{pmatrix}$ ($\lfloor 2/2\rfloor+1=2$). Because this kernel is antisymmetric under $\operatorname{rot}_{180}$, genuine convolution returns exactly $-y$.
+:::
+
+## Local connectivity and weight sharing {#sharing}
+
+Cross-correlation is linear in $x$. Flattening $x$ and $y$ to vectors, $y=Mx$ where each row of $M$ has at most $K^2$ non-zero entries, and those entries are drawn from the same $K^2$ values $w_{i,j}$ in every row. Two constraints define the layer: **locality** (sparsity of $M$) and **sharing** (equality of entries across rows).
+
+:::: {.diagram #fig-sharing module="dl/cnn/weight-sharing" title="Dense, local and shared connectivity" height="600"}
+For a 1-D signal with 8 inputs and 6 outputs: a dense layer, a local layer (each output reads 3 inputs, untied weights) and a convolutional layer (the same 3 weights for every output). The bars compare parameter counts as image size grows.
+
+::: {.fallback}
+For 8 inputs and 6 outputs, a dense layer has $8\times6=48$ weights, a local layer $6\times3=18$, and a local layer with shared weights $3$. For a $28\times28$ input mapped to $28\times28\times8$ outputs, a dense layer has $4{,}923{,}520$ parameters including biases; eight shared $3\times3$ kernels have $80$.
+:::
+::::
+
+::: {.definition #def-layer title="Convolutional layer on tensors"}
+A layer with input $x\in\mathbb{R}^{C\times H\times W}$, $F$ kernels $w\in\mathbb{R}^{F\times C\times K\times K}$ and biases $b\in\mathbb{R}^{F}$ computes
+
+$$
+y_{f,r,c}\;=\;b_f+\sum_{\kappa=0}^{C-1}\sum_{i=0}^{K-1}\sum_{j=0}^{K-1}\tilde x_{\kappa,\;rS+i,\;cS+j}\;w_{f,\kappa,i,j}.
+$$
+
+Each output channel $f$ is a feature map; the kernel is a $C\times K\times K$ volume that spans all input channels.
+:::
+
+::: {.proposition #prop-params title="Parameter and operation counts"}
+The layer has $K^2CF+F$ parameters, independent of $H$ and $W$. Its forward pass uses $H'W'\,F\,K^2C$ multiply–accumulates, where $H'\times W'$ is the output size from [](#thm-outsize). A dense layer between the same flattened tensors has $(CHW)(FH'W')+FH'W'$ parameters.
+:::
+
+::: {.example title="Counts for the default stack"}
+A $28\times28\times1$ image passes through $3\times3$ convolutions with same padding. Conv $1\to8$: $3^2\cdot1\cdot8+8=80$ parameters and $28\cdot28\cdot8\cdot9=56{,}448$ multiply–accumulates. After a $2\times2$ max-pool the map is $14\times14\times8$. Conv $8\to16$: $3^2\cdot8\cdot16+16=1{,}168$ parameters and $14\cdot14\cdot16\cdot72=225{,}792$ multiply–accumulates. After a second pool: $7\times7\times16=784$ values, mapped by a dense layer to $10$ classes with $784\cdot10+10=7{,}850$ parameters. Total: $80+1{,}168+7{,}850=9{,}098$ parameters. The dense layer holds $86\%$ of the parameters and under $3\%$ of the arithmetic.
+:::
+
+## Translation equivariance {#equivariance}
+
+Let $(T_\tau x)_{u}=x_{u-\tau}$ be a translation of the image by $\tau\in\mathbb{Z}^2$, with zeros brought in at the border.
+
+::: {.theorem #thm-equiv title="Translation equivariance"}
+For $S=1$, $(T_\tau x)\star w=T_\tau(x\star w)$ at every output position whose window lies in the support of both sides. In particular, if the non-zero content of $x$ and of its translate lies at least $K-1$ pixels inside the frame, the identity holds on the whole feature map. For stride $S$, the identity holds when every component of $\tau$ is a multiple of $S$.
+
+::: {.proof title="Proof"}
+On the infinite lattice $\mathbb{Z}^2$ with $x$ extended by zeros,
+$$
+\bigl((T_\tau x)\star w\bigr)_{u}=\sum_{i}x_{u+i-\tau}\,w_i=y_{u-\tau}=\bigl(T_\tau(x\star w)\bigr)_u ,
+$$
+where the last equality is the definition of $y$ evaluated at the point $u-\tau$. The finite-image statement restricts this identity to positions at which no window reads a pixel that the translation brought in or removed. With stride $S$ the output is sampled at $u=S(r,c)$, so $y_{u-\tau}$ is a sample of the output lattice only when $\tau\in S\mathbb{Z}^2$.
+:::
+:::
+
+Equivariance is exact for convolution and does not hold for the model as a whole. Pooling and strides discard position information, and a dense classifier after flattening is not translation-invariant in any case. **Invariance** to small shifts is, at best, approximate: pooling makes the output change less than the pre-pooling map in typical cases, but there is no guarantee. Zero padding also breaks equivariance near the border, since the network can detect the border.
+
+:::: {.diagram #fig-pipeline module="dl/cnn/feature-pipeline" title="Kernels, ReLU and pooling under a translation of the input" height="720"}
+Four kernels produce four feature maps; ReLU and $2\times2$ max-pooling follow. Shifting the drawing moves the convolution maps by the same offset (the first readout counts cells that agree) and changes the pooled maps by a smaller relative amount on this image.
+
+::: {.fallback}
+Four $3\times3$ kernels (vertical edge, horizontal edge, two diagonals) map the $10\times10$ image to four $8\times8$ maps. ReLU sets negative values to $0$; $2\times2$ max-pooling then gives four $4\times4$ maps. For the default image, a one-pixel shift of the drawing moves the convolution maps by the same offset in all $224$ comparable cells.
+:::
+::::
+
+### Non-linearity and pooling {#pooling}
+
+::: {.definition #def-pool title="ReLU and max-pooling"}
+ReLU applies $\max(0,\cdot)$ element-wise. Max-pooling with window $p$ and stride $p$ replaces each non-overlapping $p\times p$ block by its maximum; it has no parameters, and drops trailing rows or columns that do not fill a window. The output side is $\lfloor N/p\rfloor$.
+:::
+
+ReLU is required: without a non-linearity a stack of convolutions composes to a single convolution, with kernel equal to the convolution of the kernels. Max-pooling is piecewise linear and its derivative is a routing rule, treated in [](#thm-backprop).
+
+## Stacked layers and receptive fields {#receptive-field}
+
+The **receptive field** of a unit is the set of input pixels on which it depends. Define the receptive-field side $r_\ell$ and the *jump* $j_\ell$, the distance in input pixels between neighbouring units of layer $\ell$. The input has $r_0=j_0=1$.
+
+::: {.theorem #thm-rf title="Receptive-field recurrence"}
+A layer $\ell$ with kernel size $k_\ell$ and stride $s_\ell$ (convolution or pooling) gives, ignoring clipping at the border,
+
+$$
+r_\ell=r_{\ell-1}+(k_\ell-1)\,j_{\ell-1},\qquad j_\ell=j_{\ell-1}\,s_\ell .
+$$
+
+With dilation $d_\ell$ replace $k_\ell$ by $d_\ell(k_\ell-1)+1$.
+
+::: {.proof title="Proof by induction on depth"}
+The claim is trivial for $\ell=0$. Assume that units of layer $\ell-1$ have receptive fields of side $r_{\ell-1}$ whose positions advance by $j_{\ell-1}$ between neighbours. A unit of layer $\ell$ reads $k_\ell$ consecutive units of layer $\ell-1$; their fields are shifted by $0,\,j_{\ell-1},\dots,(k_\ell-1)j_{\ell-1}$ and each has side $r_{\ell-1}$, so their union is an interval of side $r_{\ell-1}+(k_\ell-1)j_{\ell-1}$. Neighbouring units of layer $\ell$ read windows that start $s_\ell$ units apart in layer $\ell-1$, i.e. $s_\ell j_{\ell-1}$ input pixels apart.
+:::
+:::
+
+::: {.example title="Receptive fields of the default stack"}
+For Conv $3\times3$ / Pool $2\times2$ / Conv $3\times3$ / Pool $2\times2$ with strides $1,2,1,2$: $(r,j)=(3,1)$, $(4,2)$, $(8,2)$, $(10,4)$. A unit of the second convolution depends on an $8\times8$ patch of the image; after the second pool, a $10\times10$ patch. Two stacked $3\times3$ stride-1 convolutions have $r=1+2+2=5$, the same field as one $5\times5$ kernel, with $2\cdot9C^2=18C^2$ weights instead of $25C^2$ for $C$ channels in and out.
+:::
+
+The recurrence gives the *theoretical* receptive field. The influence of the pixels inside it is not uniform: it is concentrated near the centre and decays roughly like a Gaussian with depth (Luo et al., 2016), so the *effective* receptive field is smaller than $r_\ell$.
+
+:::: {.diagram #fig-stack module="dl/cnn/layer-stack" title="Shapes, parameters and receptive field of a convolutional stack" height="640"}
+Select a block to see its output shape and parameter count; select the image to highlight the receptive field of a unit (clipped at the border). Padding and kernel size are adjustable.
+
+::: {.fallback}
+Default stack: $28\times28\times1\to$ Conv $3\times3$ $\times8$ (same) $\to28\times28\times8\to$ Pool $2\times2\to14\times14\times8\to$ Conv $3\times3$ $\times16\to14\times14\times16\to$ Pool $\to7\times7\times16\to$ Flatten $784\to$ Dense $10$. Parameters: $80$, $1{,}168$, $7{,}850$; total $9{,}098$. With valid padding the total is $5{,}258$; with $5\times5$ kernels and same padding, $11{,}274$.
+:::
+::::
+
+## Feature hierarchy {#hierarchy}
+
+Because each layer combines the outputs of the previous one over a growing region, early layers can only represent functions of small patches (edges, short strokes) and later layers functions of larger compositions of those. Empirically, learned filters in trained image networks follow this ordering (Zeiler & Fergus, 2014; Olah et al., 2017). It is a consequence of depth and locality together and not a guarantee for any given network.
+
+:::: {.diagram #fig-hierarchy module="dl/cnn/hierarchy" title="Composition of detectors by depth (schematic)" height="520"}
+A hand-drawn schematic for the digit 7: strokes, then joints, then the shape. It is not extracted from a trained network.
+
+::: {.fallback}
+Layer 1 detects short strokes (a horizontal bar, a vertical bar and two diagonals); layer 2 combines them into joints such as a bar meeting a diagonal; layer 3 combines joints into the whole 7.
+:::
+::::
+
+## Backpropagation through a convolutional layer {#backprop}
+
+Let $L$ be a scalar loss and $\delta_{f,r,c}=\partial L/\partial y_{f,r,c}$ the gradient arriving from above.
+
+::: {.theorem #thm-backprop title="Gradients of a convolutional layer"}
+For $y$ as in [](#def-layer):
+
+$$
+\frac{\partial L}{\partial w_{f,\kappa,i,j}}=\sum_{r,c}\delta_{f,r,c}\;\tilde x_{\kappa,\;rS+i,\;cS+j},\qquad
+\frac{\partial L}{\partial b_f}=\sum_{r,c}\delta_{f,r,c} .
+$$
+
+For $S=1$, the gradient with respect to the (unpadded) input is
+
+$$
+\frac{\partial L}{\partial x_{\kappa,u,v}}=\sum_{f}\sum_{i,j}\delta_{f,\,u-i+P,\;v-j+P}\;w_{f,\kappa,i,j},
+$$
+
+with $\delta$ taken as $0$ outside its range. Equivalently, $\partial L/\partial x_\kappa=\sum_f \operatorname{pad}_{K-1-P}(\delta_f)\star\operatorname{rot}_{180}(w_{f,\kappa})$: a full-padding cross-correlation with the rotated kernel (a *transposed convolution*). The weight gradient is the cross-correlation of the input with $\delta$ (stride $S$ acts as dilation of $\delta$).
+
+::: {.derivation title="Derivation"}
+$y_{f,r,c}$ is linear in $w$, $b$ and $\tilde x$, so the chain rule is a sum over every output that contains the variable.
+
+*Weights.* $\partial y_{f',r,c}/\partial w_{f,\kappa,i,j}=\delta_{ff'}\,\tilde x_{\kappa,rS+i,cS+j}$. Summing $\delta_{f,r,c}$ times this over $(r,c)$ gives the first formula, and $\partial y_{f,r,c}/\partial b_f=1$ gives the second.
+
+*Inputs.* $\tilde x_{\kappa,p,q}$ appears in output $(f,r,c)$ exactly when $p=rS+i$ and $q=cS+j$ for some $0\le i,j<K$, with coefficient $w_{f,\kappa,i,j}$. For $S=1$ this fixes $i=p-r$, $j=q-c$, so
+$$
+\frac{\partial L}{\partial\tilde x_{\kappa,p,q}}=\sum_{f}\sum_{i,j}\delta_{f,\,p-i,\;q-j}\,w_{f,\kappa,i,j}.
+$$
+Substituting $p=u+P$, $q=v+P$ gives the stated formula. Writing $i'=K-1-i$ turns the sum into a cross-correlation of $\delta$, zero-padded by $K-1$, with $w_{f,\kappa,K-1-i',K-1-j'}$, i.e. with the rotated kernel.
+
+*Matrix view.* With $y=Mx$, the input gradient is $M^{\top}\delta$. $M^{\top}$ has the same sparsity pattern with the transposed (rotated) kernel entries, which is why the backward pass of a convolution is again a convolution.
+:::
+:::
+
+::: {.example title="One-dimensional check"}
+Let $x=(1,2,3,4)$, $w=(1,-1)$, $S=1$, $P=0$: $y=(-1,-1,-1)$. Take $\delta=(1,1,1)$. Then $\partial L/\partial w_0=1+2+3=6$, $\partial L/\partial w_1=2+3+4=9$, and $\partial L/\partial x_u=\sum_r\delta_r w_{u-r}$ gives $(1,\,-1+1,\,-1+1,\,-1)=(1,0,0,-1)$.
+:::
+
+::: {.proposition #prop-poolgrad title="Gradients of ReLU and max-pooling"}
+ReLU passes $\delta$ where its input is positive and zeroes it elsewhere. Max-pooling routes $\delta$ of each block to the position of the maximum (the first, if tied) and zeroes the rest. Consequently a unit whose ReLU output is $0$ for every input receives no gradient (a *dead* unit), and in max-pooling only one input per block receives gradient.
+:::
+
+### A trained example {#training}
+
+For a filter followed by ReLU, global max-pooling and a logistic output, [](#thm-backprop) and [](#prop-poolgrad) give a closed form. Let $(r^\*,c^\*)$ be the position of the maximum, $p$ the predicted probability, $y\in\{0,1\}$ the label and $v_f$ the output weight of filter $f$. If the maximum is positive,
+
+$$
+\frac{\partial L}{\partial w_{i,j}}=(p-y)\,v_f\;x_{\,r^\*+i,\;c^\*+j}
+$$
+
+for the logistic loss: the gradient is the patch at the winning position scaled by the error signal.
+
+:::: {.diagram #fig-training module="dl/cnn/training" title="A two-filter CNN trained by gradient descent" height="680"}
+Two $3\times3$ kernels, ReLU, global max-pooling and a logistic output are trained on 40 noisy $8\times8$ images of vertical and horizontal lines. The filters, loss curve and accuracy are computed by the page's own code with fixed seeds.
+
+::: {.fallback}
+With learning rate $1.0$ and $40$ epochs, the training loss falls from about $0.70$ to below $0.1$ for each of seeds $1$ to $4$, and every seed classifies all $40$ training images correctly. There is no held-out set, so this demonstrates optimisation, not generalisation.
+:::
+::::
+
+## Implementation {#implementation}
+
+Reference implementation in plain Python. Every assertion below is exact or a deterministic numerical check; the gradient check compares the analytic gradients of [](#thm-backprop) to central finite differences for three stride/padding settings.
+
+```python
+import random
+
+
+def corr2d(x, k, stride=1, pad=0):
+    """Cross-correlation with zero padding: y[r][c] = sum_ij xp[r*S+i][c*S+j] * k[i][j]."""
+    h, w, kh, kw = len(x), len(x[0]), len(k), len(k[0])
+    out_h = (h + 2 * pad - kh) // stride + 1
+    out_w = (w + 2 * pad - kw) // stride + 1
+
+    def px(r, c):
+        return x[r][c] if 0 <= r < h and 0 <= c < w else 0
+
+    return [[sum(px(r * stride - pad + i, c * stride - pad + j) * k[i][j]
+                 for i in range(kh) for j in range(kw))
+             for c in range(out_w)] for r in range(out_h)]
+
+
+def rot180(k):
+    return [row[::-1] for row in k[::-1]]
+
+
+def conv2d(x, k, stride=1, pad=0):
+    """Genuine convolution: cross-correlation with the rotated kernel."""
+    return corr2d(x, rot180(k), stride, pad)
+
+
+def max_pool(f, size=2):
+    """Non-overlapping max-pool; trailing rows/columns that do not fill a window are dropped."""
+    out_h, out_w = len(f) // size, len(f[0]) // size
+    return [[max(f[r * size + i][c * size + j] for i in range(size) for j in range(size))
+             for c in range(out_w)] for r in range(out_h)]
+
+
+def corr2d_backward(x, k, dy, stride=1, pad=0):
+    """Gradients (dx, dk) of y = corr2d(x, k, stride, pad) for upstream gradient dy."""
+    h, w, kh, kw = len(x), len(x[0]), len(k), len(k[0])
+    dx = [[0.0] * w for _ in range(h)]
+    dk = [[0.0] * kw for _ in range(kh)]
+    for r, row in enumerate(dy):
+        for c, g in enumerate(row):
+            for i in range(kh):
+                for j in range(kw):
+                    rr, cc = r * stride - pad + i, c * stride - pad + j
+                    if 0 <= rr < h and 0 <= cc < w:
+                        dk[i][j] += g * x[rr][cc]
+                        dx[rr][cc] += g * k[i][j]
+    return dx, dk
+
+
+# --- forward arithmetic: the hand-computed example above -------------------------------
+image = [[1, 2, 0, 1, 3], [0, 1, 3, 2, 1], [2, 0, 1, 0, 2], [1, 3, 2, 1, 0], [0, 1, 0, 2, 1]]
+sobel = [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]]
+y = corr2d(image, sobel)
+assert y == [[4, 1, 0], [2, -1, -2], [1, -3, -2]]
+assert corr2d(image, sobel, stride=2) == [[4, 0], [1, -2]]
+assert len(corr2d(image, sobel, pad=1)) == 5                       # same padding: (5+2-3)/1+1
+assert conv2d(image, sobel) == [[-v for v in row] for row in y]    # antisymmetric kernel
+assert max_pool([[1, 5, 2, 0], [3, 4, 9, 1], [0, 0, 7, 7], [6, 2, 7, 1]]) == [[5, 9], [6, 7]]
+
+# --- parameter and operation counts ----------------------------------------------------
+assert 3 * 3 * 1 * 8 + 8 == 80 and 3 * 3 * 8 * 16 + 16 == 1168 and 784 * 10 + 10 == 7850
+assert 80 + 1168 + 7850 == 9098
+assert 28 * 28 * 8 * 9 == 56_448 and 14 * 14 * 16 * 72 == 225_792
+
+# --- the 1-D example of the backward theorem -------------------------------------------
+dx1, dk1 = corr2d_backward([[1, 2, 3, 4]], [[1, -1]], [[1, 1, 1]])
+assert dk1 == [[6.0, 9.0]] and dx1 == [[1.0, 0.0, 0.0, -1.0]]
+
+# --- finite-difference check of the analytic gradients ---------------------------------
+random.seed(0)
+x = [[random.uniform(-1, 1) for _ in range(6)] for _ in range(6)]
+k = [[random.uniform(-1, 1) for _ in range(3)] for _ in range(3)]
+for stride, pad in [(1, 0), (2, 1), (1, 1)]:
+    m = [[random.uniform(-1, 1) for _ in row] for row in corr2d(x, k, stride, pad)]
+
+    def loss(xx, kk):                       # L = <corr2d(xx, kk), m>, so dL/dy = m
+        return sum(a * b for ra, rb in zip(corr2d(xx, kk, stride, pad), m)
+                   for a, b in zip(ra, rb))
+
+    dx, dk = corr2d_backward(x, k, m, stride, pad)
+    eps = 1e-6
+    for i in range(3):
+        for j in range(3):
+            kp = [row[:] for row in k]; kp[i][j] += eps
+            km = [row[:] for row in k]; km[i][j] -= eps
+            assert abs((loss(x, kp) - loss(x, km)) / (2 * eps) - dk[i][j]) < 1e-7
+    for r in range(6):
+        for c in range(6):
+            xp = [row[:] for row in x]; xp[r][c] += eps
+            xm = [row[:] for row in x]; xm[r][c] -= eps
+            assert abs((loss(xp, k) - loss(xm, k)) / (2 * eps) - dx[r][c]) < 1e-7
+
+# --- the transposed-convolution identities (stride 1, no padding) ----------------------
+m = [[random.uniform(-1, 1) for _ in row] for row in corr2d(x, k)]
+dx, dk = corr2d_backward(x, k, m)
+full = corr2d(m, rot180(k), pad=2)         # pad K-1 = 2, rotated kernel
+assert all(abs(a - b) < 1e-12 for ra, rb in zip(dx, full) for a, b in zip(ra, rb))
+dk_corr = corr2d(x, m)                     # weight gradient = corr(x, delta)
+assert all(abs(a - b) < 1e-12 for ra, rb in zip(dk, dk_corr) for a, b in zip(ra, rb))
+
+# --- translation equivariance ----------------------------------------------------------
+base = [[0] * 8 for _ in range(8)]
+for r, c in [(2, 2), (2, 3), (3, 3), (4, 3)]:
+    base[r][c] = 1
+moved = [[0] * 8 for _ in range(8)]
+for r in range(7):
+    for c in range(7):
+        moved[r + 1][c + 1] = base[r][c]
+ya, yb = corr2d(base, sobel), corr2d(moved, sobel)
+assert all(yb[r + 1][c + 1] == ya[r][c] for r in range(5) for c in range(5))
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+**Unread border.** With $N=10$, $K=3$, $S=2$, $P=0$, [](#thm-outsize) gives $\lfloor 7/2\rfloor+1=4$ positions starting at columns $0,2,4,6$, so column $9$ is never read. Choose $N+2P-K$ divisible by $S$, or accept the loss.
+:::
+
+::: {.pitfall}
+**Pooling window that does not divide the map.** A $3\times3$ pool on an $8\times8$ map covers $6\times6$ cells and drops two rows and two columns.
+:::
+
+::: {.pitfall}
+**Border leakage.** Zero padding gives border units a different input distribution from interior units, so the network can learn absolute position near the edge and equivariance of [](#thm-equiv) fails there.
+:::
+
+::: {.pitfall}
+**Convention mismatch.** Importing a kernel from a signal-processing source without rotating it applies the opposite operation; for the antisymmetric kernel above this flips the sign of every output.
+:::
+
+::: {.pitfall}
+**Dead ReLU.** If a filter's ReLU output is zero on all training images, [](#prop-poolgrad) gives it zero gradient and it never recovers, whatever the learning rate.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Shape and cost.** A $32\times32\times3$ image passes through Conv $5\times5$ $\times6$ (no padding, stride 1) and a $2\times2$ max-pool. Give the output shape, the convolution's parameter count and its multiply–accumulate count.
+
+::: {.solution title="Solution"}
+By [](#thm-outsize), $\lfloor(32-5)/1\rfloor+1=28$, so $28\times28\times6$; pooling gives $14\times14\times6$. Parameters (from [](#prop-params)): $5\cdot5\cdot3\cdot6+6=456$. Multiply–accumulates: $28\cdot28\cdot6\cdot25\cdot3=352{,}800$.
+:::
+
+**Problem 2 — Receptive field.** A network applies Conv $3\times3$ (stride 1), Conv $3\times3$ (stride 2), Conv $3\times3$ (stride 1). Give $(r,j)$ after each layer.
+
+::: {.solution title="Solution"}
+Apply [](#thm-rf): $(3,1)$; $(3+2\cdot1,\,2)=(5,2)$; $(5+2\cdot2,\,2)=(9,2)$.
+:::
+
+**Problem 3 — Backward pass.** For $x=(1,2,3,4)$, $w=(1,-1)$ and $\delta=(1,0,-1)$, compute $\partial L/\partial w$ and $\partial L/\partial x$.
+
+::: {.solution title="Solution"}
+$\partial L/\partial w_j=\sum_r\delta_r x_{r+j}$: $w_0$: $1\cdot1+0\cdot2-1\cdot3=-2$; $w_1$: $1\cdot2+0\cdot3-1\cdot4=-2$. $\partial L/\partial x_u=\sum_r\delta_r w_{u-r}$: $x_0=\delta_0w_0=1$; $x_1=\delta_0w_1+\delta_1w_0=-1$; $x_2=\delta_1w_1+\delta_2w_0=-1$; $x_3=\delta_2w_1=1$. So $\partial L/\partial x=(1,-1,-1,1)$.
+:::
+
+**Problem 4 — Why pooling is not exactly invariant.** Give a one-dimensional input and a one-position shift for which the output of a $2$-wide max-pool changes.
+
+::: {.solution title="Solution"}
+Let $x=(0,3,0,0)$. Pooling blocks $(0,3)$ and $(0,0)$ gives $(3,0)$. Shift right by one: $(0,0,3,0)$ gives blocks $(0,0)$ and $(3,0)$, so $(0,3)$. The shift moves the maximum across a block boundary, into a different output cell.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Operator | Libraries compute cross-correlation $y_{r,c}=\sum_{i,j}\tilde x_{rS+i,\,cS+j}w_{i,j}$; convolution is the same with $w$ rotated $180^\circ$. |
+| Output size | $\lfloor (N+2P-K)/S\rfloor+1$ per side; $(N+2P-K)\bmod S$ border columns are unread. Same padding: $P=(K-1)/2$, $K$ odd. |
+| Parameters | $K^2CF+F$, independent of image size; dense: $nm+m$. Multiply–accumulates: $H'W'FK^2C$. |
+| Equivariance | $(T_\tau x)\star w=T_\tau(x\star w)$ away from the border; for stride $S$ only for $\tau\in S\mathbb{Z}^2$. Pooling gives approximate invariance only. |
+| Receptive field | $r_\ell=r_{\ell-1}+(k_\ell-1)j_{\ell-1}$, $j_\ell=j_{\ell-1}s_\ell$; effective field is smaller than $r_\ell$. |
+| Gradients | $\partial L/\partial w=\operatorname{corr}(x,\delta)$; $\partial L/\partial x=\operatorname{corr}(\operatorname{pad}_{K-1}\delta,\operatorname{rot}_{180}w)$ for $S=1$; $\partial L/\partial b=\sum\delta$. Max-pool routes to the argmax; ReLU masks. |
+
+::: {.quiz title="Check: output size"}
+```json
+{
+  "question": "A 32×32 image meets a 5×5 kernel with stride 1 and no padding. What is the output side?",
+  "options": [
+    {"text": "28", "correct": true, "why": "⌊(32 + 0 − 5)/1⌋ + 1 = 28."},
+    {"text": "27", "correct": false, "why": "This omits the +1: a window can start at 28 distinct offsets."},
+    {"text": "32", "correct": false, "why": "That requires same padding, P = 2; here P = 0."}
+  ],
+  "hint": "Count the offsets the left edge of the window can take."
+}
+```
+:::
+
+::: {.quiz title="Check: receptive field"}
+```json
+{
+  "question": "Two stacked 3×3 convolutions with stride 1: what is the receptive-field side of a second-layer unit?",
+  "options": [
+    {"text": "5", "correct": true, "why": "r = 1 + (3 − 1)·1 + (3 − 1)·1 = 5."},
+    {"text": "6", "correct": false, "why": "Adding the kernel sizes double counts overlap; each layer contributes (k − 1)·j."},
+    {"text": "9", "correct": false, "why": "9 is the number of weights in one 3×3 kernel, not the width of a field."}
+  ],
+  "hint": "Each stride-1 layer adds k − 1 to the side."
+}
+```
+:::
+
+::: {.quiz title="Check: gradient"}
+```json
+{
+  "question": "For a stride-1 convolution, which operation gives the gradient with respect to the kernel?",
+  "options": [
+    {"text": "Cross-correlation of the layer input with the upstream gradient", "correct": true, "why": "∂L/∂w_ij = Σ_rc δ_rc x_{r+i,c+j}, which is corr(x, δ)."},
+    {"text": "Convolution of the upstream gradient with the kernel", "correct": false, "why": "That is the form of the gradient with respect to the input, not the kernel."},
+    {"text": "The element-wise product of the kernel and the input", "correct": false, "why": "The gradient sums over all positions where the kernel was applied."}
+  ],
+  "hint": "Each output is linear in the kernel with coefficient equal to the input patch it saw."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "Output side of a convolution?", "back": "⌊(N + 2P − K)/S⌋ + 1 for input side N, kernel K, padding P and stride S."},
+    {"front": "Parameters of a conv layer?", "back": "K²·C_in·F + F, independent of the image size."},
+    {"front": "What two constraints define a convolutional layer as a linear map?", "back": "Locality (sparse rows) and weight sharing (the same K² values in every row)."},
+    {"front": "State translation equivariance.", "back": "(T_τ x) ⋆ w = T_τ (x ⋆ w), away from the border; for stride S only for shifts that are multiples of S."},
+    {"front": "Receptive-field recurrence?", "back": "r' = r + (k − 1)·j and j' = j·s, from r = j = 1."},
+    {"front": "Weight gradient of a conv layer?", "back": "corr(x, δ): the sum over positions of δ times the input patch seen at that position."},
+    {"front": "Input gradient of a stride-1 conv layer?", "back": "Full cross-correlation of δ with the 180°-rotated kernel (transposed convolution)."},
+    {"front": "Where does gradient flow through max-pooling?", "back": "Only to the argmax of each block; ReLU passes gradient only where its input is positive."}
+  ]
+}
+```
+:::
+
+## References
+
+- Y. LeCun, L. Bottou, Y. Bengio, P. Haffner. “Gradient-based learning applied to document recognition”. *Proceedings of the IEEE* 86(11), 1998.
+- K. Fukushima. “Neocognitron: a self-organizing neural network model for a mechanism of pattern recognition unaffected by shift in position”. *Biological Cybernetics* 36, 1980.
+- I. Goodfellow, Y. Bengio, A. Courville. *Deep Learning*, ch. 9. MIT Press, 2016.
+- V. Dumoulin, F. Visin. “A guide to convolution arithmetic for deep learning”. arXiv:1603.07285, 2016.
+- W. Luo, Y. Li, R. Urtasun, R. Zemel. “Understanding the effective receptive field in deep convolutional neural networks”. NeurIPS 2016.
+- M. D. Zeiler, R. Fergus. “Visualizing and understanding convolutional networks”. ECCV 2014 (arXiv:1311.2901).
+- C. Olah, A. Mordvintsev, L. Schubert. “Feature visualization”. *Distill*, 2017.

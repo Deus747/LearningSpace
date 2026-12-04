@@ -1,0 +1,103 @@
+/*-- scss:defaults --*/
+
+// Palette. Keep every --ls-* / --lab-* token below in sync with dark.scss
+// (tests/theme.test.cjs enforces name parity).
+$ls-bg: #fbfbfd;
+$ls-surface: #ffffff;
+$ls-surface-2: #f3f4f8;
+$ls-surface-3: #eaecf2;
+$ls-border: #e3e6ee;
+$ls-border-strong: #cdd2de;
+$ls-text: #0e1118;
+$ls-text-2: #2b3142;
+$ls-muted: #596177;
+$ls-faint: #8a92a6;
+$ls-accent: #4f46e5;
+
+// Bootstrap / Quarto variables
+$font-family-sans-serif: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+$font-size-root: 16px;
+$body-bg: $ls-bg;
+$body-color: $ls-text-2;
+$primary: $ls-accent;
+$link-color: $ls-accent;
+$link-decoration: none;
+$link-hover-color: #3730a3;
+$headings-color: $ls-text;
+$headings-font-weight: 700;
+$code-color: #6d28d9;
+$code-bg: $ls-surface-2;
+$border-radius: 0.5rem;
+$border-color: $ls-border;
+
+$navbar-bg: $ls-surface;
+$navbar-fg: $ls-text-2;
+$navbar-hl: $ls-accent;
+$sidebar-bg: transparent;
+$sidebar-fg: $ls-muted;
+$sidebar-hl: $ls-accent;
+$footer-bg: transparent;
+$footer-fg: $ls-muted;
+$toc-color: $ls-accent;
+$toc-font-size: 0.8125rem;
+
+$grid-sidebar-width: 288px;
+$grid-body-width: 860px;
+$grid-margin-width: 232px;
+$grid-column-gutter-width: 2rem;
+
+/*-- scss:rules --*/
+
+:root {
+  --ls-bg: #{$ls-bg};
+  --ls-surface: #{$ls-surface};
+  --ls-surface-2: #{$ls-surface-2};
+  --ls-surface-3: #{$ls-surface-3};
+  --ls-border: #{$ls-border};
+  --ls-border-strong: #{$ls-border-strong};
+  --ls-text: #{$ls-text};
+  --ls-text-2: #{$ls-text-2};
+  --ls-muted: #{$ls-muted};
+  --ls-faint: #{$ls-faint};
+  --ls-accent: #{$ls-accent};
+  --ls-accent-fg: #ffffff;
+  --ls-accent-soft: rgba(79, 70, 229, 0.09);
+  --ls-glass: rgba(251, 251, 253, 0.78);
+  --ls-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --ls-shadow-md: 0 1px 2px rgba(16, 24, 40, 0.04), 0 10px 30px -14px rgba(16, 24, 40, 0.18);
+  --ls-code-bg: #f4f5f9;
+  --ls-hatch: rgba(14, 17, 24, 0.22);
+  --ls-nav-bg: #ffffff;
+  --ls-btn-bg: #0e1118;
+  --ls-btn-fg: #ffffff;
+  --ls-shelf: #c4c9d6;
+  --ls-shelf-edge: #a2a8b8;
+
+  --ls-track-maths: #9333ea;
+  --ls-track-dsa: #ea580c;
+  --ls-track-ml: #0284c7;
+  --ls-track-dl: #4f46e5;
+  --ls-track-cv: #0d9488;
+  --ls-track-nlp: #e11d48;
+  --ls-track-rl: #65a30d;
+
+  // Diagram contract (semantic roles). Never use these colours alone to encode meaning.
+  --lab-active: #2563eb;
+  --lab-active-fill: rgba(37, 99, 235, 0.10);
+  --lab-candidate: #b45309;
+  --lab-candidate-fill: rgba(180, 83, 9, 0.12);
+  --lab-success: #15803d;
+  --lab-success-fill: rgba(21, 128, 61, 0.10);
+  --lab-error: #b91c1c;
+  --lab-error-fill: rgba(185, 28, 28, 0.10);
+  --lab-inactive: #64748b;
+  --lab-inactive-fill: rgba(100, 116, 139, 0.12);
+  --lab-extra: #7c3aed;
+  --lab-extra-fill: rgba(124, 58, 237, 0.10);
+  --lab-fg: #{$ls-text};
+  --lab-bg: #{$ls-surface};
+  --lab-surface: #{$ls-surface-2};
+  --lab-border: #{$ls-border};
+  --lab-muted: #{$ls-muted};
+}

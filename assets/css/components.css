@@ -1,0 +1,332 @@
+/*!
+ * Authoring components emitted by filters/ls.lua:
+ *   .ls-block (definition, theorem, ..., pitfall)   .ls-proof (collapsible proofs / derivations)
+ *   .ls-figure (diagram frame)                      .ls-meta (page meta strip)
+ *   .ls-pn (previous / next)                        .ls-connections
+ */
+
+/* ------------------------------------------------------------------ chips and badges */
+
+.ls-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.62rem;
+  border: 1px solid var(--ls-border);
+  border-radius: 999px;
+  background: var(--ls-surface);
+  color: var(--ls-text-2);
+  font-size: 0.76rem;
+  font-weight: 560;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+a.ls-chip { transition: border-color 0.12s, background-color 0.12s; }
+a.ls-chip:hover { border-color: var(--ls-border-strong); background: var(--ls-surface-2); color: var(--ls-text); }
+
+.ls-chip-track {
+  border-color: color-mix(in srgb, var(--c, var(--ls-track)) 40%, var(--ls-border));
+  background: color-mix(in srgb, var(--c, var(--ls-track)) 10%, var(--ls-surface));
+  color: var(--ls-text);
+}
+
+.ls-chip-track::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--c, var(--ls-track));
+}
+
+.ls-chip.is-planned { color: var(--ls-faint); border-style: dashed; background: transparent; }
+
+.ls-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+
+.ls-badge.is-published { background: var(--lab-success-fill); color: var(--lab-success); }
+.ls-badge.is-draft { background: var(--lab-candidate-fill); color: var(--lab-candidate); }
+.ls-badge.is-planned { background: var(--lab-inactive-fill); color: var(--lab-inactive); }
+
+/* ------------------------------------------------------------------ meta strip under the title */
+
+.ls-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 1.1rem 0 2rem;
+  padding: 0.95rem 1.1rem;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-lg);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-sm);
+}
+
+.ls-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
+
+.ls-meta-label {
+  min-width: 7.2rem;
+  color: var(--ls-faint);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ theorem-style blocks */
+
+.ls-block {
+  --k: var(--lab-active);
+  margin: 1.6rem 0;
+  border: 1px solid color-mix(in srgb, var(--k) 28%, var(--ls-border));
+  border-left: 4px solid var(--k);
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-sm);
+}
+
+.ls-definition { --k: var(--lab-active); }
+.ls-theorem, .ls-lemma, .ls-proposition, .ls-corollary { --k: var(--lab-extra); }
+.ls-example { --k: var(--lab-success); }
+.ls-remark { --k: var(--lab-inactive); }
+.ls-intuition { --k: var(--lab-candidate); }
+.ls-pitfall { --k: var(--lab-error); }
+.ls-algorithm, .ls-result { --k: var(--ls-track); }
+
+.ls-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.7rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--k) 18%, var(--ls-border));
+  background: color-mix(in srgb, var(--k) 7%, transparent);
+  border-radius: 0 var(--ls-radius-md) 0 0;
+}
+
+.ls-block-kind {
+  color: var(--k);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ls-block-title { color: var(--ls-text); font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
+
+.ls-block-body { padding: 0.85rem 1.1rem 0.35rem; font-size: 1rem; line-height: 1.68; }
+.ls-block-body > :last-child { margin-bottom: 0.75rem; }
+.ls-block-body > .ls-proof:last-child { margin-bottom: 0.9rem; }
+.ls-block-body > p:first-child { margin-top: 0; }
+
+.ls-result .ls-block-body mjx-container[display="true"] { font-size: 1.12em; }
+
+/* ------------------------------------------------------------------ collapsible proofs */
+
+.ls-proof {
+  --k: var(--ls-muted);
+  margin: 0.9rem 0 1.2rem;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-surface);
+}
+
+.ls-block .ls-proof { background: color-mix(in srgb, var(--ls-surface-2) 55%, transparent); }
+
+.ls-proof > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: var(--ls-radius-md);
+  color: var(--ls-text);
+  font-size: 0.86rem;
+  font-weight: 620;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.ls-proof > summary::-webkit-details-marker { display: none; }
+.ls-proof > summary:hover { background: var(--ls-surface-2); }
+
+.ls-proof > summary::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-right: 2px solid var(--ls-faint);
+  border-bottom: 2px solid var(--ls-faint);
+  transform: rotate(-45deg);
+  transition: transform 0.18s var(--ls-ease);
+}
+
+.ls-proof[open] > summary::before { transform: rotate(45deg); }
+
+.ls-proof > summary::after {
+  content: "show";
+  margin-left: auto;
+  color: var(--ls-faint);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ls-proof[open] > summary::after { content: "hide"; }
+.ls-proof[open] > summary { border-bottom: 1px solid var(--ls-border); border-radius: var(--ls-radius-md) var(--ls-radius-md) 0 0; }
+
+.ls-proof-body { padding: 0.9rem 1.1rem 0.4rem; font-size: 0.985rem; }
+.ls-proof-body > :last-child { margin-bottom: 0.5rem; }
+
+.ls-qed { float: right; margin-left: 0.6rem; color: var(--ls-faint); font-size: 1.05em; }
+
+/* ------------------------------------------------------------------ diagram figure frame */
+
+.ls-figure {
+  margin: 2rem 0;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-lg);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-md);
+  overflow: hidden;
+}
+
+.ls-figure-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.7rem 1.1rem;
+  border-bottom: 1px solid var(--ls-border);
+}
+
+.ls-figure-num {
+  color: var(--ls-track);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ls-figure-title { color: var(--ls-text); font-size: 0.92rem; font-weight: 650; letter-spacing: -0.01em; }
+
+.ls-stage {
+  position: relative;
+  min-height: var(--ls-fig-min, 8rem);
+  padding: clamp(0.9rem, 2.4vw, 1.4rem);
+  background: var(--ls-surface-2);
+  overflow-x: auto;
+}
+
+.ls-stage.is-loading::after {
+  content: "Loading diagram";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ls-faint);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ls-stage.is-error { color: var(--lab-error); font-size: 0.9rem; }
+
+.ls-fallback { padding: 1rem 1.2rem; background: var(--ls-surface-2); color: var(--ls-text-2); font-size: 0.95rem; }
+
+.ls-figure-caption {
+  padding: 0.85rem 1.2rem 0.95rem;
+  border-top: 1px solid var(--ls-border);
+  color: var(--ls-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.ls-figure-caption > :last-child { margin-bottom: 0; }
+.ls-figure-caption p { margin: 0 0 0.5rem; }
+.ls-figure-caption strong { color: var(--ls-text); }
+
+/* Static (non-interactive) Quarto figures get the same frame. */
+figure.quarto-float, #quarto-document-content figure.figure {
+  margin: 2rem 0;
+  padding: 1rem;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-lg);
+  background: var(--ls-surface);
+}
+
+#quarto-document-content figcaption { color: var(--ls-muted); font-size: 0.9rem; }
+
+/* ------------------------------------------------------------------ previous / next and connections */
+
+.ls-pn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin: 3.5rem 0 1.5rem;
+}
+
+.ls-pn-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-lg);
+  background: var(--ls-surface);
+  color: var(--ls-text);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s var(--ls-ease);
+}
+
+.ls-pn-link:hover { border-color: var(--ls-track); transform: translateY(-2px); color: var(--ls-text); }
+.ls-pn-link.is-next { grid-column: 2; text-align: right; }
+.ls-pn-link span { color: var(--ls-faint); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.11em; text-transform: uppercase; }
+.ls-pn-link strong { font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
+
+.ls-connections {
+  margin: 2.5rem 0 1rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px dashed var(--ls-border-strong);
+  border-radius: var(--ls-radius-lg);
+}
+
+.ls-connections-title { margin: 0 0 0.7rem; color: var(--ls-text); font-size: 0.9rem; font-weight: 700; }
+.ls-connections .ls-meta-row + .ls-meta-row { margin-top: 0.55rem; }
+
+@media (max-width: 640px) {
+  .ls-meta-label { min-width: 100%; }
+  .ls-pn { grid-template-columns: minmax(0, 1fr); }
+  .ls-pn-link.is-next { grid-column: 1; text-align: left; }
+}
+
+/* Concept tags (catalog `tags`), e.g. "Python": a mono label with a leading glyph, neutral in both schemes. */
+.ls-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--ls-border-strong);
+  border-radius: 0.35rem;
+  background: var(--ls-surface-2);
+  color: var(--ls-text-2);
+  font-family: var(--ls-font-display);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.ls-tag::before { content: "</>"; color: var(--ls-faint); font-weight: 500; letter-spacing: 0; }

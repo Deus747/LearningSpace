@@ -1,0 +1,337 @@
+/*!
+ * Application shell: top bar, track sidebar, on-this-page TOC, title block, footer.
+ * Written against Quarto's website DOM (navbar, #quarto-sidebar, #TOC, #title-block-header).
+ */
+
+/* ------------------------------------------------------------------ top bar */
+
+#quarto-header .navbar {
+  min-height: var(--ls-nav-h);
+  padding: 0;
+  border-bottom: 1px solid var(--ls-border);
+  background: var(--ls-nav-bg);
+}
+
+#quarto-header .navbar > .container-fluid { gap: 0.5rem; padding-inline: 1.5rem; }
+
+#quarto-header .navbar-brand-container { margin-right: 1.5rem; }
+
+#quarto-header .navbar-brand .navbar-title,
+#quarto-header .navbar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ls-text);
+  font-family: var(--ls-font-display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+/* Brand mark: a gradient tile with one lit cell, pure CSS. */
+#quarto-header .navbar-title::before {
+  content: "";
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  border-radius: 0.35rem;
+  background:
+    radial-gradient(circle at 70% 30%, #fff 0 9%, transparent 10%),
+    linear-gradient(135deg, var(--ls-track-dl), var(--ls-track-cv));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+#quarto-header .navbar-collapse { align-self: stretch; }
+#quarto-header .navbar-nav { gap: 0.15rem; align-items: stretch; }
+#quarto-header .navbar-nav .nav-item { display: flex; }
+
+/* Plain text links; the active section is underlined along the bottom edge of the bar. */
+#quarto-header .navbar .nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.85rem;
+  border-radius: 0;
+  color: var(--ls-muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+
+#quarto-header .navbar .nav-link:hover { color: var(--ls-text); }
+
+#quarto-header .navbar .nav-link.active,
+#quarto-header .navbar .nav-link[aria-current="page"] {
+  color: var(--ls-text);
+  box-shadow: inset 0 -2px 0 var(--ls-text);
+}
+
+/* Inside a track, section or concept page the single "Topics" link stays lit (it is not the current URL). */
+.ls-in-topic #quarto-header .navbar .nav-link {
+  color: var(--ls-text);
+  box-shadow: inset 0 -2px 0 var(--ls-text);
+}
+
+#quarto-header .quarto-navbar-tools { display: flex; align-items: center; gap: 0.2rem; }
+#quarto-header .quarto-navbar-tools .quarto-color-scheme-toggle,
+#quarto-header #quarto-search .aa-DetachedSearchButton {
+  color: var(--ls-muted);
+  border-radius: var(--ls-radius-md);
+}
+#quarto-header #quarto-search .aa-DetachedSearchButton:hover,
+#quarto-header .quarto-color-scheme-toggle:hover { background: var(--ls-surface-2); color: var(--ls-text); }
+
+.navbar-toggler { border: 1px solid var(--ls-border); border-radius: var(--ls-radius-md); }
+
+/* ------------------------------------------------------------------ left sidebar (track tree) */
+
+#quarto-sidebar.sidebar { background: transparent; border-right: 1px solid var(--ls-border); }
+
+#quarto-sidebar .sidebar-menu-container { padding: 0.25rem 0.9rem 2rem 1rem; counter-reset: ls-sec; }
+
+/* Quarto omits the sidebar title when a navbar exists; the filter supplies it as a variable. */
+#quarto-sidebar .sidebar-menu-container::before {
+  content: var(--ls-sidebar-title, none);
+  display: block;
+  margin: 0.85rem 0 0.7rem;
+  padding-left: 0.65rem;
+  border-left: 3px solid var(--ls-track, var(--ls-accent));
+  color: var(--ls-text);
+  font-family: var(--ls-font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+/* Planned concepts are text-only items without a link */
+#quarto-sidebar li.sidebar-item > .menu-text {
+  display: block;
+  padding: 0.12rem 0.55rem;
+  color: var(--ls-faint);
+  font-size: 0.855rem;
+  font-weight: 480;
+  line-height: 1.4;
+  cursor: default;
+}
+
+#quarto-sidebar .sidebar-item { margin: 0.05rem 0; }
+
+#quarto-sidebar .sidebar-item .sidebar-item-text,
+#quarto-sidebar a.sidebar-link {
+  color: var(--ls-muted);
+  font-size: 0.855rem;
+  font-weight: 480;
+  line-height: 1.4;
+}
+
+#quarto-sidebar .sidebar-item-container {
+  border-radius: var(--ls-radius-sm);
+  transition: background-color 0.12s;
+}
+
+#quarto-sidebar .sidebar-item-container:hover { background: var(--ls-surface-2); }
+#quarto-sidebar .sidebar-item-container:hover .sidebar-item-text { color: var(--ls-text); }
+
+/* Section headings in the tree: numbered parts, as in a book's contents. */
+#quarto-sidebar .sidebar-item-section { margin-top: 0.7rem; counter-increment: ls-sec; }
+
+#quarto-sidebar .sidebar-item-section > .sidebar-item-container > .sidebar-item-text,
+#quarto-sidebar .sidebar-item-section > .sidebar-item-container > a {
+  color: var(--ls-text);
+  font-family: var(--ls-font-display);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+#quarto-sidebar .sidebar-item-section > .sidebar-item-container .menu-text::before {
+  content: counter(ls-sec, decimal-leading-zero);
+  margin-right: 0.55rem;
+  color: var(--ls-faint);
+  font-weight: 500;
+}
+
+#quarto-sidebar .sidebar-item-toggle { color: var(--ls-faint); }
+
+/* Concept rows with a vertical tree rail and running numbers */
+#quarto-sidebar ul.sidebar-section.depth1 {
+  margin: 0.1rem 0 0.2rem 0.55rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--ls-border);
+  counter-reset: ls-con;
+}
+
+#quarto-sidebar ul.sidebar-section.depth1 > li.sidebar-item { counter-increment: ls-con; }
+
+#quarto-sidebar ul.sidebar-section.depth1 > li.sidebar-item .menu-text::before {
+  content: counter(ls-con, decimal-leading-zero);
+  margin-right: 0.55rem;
+  color: var(--ls-faint);
+  font-family: var(--ls-font-display);
+  font-size: 0.66rem;
+}
+
+#quarto-sidebar ul.sidebar-section.depth1 > li.sidebar-item .sidebar-link .menu-text::before { color: var(--ls-track); }
+
+#quarto-sidebar .sidebar-item-container {
+  padding: 0.14rem 0.55rem;
+}
+
+#quarto-sidebar .sidebar-link.active,
+#quarto-sidebar .sidebar-item-text.active {
+  color: var(--ls-text);
+  font-weight: 620;
+}
+
+#quarto-sidebar .sidebar-item-container:has(> .active) {
+  background: color-mix(in srgb, var(--ls-track) 11%, transparent);
+  box-shadow: inset 2px 0 0 var(--ls-track);
+}
+
+#quarto-sidebar .sidebar-item-container:has(> .active) .sidebar-item-text { color: var(--ls-text); }
+
+/* ------------------------------------------------------------------ on-this-page TOC */
+
+#quarto-margin-sidebar { padding-top: 1.1rem; }
+
+#quarto-margin-sidebar #TOC,
+#quarto-margin-sidebar nav[role="doc-toc"] { font-size: 0.8125rem; }
+
+#quarto-margin-sidebar h2#toc-title,
+#quarto-margin-sidebar #toc-title {
+  margin: 0 0 0.6rem;
+  padding: 0;
+  border: 0;
+  color: var(--ls-faint);
+  font-family: var(--ls-font-display);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+#quarto-margin-sidebar #TOC ul { padding-left: 0; list-style: none; }
+#quarto-margin-sidebar #TOC ul ul { padding-left: 0.85rem; }
+
+#quarto-margin-sidebar #TOC .nav-link {
+  display: block;
+  margin: 0;
+  padding: 0.22rem 0 0.22rem 0.8rem;
+  border-left: 1px solid var(--ls-border);
+  color: var(--ls-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  transition: color 0.12s, border-color 0.12s;
+}
+
+#quarto-margin-sidebar #TOC .nav-link:hover { color: var(--ls-text); border-left-color: var(--ls-border-strong); }
+
+#quarto-margin-sidebar #TOC .nav-link.active {
+  border-left: 2px solid var(--ls-track);
+  padding-left: calc(0.8rem - 1px);
+  color: var(--ls-text);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ main column */
+
+#quarto-content { padding-top: 0.5rem; }
+
+main.content { padding-bottom: 5rem; }
+
+/* ------------------------------------------------------------------ title block */
+
+#title-block-header { margin-bottom: 0.5rem; padding-bottom: 0; border: 0; }
+
+#title-block-header .quarto-title { margin: 0; }
+
+#title-block-header .quarto-title h1.title,
+#title-block-header h1.title {
+  margin: 0.35rem 0 0.8rem;
+  color: var(--ls-text);
+  font-family: var(--ls-font-display);
+  font-size: clamp(1.7rem, 1.1rem + 2vw, 2.35rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+#title-block-header .subtitle,
+#title-block-header p.subtitle {
+  max-width: 44rem;
+  margin: 0 0 0.6rem;
+  color: var(--ls-muted);
+  font-size: 1.14rem;
+  font-weight: 440;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+#title-block-header .quarto-categories { display: none; }
+#title-block-header .quarto-title-meta { display: none; }
+
+/* Breadcrumbs act as the eyebrow above the title. */
+nav.quarto-title-breadcrumbs,
+nav.quarto-page-breadcrumbs { margin: 1.1rem 0 0.2rem; }
+
+nav.quarto-title-breadcrumbs .breadcrumb,
+nav.quarto-page-breadcrumbs .breadcrumb {
+  margin: 0;
+  padding: 0;
+  font-family: var(--ls-font-display);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.breadcrumb-item { color: var(--ls-faint); }
+.breadcrumb-item a { color: var(--ls-muted); }
+.breadcrumb-item a:hover { color: var(--ls-text); }
+.breadcrumb-item + .breadcrumb-item::before { color: var(--ls-faint); content: "/"; padding-right: 0.5rem; }
+.breadcrumb-item:last-child { display: none; }
+
+/* ------------------------------------------------------------------ footer */
+
+.nav-footer {
+  margin-top: 2rem;
+  padding: 1.25rem 1.5rem;
+  border-top: 1px solid var(--ls-border);
+  color: var(--ls-faint);
+  font-size: 0.8rem;
+}
+
+.nav-footer a { color: var(--ls-muted); }
+.nav-footer a:hover { color: var(--ls-text); }
+
+/* ------------------------------------------------------------------ search */
+
+.aa-DetachedContainer, .aa-Panel {
+  border-radius: var(--ls-radius-lg);
+  border: 1px solid var(--ls-border);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-md);
+}
+
+/* ------------------------------------------------------------------ narrow screens */
+
+@media (max-width: 991.98px) {
+  #quarto-header .navbar-collapse {
+    margin: 0.5rem 0;
+    padding: 0.5rem;
+    border: 1px solid var(--ls-border);
+    border-radius: var(--ls-radius-lg);
+    background: var(--ls-surface);
+  }
+  #quarto-header .navbar-nav { gap: 0.1rem; }
+  #quarto-sidebar.sidebar { border-right: 0; }
+}
+
+/* Breadcrumb links are unclassed anchors inside the content; keep them out of the prose link style. */
+#quarto-document-content .breadcrumb-item a { color: var(--ls-muted); text-decoration: none; }
+#quarto-document-content .breadcrumb-item a:hover { color: var(--ls-text); text-decoration: underline; }
+
+/* The active row's accent bar is a straight edge; only the right corners are rounded. */
+#quarto-sidebar .sidebar-item-container:has(> .active) { border-radius: 0 var(--ls-radius-sm) var(--ls-radius-sm) 0; }

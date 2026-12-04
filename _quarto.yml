@@ -1,177 +1,72 @@
+# Hand-written site configuration.
+# Navigation (navbar and per-track sidebars) is GENERATED into _catalog.yml from catalog/*.cjs by
+# `node scripts/sync.cjs`; do not add sidebar or navbar entries here.
+
 project:
   type: website
   output-dir: _site
   render:
     - "**/*.qmd"
+    - "!docs/**"
     - "!templates/**"
     - "!README.md"
   resources:
     - "assets/**"
 
+metadata-files:
+  - _catalog.yml
+
 website:
   title: "Learning Lab"
-  description: "An interactive technical textbook, revision hub and study diary."
-  search: true
-  navbar:
-    left:
-      - href: index.qmd
-        text: Home
-      - href: learn/dsa/index.qmd
-        text: DSA
-      - href: learn/rl/index.qmd
-        text: RL
-      - href: learn/python/index.qmd
-        text: Python
-      - href: learn/ml/index.qmd
-        text: ML
-      - href: revision/index.qmd
-        text: Revision
-      - href: diary/index.qmd
-        text: Diary
-  sidebar:
-    - id: dsa
-      title: "DSA"
-      style: docked
-      contents:
-        - learn/dsa/index.qmd
-        - section: "Foundations"
-          contents:
-            - learn/dsa/time-space-complexity.qmd
-            - learn/dsa/arrays-and-strings.qmd
-            - learn/dsa/hashing.qmd
-            - learn/dsa/two-pointers.qmd
-            - learn/dsa/sliding-window.qmd
-            - learn/dsa/prefix-sums-and-difference-arrays.qmd
-        - section: "Search and order"
-          contents:
-            - learn/dsa/binary-search.qmd
-            - learn/dsa/sorting.qmd
-        - section: "Linear structures"
-          contents:
-            - learn/dsa/linked-lists.qmd
-            - learn/dsa/stacks-queues-deques.qmd
-            - learn/dsa/monotonic-stacks-queues.qmd
-        - section: "Recursion and trees"
-          contents:
-            - learn/dsa/recursion.qmd
-            - learn/dsa/backtracking.qmd
-            - learn/dsa/trees-and-bst.qmd
-            - learn/dsa/heaps-and-priority-queues.qmd
-            - learn/dsa/tries.qmd
-        - section: "Graphs"
-          contents:
-            - learn/dsa/graph-traversal.qmd
-            - learn/dsa/topological-sort.qmd
-            - learn/dsa/shortest-paths.qmd
-            - learn/dsa/disjoint-set-union-and-mst.qmd
-        - section: "Optimisation"
-          contents:
-            - learn/dsa/greedy-algorithms.qmd
-            - learn/dsa/dynamic-programming-fundamentals.qmd
-            - learn/dsa/advanced-dynamic-programming.qmd
-        - section: "Advanced toolkit"
-          contents:
-            - learn/dsa/bit-manipulation.qmd
-            - learn/dsa/segment-and-fenwick-trees.qmd
-            - learn/dsa/advanced-string-algorithms.qmd
-            - learn/dsa/mathematical-algorithms.qmd
-            - learn/dsa/mixed-problem-solving.qmd
-    - id: rl
-      title: "RL"
-      style: docked
-      contents:
-        - learn/rl/index.qmd
-        - learn/rl/discounted-return.qmd
-        - learn/rl/bellman-equations.qmd
-        - learn/rl/bandits.qmd
-    - id: python
-      title: "Python"
-      style: docked
-      contents:
-        - learn/python/index.qmd
-        - section: "Foundations"
-          contents:
-            - learn/python/fundamentals.qmd
-            - learn/python/operators-conditionals-loops.qmd
-            - learn/python/strings.qmd
-            - learn/python/collections.qmd
-        - section: "Program structure"
-          contents:
-            - learn/python/functions-scope.qmd
-            - learn/python/comprehensions.qmd
-            - learn/python/oop.qmd
-            - learn/python/iterators-generators-decorators.qmd
-        - section: "Runtime and libraries"
-          contents:
-            - learn/python/exceptions-modules-context-managers.qmd
-            - learn/python/memory-management.qmd
-            - learn/python/standard-library.qmd
-            - learn/python/internals-concurrency.qmd
-    - id: ml
-      title: "ML"
-      style: docked
-      contents:
-        - learn/ml/index.qmd
-        - section: "Foundations"
-          contents:
-            - learn/ml/supervised-learning-workflow.qmd
-            - learn/ml/linear-regression.qmd
-            - learn/ml/gradient-descent.qmd
-        - section: "Supervised models"
-          contents:
-            - learn/ml/logistic-regression.qmd
-            - learn/ml/regularization-bias-variance.qmd
-            - learn/ml/knn-naive-bayes.qmd
-            - learn/ml/decision-trees.qmd
-        - section: "Powerful models"
-          contents:
-            - learn/ml/ensembles.qmd
-            - learn/ml/support-vector-machines.qmd
-        - section: "Unsupervised and evaluation"
-          contents:
-            - learn/ml/clustering.qmd
-            - learn/ml/pca.qmd
-            - learn/ml/evaluation-capstone.qmd
-    - id: revision
-      title: "Revision"
-      style: docked
-      contents:
-        - revision/index.qmd
-    - id: diary
-      title: "Diary"
-      style: docked
-      contents:
-        - diary/index.qmd
+  description: "Technical notes on mathematics, algorithms and machine learning, built around executable diagrams."
+  favicon: assets/favicon.svg
+  bread-crumbs: true
+  page-navigation: false
+  back-to-top-navigation: true
+  search:
+    location: navbar
+    type: overlay
   page-footer:
-    left: "Learning Lab — interactive notes on Python, algorithms, machine learning and reinforcement learning."
-    right: "Built with [Quarto](https://quarto.org)"
+    left: "Learning Lab"
+    right:
+      - text: "Authoring system"
+        href: system/index.qmd
 
 format:
   html:
     theme:
-      dark: darkly
-      light: cosmo
-    page-layout: article
+      dark: assets/theme/dark.scss
+      light: assets/theme/light.scss
     css:
-      - assets/css/lab.css
+      - assets/css/fonts.css
+      - assets/css/base.css
+      - assets/css/shell.css
+      - assets/css/components.css
+      - assets/css/diagram.css
+      - assets/css/catalog.css
       - assets/css/components/stepper.css
+      - assets/css/ui.css
       - assets/css/components/quiz.css
+      - assets/css/components/plots.css
       - assets/css/components/array-viz.css
       - assets/css/components/tree-viz.css
       - assets/css/components/grid-viz.css
-      - assets/css/components/plots.css
-      - assets/css/components/pele.css
-      - assets/css/components/bindings.css
-      - assets/css/components/track.css
-      - assets/css/components/complexity.css
+      - assets/css/diagrams/cnn.css
+      - assets/css/diagrams/system.css
+    filters:
+      - path: filters/ls.lua
+        at: pre-ast
+    page-layout: article
     toc: true
     toc-depth: 3
+    toc-title: "On this page"
+    anchor-sections: true
     code-copy: true
     code-overflow: scroll
     code-line-numbers: false
     highlight-style: github
     html-math-method: mathjax
-    smooth-scroll: true
-    include-after-body: assets/js/site-tables.html
+    link-external-icon: false
+    smooth-scroll: false
 
 lang: en

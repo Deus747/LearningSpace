@@ -79,10 +79,10 @@
   font: inherit;
   font-size: 0.85rem;
   color: var(--lab-fg, currentColor);
-  background: var(--lab-bg, var(--lab-surface, transparent));
+  background-color: var(--lab-bg, var(--lab-surface, transparent));
   border: 1px solid var(--lab-border, rgba(128, 128, 128, 0.45));
   border-radius: var(--lab-radius-sm, 6px);
-  padding: 0.35rem 0.5rem;
+  padding: 0.35rem 1.8rem 0.35rem 0.5rem;
   max-width: 100%;
 }
 

@@ -1,0 +1,97 @@
+---
+title: "Concept title"
+subtitle: "One technical sentence: the object studied and the results derived."
+description: "Search and social summary (optional)."
+toc: true
+toc-depth: 2
+---
+
+<!--
+Copy to <track>/<section>/<concept-id>.qmd, then in catalog/<track>.cjs set the concept's
+status to 'published' (or 'draft') and run `node scripts/sync.cjs`.
+Register: technical and precise. State assumptions, define symbols before use, give exact arithmetic.
+See docs/AUTHORING.md for the full block vocabulary.
+-->
+
+Scope paragraph: what object is analysed, what is derived, and which background is assumed.
+
+## Definitions {#definitions}
+
+::: {.definition #def-object title="Name of the object"}
+Formal statement. Define every symbol, index range and domain.
+:::
+
+## Main result {#main-result}
+
+::: {.theorem #thm-main title="Name of the result"}
+Statement with all hypotheses.
+
+$$
+f(x)=\dots
+$$
+
+::: {.proof title="Proof"}
+The proof sits directly under the formula it justifies. It is collapsed by default.
+:::
+:::
+
+::: {.example title="Worked computation"}
+Exact arithmetic that the reader can reproduce; cite the result with [](#thm-main).
+:::
+
+::: {.diagram #fig-main module="track/diagram-name" title="What the figure shows" height="520"}
+Caption: what each element encodes and what to read from it.
+
+::: {.fallback}
+The default state of the figure in text, with exact values (shown when JavaScript is unavailable).
+:::
+:::
+
+## Implementation {#implementation}
+
+```python
+def solve(x):
+    """Self-contained, runnable reference implementation."""
+    return x
+
+
+assert solve(2) == 2
+```
+
+## Failure modes and edge cases {#edge-cases}
+
+::: {.pitfall}
+A concrete way the method fails, with the condition under which it happens.
+:::
+
+## Practice {#practice}
+
+**Problem 1 — Title.** Statement.
+
+::: {.solution title="Solution"}
+Worked solution with every arithmetic step.
+:::
+
+## Quick revision {#quick-revision}
+
+| Item | Statement |
+|:--|:--|
+| Definition | One line. |
+| Result | One line. |
+
+::: {.quiz title="Check"}
+```json
+{
+  "question": "A question with one correct option.",
+  "options": [
+    {"text": "Correct option", "correct": true, "why": "Why it is correct."},
+    {"text": "Distractor", "correct": false, "why": "Why it is wrong."}
+  ],
+  "hint": "A pointer to the relevant definition."
+}
+```
+:::
+
+## References
+
+- Author. Title. Venue, year.

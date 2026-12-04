@@ -1,0 +1,38 @@
+---
+title: "Authoring system"
+subtitle: "How the site is organised, how a page is built, and where each part lives. The full reference is in the repository's docs/ directory."
+toc: true
+toc-depth: 2
+---
+
+## Architecture
+
+The site is a static Quarto project. Everything a reader sees is produced from four kinds of source, each with one responsibility.
+
+| Layer | Location | Responsibility |
+|:--|:--|:--|
+| Catalog | `catalog/*.cjs` | The single source of truth for tracks, sections and concepts: titles, status, level, prerequisites, cross-track links. |
+| Generator | `scripts/sync.cjs` | Validates the catalog and writes the home page, track and section pages, the navbar and sidebars (`_catalog.yml`) and the data table used by the filter. |
+| Filter | `filters/ls.lua` | Turns fenced divs into themed blocks, numbers and cross-references them, builds each page's meta strip, previous/next links and connections. |
+| Runtime | `assets/js/runtime/boot.js` | Lazily loads a diagram module and the toolkit libraries it declares, and mounts it into its figure frame. |
+
+A concept page is only the prose, equations and fenced divs of one `.qmd` file. Navigation, status badges, prerequisites and the page's place in the track come from the catalog.
+
+## Organisation of content
+
+The catalog groups content as *track → section → concept*. A **track** (Mathematics, DSA, Classical ML, Deep Learning, Computer Vision, NLP, RL) belongs to a layer (foundation, core, application). A **section** is a coherent group of concepts, with its own landing page; adding a new section to an existing track (for example 3D vision in Computer Vision) is a catalog edit that creates no other work until its first concept is written. A **concept** is one page. Each concept has exactly one home track; other tracks reference it through `needs` and `also` instead of restating it.
+
+## Adding content
+
+| To add | Do |
+|:--|:--|
+| A section | Append `s(id, title, summary, [concepts])` to the track's file in `catalog/`, then run `node scripts/sync.cjs`. |
+| A concept | Add `c(id, title, opts)` to its section, write `<track>/<section>/<id>.qmd` from `templates/concept.qmd`, set `status: 'published'`, run `node scripts/sync.cjs`. |
+| A diagram | Create `assets/js/diagrams/<track>/<name>.js` from `templates/diagram.js` and reference it with `::: {.diagram module="<track>/<name>"}`. |
+| A track | Add `catalog/<id>.cjs`, list it in `catalog/site.cjs`, add its accent token to both theme files and its icon to `scripts/lib/icons.cjs`. |
+
+The [authoring blocks](blocks.qmd) and [diagram contract](diagrams.qmd) pages demonstrate every component live.
+
+## Verification
+
+`node --test tests/*.test.cjs` checks the catalog rules, that generated files are current, the pure logic of every library, and that both colour themes define the same tokens. `quarto render` followed by `node scripts/check-site.cjs` checks that every internal link and asset in the built site resolves.

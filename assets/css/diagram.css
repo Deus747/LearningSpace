@@ -1,0 +1,215 @@
+/*!
+ * Diagram toolkit styles: the `.lab-*` classes emitted by assets/js/lib/core.js
+ * (cards, controls, sliders, legend, readouts, status) plus the semantic role classes.
+ *
+ * Contract (see docs/DIAGRAMS.md):
+ *   - Colours come from --lab-* tokens only (defined in assets/theme/*.scss).
+ *   - Roles: active, candidate, success, error, inactive, extra, default. Never encode meaning with colour alone.
+ */
+
+/* ------------------------------------------------------------------ roles */
+
+.role-active { --role-color: var(--lab-active); --role-fill: var(--lab-active-fill); }
+.role-candidate { --role-color: var(--lab-candidate); --role-fill: var(--lab-candidate-fill); }
+.role-success { --role-color: var(--lab-success); --role-fill: var(--lab-success-fill); }
+.role-error { --role-color: var(--lab-error); --role-fill: var(--lab-error-fill); }
+.role-inactive { --role-color: var(--lab-inactive); --role-fill: var(--lab-inactive-fill); }
+.role-extra { --role-color: var(--lab-extra); --role-fill: var(--lab-extra-fill); }
+.role-default { --role-color: var(--lab-fg); --role-fill: var(--lab-surface); }
+
+.role-active, .role-candidate, .role-success, .role-error, .role-inactive, .role-extra { color: var(--role-color); }
+
+.role-active:not(.lab-legend-item):not(svg *),
+.role-candidate:not(.lab-legend-item):not(svg *),
+.role-success:not(.lab-legend-item):not(svg *),
+.role-error:not(.lab-legend-item):not(svg *),
+.role-inactive:not(.lab-legend-item):not(svg *),
+.role-extra:not(.lab-legend-item):not(svg *) {
+  border-color: var(--role-color);
+  background-color: var(--role-fill);
+}
+
+.tone-default { color: var(--lab-fg); }
+.tone-active { color: var(--lab-active); }
+.tone-candidate { color: var(--lab-candidate); }
+.tone-success { color: var(--lab-success); }
+.tone-error { color: var(--lab-error); }
+.tone-inactive { color: var(--lab-inactive); }
+.tone-extra { color: var(--lab-extra); }
+
+/* ------------------------------------------------------------------ containers */
+
+.lab {
+  position: relative;
+  max-width: 100%;
+  margin: 1.5rem 0;
+  padding: clamp(0.9rem, 2.4vw, 1.4rem);
+  overflow-x: auto;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+  box-sizing: border-box;
+}
+
+/* Inside a figure frame the stage is borderless; the frame draws the card. */
+.ls-stage.lab { margin: 0; border: 0; border-radius: 0; background: var(--ls-surface-2); }
+
+.lab > :first-child { margin-top: 0; }
+.lab > :last-child { margin-bottom: 0; }
+.lab :where(p) { margin: 0.5rem 0; line-height: 1.55; font-size: 0.92rem; }
+.lab :where(h3, h4) { margin-top: 1rem; }
+
+.lab-card {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius);
+  background: var(--lab-bg);
+  box-sizing: border-box;
+}
+
+.lab-card-title { margin: 0 0 0.5rem; color: var(--lab-fg); font-size: 0.82rem; font-weight: 700; line-height: 1.35; }
+.lab-card-caption { margin: 0.7rem 0 0; color: var(--lab-muted); font-size: 0.8rem; line-height: 1.5; }
+.lab-card-body > :first-child { margin-top: 0; }
+.lab-card-body > :last-child { margin-bottom: 0; }
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.lab-grid > * { min-width: 0; }
+
+/* ------------------------------------------------------------------ controls */
+
+.lab :where(label) { display: block; margin-bottom: 0.3rem; color: var(--lab-fg); font-size: 0.86rem; font-weight: 600; }
+
+.lab-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.9rem 0; }
+
+.lab button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, transform 0.05s;
+}
+
+.lab button:hover:not(:disabled) { border-color: var(--lab-active); background: var(--lab-active-fill); }
+.lab button:active:not(:disabled) { transform: translateY(1px); }
+.lab button:disabled { opacity: 0.42; cursor: not-allowed; }
+.lab button[aria-pressed="true"] { border-color: var(--lab-active); background: var(--lab-active-fill); color: var(--lab-active); }
+
+.lab :where(select) {
+  max-width: 100%;
+  padding: 0.38rem 0.6rem;
+  color: var(--lab-fg);
+  background-color: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font: inherit;
+  font-size: 0.84rem;
+  color-scheme: light dark;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 1.8rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%238a8a8a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 0.7rem;
+}
+
+.lab :where(input[type="number"], input[type="text"]) {
+  max-width: 100%;
+  width: 7rem;
+  padding: 0.4rem 0.6rem;
+  color: var(--lab-fg);
+  background: var(--lab-bg);
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.lab :where(input[type="range"]) { width: 100%; height: 1.5rem; margin: 0.1rem 0 0; accent-color: var(--lab-active); cursor: pointer; }
+.lab :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--lab-active); }
+.lab :where(input, select, button):focus-visible { outline: 2px solid var(--lab-active); outline-offset: 2px; }
+
+.lab-status {
+  min-height: 2.6em;
+  margin: 0.8rem 0 0.25rem;
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid var(--lab-active);
+  border-radius: 0 var(--lab-radius-sm) var(--lab-radius-sm) 0;
+  background: var(--lab-active-fill);
+  color: var(--lab-fg);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.lab-status:empty { background: transparent; border-left-color: var(--lab-border); }
+
+.lab-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--lab-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.lab-legend-item { display: inline-flex; align-items: center; gap: 0.38rem; margin: 0; padding: 0; }
+
+.lab-legend-swatch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.3em;
+  block-size: 1.3em;
+  padding: 0 0.15em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background-color: var(--role-fill, transparent);
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.lab-legend-label { color: var(--lab-muted); }
+
+.lab-readout { display: flex; flex-direction: column; gap: 0.1rem; margin: 0.8rem 0; color: var(--lab-fg); }
+.lab-readout-label { color: var(--lab-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.lab-readout-value { color: inherit; font-size: clamp(1.7rem, 4vw, 2.2rem); font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+.lab-slider { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.8rem 0; }
+.lab-slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.lab-slider-label { display: block; margin: 0; color: var(--lab-fg); font-size: 0.86rem; font-weight: 600; }
+.lab-slider-value { flex: none; color: var(--lab-active); font-size: 0.92rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lab-slider-input { width: 100%; margin: 0.1rem 0 0; accent-color: var(--lab-active); cursor: pointer; }
+.lab-slider-ticks { display: flex; justify-content: space-between; color: var(--lab-muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+.lab-slider-tick { flex: 1 1 0; }
+.lab-slider-tick:first-child { text-align: left; }
+.lab-slider-tick:not(:first-child):not(:last-child) { text-align: center; }
+.lab-slider-tick:last-child { text-align: right; }
+
+@media (max-width: 760px) {
+  .lab-grid { grid-template-columns: minmax(0, 1fr); }
+}

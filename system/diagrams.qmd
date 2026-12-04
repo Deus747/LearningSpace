@@ -1,0 +1,53 @@
+---
+title: "Diagram contract"
+subtitle: "What a diagram module is, what it may assume, and the checklist every diagram must satisfy."
+toc: true
+toc-depth: 2
+---
+
+## The module contract
+
+A diagram is a classic script at `assets/js/diagrams/<track>/<name>.js` that registers itself and builds its DOM inside the empty stage it is given. The runtime resolves the file from the `module` attribute, loads every library named in `requires` (and their dependencies) in order, then calls `mount`.
+
+```javascript
+Lab.diagram.define('track/name', {
+  requires: ['plots', 'ui'],            // toolkit libraries, see LIBS in assets/js/runtime/boot.js
+  mount: function (stage, ctx) {
+    // build DOM inside `stage`; read options from ctx.props; share state with ctx.store(name, initial)
+    return {destroy: function () {}};   // optional
+  }
+});
+```
+
+::: {.diagram #fig-contract module="system/secant-tangent" title="Reference implementation: system/secant-tangent" height="520"}
+**Caption.** The complete source of this figure is `assets/js/diagrams/system/secant-tangent.js` (about 110 lines): a function selector, two sliders, three readouts, an SVG plot, a status line and a legend.
+
+::: {.fallback}
+The derivative $f'(a)$ is the limit of the secant slope $(f(a+h)-f(a))/h$ as $h\to0$.
+:::
+:::
+
+## Toolkit
+
+| Library | Provides |
+|:--|:--|
+| `core` | `Lab.el`, `Lab.svg`, `Lab.slider`, `Lab.readout`, `Lab.legend`, `Lab.card`, `Lab.Stepper` |
+| `ui` | `seg`, `buildGrid`, `roving`, `setSigned`, `setInk`, `chip`, `column`, number formatting |
+| `plots` | `BarChart`, `LinePlot`, `LossCurve`, `Heatmap`, `linearScale`, `niceTicks` |
+| `array-viz`, `tree-viz`, `grid-viz` | Arrays and matrices; trees and graphs; gridworlds and network diagrams |
+| `rng` | Deterministic seeded randomness (`Lab.rng(seed)`) |
+| `motion` | Optional Anime.js effects with instant fallbacks (`Lab.motion`) |
+| `quiz` | Quizzes and flashcards |
+
+## Checklist
+
+Every diagram must satisfy the following before a page is published.
+
+1. **Static fallback.** The `::: {.fallback}` block states the diagram's default result in text, with the exact values.
+2. **Semantic colour only.** Use the `role-*` classes and `--lab-*` tokens; never a literal colour. Check both colour schemes.
+3. **Colour is never the only cue.** Every role also carries a glyph, label, dash pattern or hatching, and a legend (`Lab.legend`) lists each role used.
+4. **Deterministic.** Fixed initial state; seeded randomness only (`Lab.rng`). Never present invented results as measured.
+5. **Keyboard and screen reader.** Every control is a real button or input with a label; live results use `role="status"`.
+6. **Pure logic is separate and tested.** Computation lives in a library under `assets/js/lib/` with a `node:test` file in `tests/`; the module only draws and wires.
+7. **Idempotent redraw.** State is plain data; redrawing from the same state gives the same DOM. Provide `destroy()` when listeners outlive the stage.
+8. **Narrow screens.** Wide drawings scroll inside their own container (`.ui-scroll`), never the page.

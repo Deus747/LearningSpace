@@ -1,0 +1,270 @@
+/*!
+ * Base layer: mode-independent tokens, typography and prose elements.
+ * Colour tokens live in assets/theme/{light,dark}.scss.
+ */
+
+:root {
+  --ls-font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ls-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ls-font-display: var(--ls-mono);
+  --ls-radius-sm: 6px;
+  --ls-radius-md: 10px;
+  --ls-radius-lg: 16px;
+  --ls-nav-h: 3.5rem;
+  --ls-track: var(--ls-accent);
+  --ls-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* The diagram toolkit keeps its historical names. */
+  --lab-radius: var(--ls-radius-lg);
+  --lab-radius-sm: var(--ls-radius-md);
+  --lab-font-mono: var(--ls-mono);
+}
+
+html {
+  scroll-padding-top: calc(var(--ls-nav-h) + 1rem);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--ls-font);
+  font-feature-settings: "cv11", "ss03", "calt";
+  font-optical-sizing: auto;
+  color: var(--ls-text-2);
+  background: var(--ls-bg);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--ls-accent-soft); }
+
+/* ------------------------------------------------------------------ prose */
+
+#quarto-document-content {
+  font-size: 1.0625rem;
+  line-height: 1.72;
+  overflow-wrap: break-word;
+}
+
+#quarto-document-content > section > p,
+#quarto-document-content > p,
+#quarto-document-content li { text-wrap: pretty; }
+
+#quarto-document-content :is(h1, h2, h3, h4, h5) {
+  color: var(--ls-text);
+  font-family: var(--ls-font-display);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  scroll-margin-top: calc(var(--ls-nav-h) + 1rem);
+}
+
+#quarto-document-content h2 {
+  margin: 3.2rem 0 1rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--ls-border);
+  font-size: 1.45rem;
+}
+
+#quarto-document-content > section:first-of-type > h2:first-child,
+#quarto-document-content > h2:first-child { border-top: 0; padding-top: 0; margin-top: 2rem; }
+
+#quarto-document-content h3 { margin: 2.1rem 0 0.6rem; font-size: 1.1rem; }
+#quarto-document-content h4 { margin: 1.6rem 0 0.4rem; font-size: 0.95rem; }
+
+#quarto-document-content h2 .anchorjs-link,
+#quarto-document-content h3 .anchorjs-link { color: var(--ls-faint); font-weight: 500; }
+
+:where(#quarto-document-content) p { margin: 0 0 1.05rem; }
+
+/* Prose links: only plain, unclassed anchors (buttons, cards, chips and nav carry classes). */
+#quarto-document-content a:not([class]),
+#quarto-document-content a.quarto-xref,
+#quarto-document-content a.footnote-ref {
+  color: var(--ls-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ls-accent) 35%, transparent);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 0.15s;
+}
+
+#quarto-document-content a:not([class]):hover { text-decoration-color: var(--ls-accent); }
+
+#quarto-document-content strong { color: var(--ls-text); font-weight: 650; }
+
+#quarto-document-content :is(ul, ol) { padding-left: 1.35rem; margin: 0 0 1.1rem; }
+#quarto-document-content li { margin: 0.28rem 0; }
+#quarto-document-content li::marker { color: var(--ls-faint); }
+
+#quarto-document-content hr { border: 0; border-top: 1px solid var(--ls-border); margin: 2.5rem 0; opacity: 1; }
+
+#quarto-document-content blockquote {
+  margin: 1.4rem 0;
+  padding: 0.2rem 0 0.2rem 1.1rem;
+  border-left: 3px solid var(--ls-border-strong);
+  color: var(--ls-muted);
+  font-size: 1rem;
+}
+
+/* ------------------------------------------------------------------ code */
+
+#quarto-document-content :not(pre) > code,
+.ls-block :not(pre) > code {
+  padding: 0.12em 0.4em;
+  border: 1px solid var(--ls-border);
+  border-radius: 5px;
+  background: var(--ls-surface-2);
+  color: var(--ls-text);
+  font-family: var(--ls-mono);
+  font-size: 0.86em;
+  font-weight: 500;
+}
+
+#quarto-document-content div.sourceCode,
+#quarto-document-content pre.sourceCode {
+  margin: 1.4rem 0;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-code-bg);
+  box-shadow: var(--ls-shadow-sm);
+}
+
+#quarto-document-content div.sourceCode pre,
+#quarto-document-content pre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  background: transparent;
+  border: 0;
+  font-family: var(--ls-mono);
+  font-size: 0.84rem;
+  line-height: 1.65;
+  overflow-x: auto;
+}
+
+#quarto-document-content pre code { font-family: inherit; font-size: inherit; background: transparent; border: 0; padding: 0; color: inherit; }
+
+#quarto-document-content div.sourceCode { position: relative; }
+
+#quarto-document-content .code-copy-button {
+  top: 0.55rem;
+  right: 0.55rem;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-sm);
+  background: var(--ls-surface);
+  color: var(--ls-muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+#quarto-document-content div.sourceCode:hover .code-copy-button,
+#quarto-document-content .code-copy-button:focus-visible { opacity: 1; }
+
+/* Syntax colours: Quarto's "github" style hard-codes light colours; remap by token class. */
+body .sourceCode { color: var(--ls-text); }
+body .sourceCode span.kw, body .sourceCode span.cf, body .sourceCode span.im { color: var(--lab-extra); }
+body .sourceCode span.dt, body .sourceCode span.bu { color: var(--lab-active); }
+body .sourceCode span.dv, body .sourceCode span.fl, body .sourceCode span.bn { color: var(--lab-candidate); }
+body .sourceCode span.st, body .sourceCode span.ss, body .sourceCode span.ch, body .sourceCode span.vs { color: var(--lab-success); }
+body .sourceCode span.co, body .sourceCode span.do, body .sourceCode span.an, body .sourceCode span.cv { color: var(--ls-faint); font-style: italic; }
+body .sourceCode span.fu, body .sourceCode span.va { color: var(--ls-text); }
+body .sourceCode span.op { color: var(--ls-muted); }
+
+/* ------------------------------------------------------------------ math */
+
+#quarto-document-content mjx-container[display="true"],
+#quarto-document-content .math.display {
+  margin: 1.1rem 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15rem 0;
+}
+
+#quarto-document-content mjx-container { color: var(--ls-text); }
+
+/* ------------------------------------------------------------------ tables */
+
+.ls-table {
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  border: 1px solid var(--ls-border);
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-surface);
+}
+
+.ls-table table { width: 100%; margin: 0; border-collapse: collapse; table-layout: auto; font-size: 0.92rem; }
+
+/* Pandoc derives <col> widths from the pipe-table separators; let content decide instead. */
+.ls-table colgroup { display: none; }
+
+.ls-table :is(th, td) {
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  border-bottom: 1px solid var(--ls-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ls-table thead th {
+  background: var(--ls-surface-2);
+  color: var(--ls-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ls-table tbody tr:last-child td { border-bottom: 0; }
+.ls-table tbody tr:hover td { background: color-mix(in srgb, var(--ls-surface-2) 60%, transparent); }
+.ls-table td:first-child { color: var(--ls-text); font-weight: 560; }
+
+/* ------------------------------------------------------------------ callouts (Quarto native) */
+
+#quarto-document-content div.callout {
+  margin: 1.5rem 0;
+  border: 1px solid var(--ls-border);
+  border-left: 4px solid var(--callout-c, var(--lab-active));
+  border-radius: var(--ls-radius-md);
+  background: var(--ls-surface);
+  box-shadow: var(--ls-shadow-sm);
+  overflow: hidden;
+}
+
+#quarto-document-content div.callout.callout-style-default > .callout-header {
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  background: color-mix(in srgb, var(--callout-c, var(--lab-active)) 9%, transparent);
+  color: var(--callout-c, var(--lab-active));
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#quarto-document-content div.callout .callout-body-container { padding: 0.8rem 1rem 0.2rem; }
+#quarto-document-content div.callout.callout-style-default .callout-body { padding: 0; }
+#quarto-document-content div.callout-note { --callout-c: var(--lab-active); }
+#quarto-document-content div.callout-tip { --callout-c: var(--lab-success); }
+#quarto-document-content div.callout-important { --callout-c: var(--lab-error); }
+#quarto-document-content div.callout-warning { --callout-c: var(--lab-candidate); }
+#quarto-document-content div.callout-caution { --callout-c: var(--lab-extra); }
+
+/* ------------------------------------------------------------------ small things */
+
+kbd {
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--ls-border-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--ls-surface);
+  color: var(--ls-text);
+  font-family: var(--ls-mono);
+  font-size: 0.8em;
+}
+
+:focus-visible { outline: 2px solid var(--ls-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+}

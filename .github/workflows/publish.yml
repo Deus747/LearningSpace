@@ -29,11 +29,17 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check that generated pages match the catalog
+        run: node scripts/sync.cjs --check
+
       - name: Run JavaScript unit tests
         run: node --test tests/*.test.cjs
 
       - name: Render site
         run: quarto render
+
+      - name: Check links and assets in the built site
+        run: node scripts/check-site.cjs
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

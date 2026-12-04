@@ -1,0 +1,175 @@
+---
+title: "Authoring blocks"
+subtitle: "The block vocabulary available in every page: statements, proofs, figures, quizzes. Each is a fenced div; the filter in filters/ls.lua renders it."
+toc: true
+toc-depth: 2
+---
+
+## Statements
+
+A *statement block* carries a kind, an optional `title`, and a number where convention numbers it. Definitions, examples and algorithms have their own counters; theorems, lemmas, propositions and corollaries share one. Math inside a `title` attribute is written with `\(...\)`.
+
+::: {.definition #def-inner title="Real inner product"}
+Let $V$ be a real vector space. A map $\langle\cdot,\cdot\rangle : V\times V\to\mathbb{R}$ is an *inner product* if for all $u,v,w\in V$ and $\alpha\in\mathbb{R}$:
+
+1. $\langle u,v\rangle=\langle v,u\rangle$ (symmetry),
+2. $\langle \alpha u+w,v\rangle=\alpha\langle u,v\rangle+\langle w,v\rangle$ (linearity in the first argument),
+3. $\langle u,u\rangle\ge 0$, with equality iff $u=0$ (positive definiteness).
+
+The induced norm is $\|u\|=\sqrt{\langle u,u\rangle}$.
+:::
+
+::: {.theorem #thm-cs title="Cauchy–Schwarz inequality"}
+For all $u,v$ in a real inner product space,
+$$
+\langle u,v\rangle^{2}\;\le\;\langle u,u\rangle\,\langle v,v\rangle ,
+$$
+with equality iff $u$ and $v$ are linearly dependent.
+
+::: {.proof}
+If $v=0$ both sides vanish, so assume $v\neq 0$. Put $t=\langle u,v\rangle/\langle v,v\rangle$ and $w=u-tv$. By linearity, $\langle w,v\rangle=\langle u,v\rangle-t\langle v,v\rangle=0$, hence
+$$
+0\le\langle w,w\rangle=\langle w,u\rangle-t\langle w,v\rangle=\langle w,u\rangle=\langle u,u\rangle-\frac{\langle u,v\rangle^{2}}{\langle v,v\rangle}.
+$$
+Multiplying by $\langle v,v\rangle>0$ gives the inequality. Equality holds iff $\langle w,w\rangle=0$, i.e. $w=0$, i.e. $u=tv$.
+:::
+:::
+
+::: {.corollary #cor-triangle title="Triangle inequality"}
+$\|u+v\|\le\|u\|+\|v\|$.
+
+::: {.proof title="Proof from the Cauchy–Schwarz inequality"}
+Expand $\|u+v\|^{2}=\|u\|^{2}+2\langle u,v\rangle+\|v\|^{2}$ and bound $\langle u,v\rangle\le\|u\|\|v\|$ using [](#thm-cs).
+:::
+:::
+
+::: {.lemma title="Pythagoras"}
+If $\langle u,v\rangle=0$ then $\|u+v\|^{2}=\|u\|^{2}+\|v\|^{2}$.
+:::
+
+::: {.proposition}
+Every inner product space is a normed space under $\|\cdot\|$; the converse fails unless the norm satisfies the parallelogram law.
+:::
+
+::: {.example title="Dot product on $\mathbb{R}^3$"}
+For $u=(1,2,2)$ and $v=(2,0,1)$: $\langle u,v\rangle=1\cdot2+2\cdot0+2\cdot1=4$, $\|u\|=3$, $\|v\|=\sqrt5$. The inequality reads $16\le 9\cdot 5=45$.
+:::
+
+::: {.algorithm title="Gram–Schmidt"}
+Input: linearly independent $a_1,\dots,a_n$. For $k=1,\dots,n$: set $q_k\leftarrow a_k-\sum_{j<k}\langle a_k,q_j\rangle q_j$, then $q_k\leftarrow q_k/\|q_k\|$. Output: an orthonormal basis of the same span; cost $O(n^2 d)$ for vectors in $\mathbb{R}^d$.
+:::
+
+::: {.intuition}
+The proof of [](#thm-cs) subtracts from $u$ its projection onto $v$. What remains is orthogonal to $v$, and its squared length cannot be negative.
+:::
+
+::: {.pitfall}
+Classical Gram–Schmidt loses orthogonality in floating point when the inputs are nearly dependent; modified Gram–Schmidt or Householder reflections are the stable choices.
+:::
+
+::: {.remark}
+Over $\mathbb{C}$ the same statement holds with $|\langle u,v\rangle|^{2}$ on the left.
+:::
+
+::: {.result title="Normal equations"}
+$$
+\hat{\beta}=\arg\min_\beta \|y-X\beta\|^{2}\quad\Longleftrightarrow\quad X^{\top}X\,\hat\beta=X^{\top}y .
+$$
+
+::: {.derivation title="Derivation"}
+Let $L(\beta)=\|y-X\beta\|^{2}=y^{\top}y-2\beta^{\top}X^{\top}y+\beta^{\top}X^{\top}X\beta$. Its gradient is $\nabla L=-2X^{\top}y+2X^{\top}X\beta$, which vanishes iff $X^{\top}X\beta=X^{\top}y$. Since $\nabla^{2}L=2X^{\top}X\succeq0$, the stationary point is a global minimiser.
+:::
+:::
+
+## Proofs and derivations
+
+A proof or derivation is a collapsed block; it belongs directly under the result it justifies, either nested inside a statement block (as above) or on its own beneath a displayed equation. Use `open="true"` to expand one by default.
+
+$$
+\sum_{k=1}^{n}k=\frac{n(n+1)}{2}
+$$
+
+::: {.proof title="Proof by induction"}
+For $n=1$ both sides equal $1$. If the identity holds for $n$, then $\sum_{k=1}^{n+1}k=\frac{n(n+1)}{2}+(n+1)=\frac{(n+1)(n+2)}{2}$.
+:::
+
+::: {.solution title="Solution to the exercise" open="true"}
+This one is expanded by default (`open="true"`).
+:::
+
+## Figures
+
+A diagram is a fenced div naming a module under `assets/js/diagrams/`. The caption is the div's content; a `::: {.fallback}` child is shown when JavaScript is unavailable.
+
+::: {.diagram #fig-secant module="system/secant-tangent" title="Secant slope converging to the derivative" height="520"}
+**Caption.** As $h\to0$ the secant through $(a,f(a))$ and $(a+h,f(a+h))$ approaches the tangent at $a$ (see [](#fig-secant)). Each line style carries its meaning independently of colour.
+
+::: {.fallback}
+For $f(x)=\sin x$ at $a=0.5$, the secant slope with $h=1.2$ is $\approx0.4269$ and $f'(a)=\cos 0.5\approx0.8776$; with $h=0.01$ the secant slope is $\approx0.8752$.
+:::
+:::
+
+## Tables, code, callouts
+
+| Kind | Numbered | Counter |
+|:--|:-:|:--|
+| definition | yes | definition |
+| theorem, lemma, proposition, corollary | yes | shared |
+| example, algorithm | yes | own |
+| remark, intuition, pitfall, result | no | none |
+
+```python
+def gram_schmidt(vectors):
+    """Return an orthonormal basis of span(vectors) (classical Gram-Schmidt, exact arithmetic assumed)."""
+    basis = []
+    for v in vectors:
+        w = list(v)
+        for q in basis:
+            c = sum(a * b for a, b in zip(w, q))
+            w = [a - c * b for a, b in zip(w, q)]
+        norm = sum(a * a for a in w) ** 0.5
+        assert norm > 1e-12, "vectors are linearly dependent"
+        basis.append([a / norm for a in w])
+    return basis
+
+
+q = gram_schmidt([(1.0, 1.0), (1.0, 0.0)])
+assert abs(sum(a * b for a, b in zip(q[0], q[1]))) < 1e-12
+```
+
+::: {.callout-note}
+## Note
+Native Quarto callouts are styled to match the block vocabulary.
+:::
+
+::: {.callout-warning}
+## Assumption
+The proof of [](#thm-cs) uses real scalars; the complex case needs a conjugate.
+:::
+
+## Recall
+
+::: {.quiz title="Check"}
+```json
+{
+  "question": "Which hypothesis makes Cauchy–Schwarz an equality?",
+  "options": [
+    {"text": "u and v are linearly dependent", "correct": true, "why": "Then w = u - tv = 0, so the slack term vanishes."},
+    {"text": "u and v are orthogonal", "correct": false, "why": "Orthogonal vectors give a left side of 0, which is strict unless one of them is 0."},
+    {"text": "u and v have equal norm", "correct": false, "why": "Equal norms do not force alignment."}
+  ],
+  "hint": "Look at when ⟨w,w⟩ = 0."
+}
+```
+:::
+
+::: {.flashcards title="Flashcards"}
+```json
+{
+  "cards": [
+    {"front": "State the Cauchy–Schwarz inequality.", "back": "⟨u,v⟩² ≤ ⟨u,u⟩⟨v,v⟩, with equality iff u and v are linearly dependent."},
+    {"front": "Which step of its proof uses positivity?", "back": "⟨w,w⟩ ≥ 0 for w = u − tv with t = ⟨u,v⟩/⟨v,v⟩."}
+  ]
+}
+```
+:::

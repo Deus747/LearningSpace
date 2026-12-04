@@ -1,0 +1,11 @@
+/*! Styles for the system/* reference diagrams. */
+
+.sys-plot { display: block; width: 100%; height: auto; max-height: 24rem; }
+.sys-axis { stroke: var(--lab-border); stroke-width: 1; }
+.sys-curve { stroke: var(--role-color); stroke-width: 2.6; stroke-linejoin: round; }
+.sys-secant { stroke: var(--role-color); stroke-width: 2; stroke-dasharray: 7 5; }
+.sys-tangent { stroke: var(--role-color); stroke-width: 2; stroke-dasharray: 2 5; stroke-linecap: round; }
+.sys-pt { fill: var(--role-color); stroke: var(--lab-bg); stroke-width: 2; }
+.sys-label { fill: var(--lab-fg); font-size: 12px; font-style: italic; }
+
+.sys-readouts { display: flex; flex-wrap: wrap; gap: 0 2.5rem; }
