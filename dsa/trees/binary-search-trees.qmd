@@ -6,19 +6,60 @@ toc: true
 toc-depth: 2
 ---
 
-A binary search tree (BST) stores a set in a binary tree whose shape encodes the order: every key in a left subtree is smaller than the node's key, and every key in a right subtree is larger. The ordering invariant makes search a walk from the root, and it makes an in-order traversal emit the keys in sorted order. This page defines the structure, proves the traversal and operation invariants, and derives the expected depth of a tree built from a random insertion order. The height of the tree is the cost parameter; a balanced tree has height $\Theta(\log n)$, while an adversarial insertion order produces a chain of height $n-1$. The treatment uses distinct integer keys; the duplicate policy is stated explicitly. The balanced variants that guarantee logarithmic height are in [](balanced-trees.qmd), and the heap layout is in [](heaps.qmd).
+A binary search tree (BST) stores a set in a binary tree whose shape encodes order: every key in a left subtree is smaller than the node's key, and every key in a right subtree is larger. Search is therefore a walk from the root, and an in-order traversal emits the keys sorted. This page proves the traversal and operation invariants, derives the expected depth of a random insertion order, and shows where the local reading of the invariant fails. The height is the cost parameter: a balanced tree has height $\Theta(\log n)$, an adversarial order a chain of height $n-1$. Keys are distinct integers, duplicates are rejected, and costs use the word-RAM model. Height-guaranteeing variants are in [balanced trees](balanced-trees.qmd).
 
-## Definitions {#definitions}
+## The ordering invariant {#definitions}
 
 ::: {.definition #def-binary-tree title="Binary tree, root, leaf, height and size"}
 A **binary tree** is either empty or a node with a key and two binary trees, its **left** and **right** subtrees. The **root** is the top node; a **leaf** has two empty subtrees. The **depth** of a node is the number of edges from the root (the root has depth $0$), and the **height** of a tree is the maximum depth of a node; the empty tree has height $-1$ and a leaf has height $0$. The **size** is the number of nodes.
 :::
 
 ::: {.definition #def-bst-property title="Binary search tree invariant"}
-For every node $x$ with key $k$, every key in the left subtree of $x$ is less than $k$, and every key in the right subtree is greater than $k$. Keys are distinct; an insertion of an existing key is rejected (a multiset needs a count field or a duplicate policy).
+For every node $x$ with key $k$, every key in the left subtree of $x$ is less than $k$, and every key in the right subtree of $x$ is greater than $k$.
 :::
 
-The invariant is global, not local: it constrains every descendant, not only the immediate children. A tree in which each node is larger than its left child and smaller than its right child can still violate the BST property; [](#pitfall-local) gives an example.
+The invariant is global, not local: it constrains every descendant, not only the immediate children. A tree in which each node is larger than its left child and smaller than its right child can still violate the BST property, as [](#fig-bst-valid) shows later. The workspace in [](#fig-bst) runs the four operations on the worked-example tree, and the comparison path, deletion case and output sequence it highlights are the objects the rest of the page analyses.
+
+:::: {.diagram #fig-bst module="dsa/trees/bst-explorer" title="A binary search tree under insert, search, delete and traversal" height="700"}
+The default tree is built from $50,30,70,20,40,60,80,35,45,65$ and the default operation is an in-order traversal. Insert, search and delete run from the current tree and colour the comparison path; traversal builds the output one node per step. The key field is bounded to $[-99,999]$, duplicates are rejected, and the insertion sequence is limited to 15 keys.
+
+::: {.fallback}
+The default tree has in-order traversal $20,30,35,40,45,50,60,65,70,80$, pre-order $50,30,20,40,35,45,70,60,65,80$, and height $3$. Searching for $65$ compares $50,70,60,65$; deleting $30$ replaces it with the successor $35$.
+:::
+::::
+
+In [](#fig-bst) the amber node is the key compared at the current step, the blue path is the comparisons already made, and a green node is final. The in-order readout is the sorted sequence of [](#thm-inorder); the deletion preset shows the successor case that [](#thm-bst-delete) proves correct.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Traverse the default tree in-order. | Output $20,\dots,80$ after 10 visits. | In-order emits left, node, right ([#thm-inorder]). |
+| Search $65$, then $66$. | Both compare $50,70,60,65$; $65$ is found, $66$ ends at a null link. | Cost is path length plus one. |
+| Delete $30$. | Successor $35$ replaces it; only $30$ leaves the sequence. | Two-child case of [](#thm-bst-delete). |
+:::
+
+### Inherited bounds {#bounds}
+
+The global condition has a local form: each node inherits an open interval $(lo,hi)$ and its key must lie strictly inside. The root starts with $(-\infty,\infty)$; a step left replaces $hi$ by the parent's key, a step right replaces $lo$. [](#fig-bst-bounds) exposes the interval and the decision at each ancestor.
+
+:::: {.diagram #fig-bst-bounds module="dsa/trees/bst-bounds" title="The interval a node inherits from its ancestors" height="600"}
+The tree is the worked example. Selecting a key highlights its search path; the panel lists the allowed interval at each ancestor and the direction taken, then the interval inherited by the selected node. The purple badges mark the ancestors that supply the lower bound (last right turn) and upper bound (last left turn). The option $66$ is absent and shows the empty interval where it would be inserted.
+
+::: {.fallback}
+Node $35$ inherits $(30,40)$: $50$ sends the search left, $30$ sends it right, and $40$ sends it left. Node $20$ inherits $(-\infty,30)$ and node $70$ inherits $(50,\infty)$. The absent key $66$ follows $50,70,60,65$ and would attach in $(65,70)$.
+:::
+::::
+
+Reading [](#fig-bst-bounds): the lower bound is the key of the deepest ancestor from which the path went right, the upper bound the key of the deepest ancestor from which it went left; the purple badges are those ancestors. Each row is one induction step, losing one endpoint to the current key. For an absent key the final interval separates in-order neighbours.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Inspect $35$. | Interval $(30,40)$; path $50,30,40,35$. | Each turn narrows one endpoint. |
+| Inspect absent $66$. | Path $50,70,60,65$; final interval $(65,70)$. | A null link is the insertion point. |
+:::
+
+## Traversals {#traversals}
 
 ::: {.definition #def-traversals title="Pre-order, in-order, post-order and level-order"}
 For a nonempty tree with root $r$, left subtree $L$ and right subtree $R$:
@@ -31,17 +72,33 @@ For a nonempty tree with root $r$, left subtree $L$ and right subtree $R$:
 Each traversal visits every node exactly once, so each costs $\Theta(n)$ time and, for the recursive forms, $O(h)$ stack space.
 :::
 
-## The in-order theorem {#inorder}
+The four walks differ only in when the root is emitted. [](#fig-bst-traversal) shows the call path at the current visit and the nodes still waiting.
+
+:::: {.diagram #fig-bst-traversal module="dsa/trees/bst-traversal" title="Four traversals of one tree: visit path, output and frontier" height="660"}
+The tree is the worked example and the traversal is in-order. The amber node is visited now, blue nodes are on the call path, and green chips are the output emitted so far; the second strip is the stack or queue of nodes still waiting, with the top or front at the right. Changing the traversal rebuilds the frame sequence for the same tree.
+
+::: {.fallback}
+On the worked-example tree the in-order output is $20,30,35,40,45,50,60,65,70,80$, pre-order begins $50,30,20$, post-order begins $20,35,45$, and level-order begins $50,30,70$. Each traversal emits 10 keys.
+:::
+::::
+
+In [](#fig-bst-traversal) the output strip grows while the frontier shrinks. The in-order frontier is the stack of ancestors whose right subtree is pending; the level-order frontier is a queue. The blue path is the recursion stack at the visit: pre-order emits before descending, post-order after.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run in-order. | First visit $20$; last $80$; frontier empty. | Leftmost node first. |
+| Run pre-order. | First $50$, then $30$. | Root before its subtrees. |
+| Run post-order. | First $20$; root last. | Node after both children. |
+:::
 
 ::: {.theorem #thm-inorder title="In-order traversal of a BST is sorted"}
 If a binary tree satisfies the BST invariant, its in-order traversal lists the keys in strictly increasing order.
 
 ::: {.proof title="Induction on the tree"}
-The empty tree has an empty traversal, which is sorted. For a nonempty tree with root $k$, left subtree $L$ and right subtree $R$, the induction hypothesis says the in-order traversal of $L$ is sorted and every key in $L$ is less than $k$; likewise the traversal of $R$ is sorted and every key in $R$ is greater than $k$. The in-order traversal is the concatenation of the sorted list of $L$, the single key $k$, and the sorted list of $R$. Every element of the first part is less than $k$ and every element of the last part is greater, so the concatenation is strictly increasing. The argument is valid at every node, hence for the whole tree.
+The empty tree has an empty traversal, which is sorted. For a nonempty tree with root $k$, left subtree $L$ and right subtree $R$, the induction hypothesis says the in-order traversal of $L$ is sorted and every key in $L$ is less than $k$; likewise the traversal of $R$ is sorted and every key in $R$ is greater than $k$. The in-order traversal is the concatenation of the sorted list of $L$, the single key $k$, and the sorted list of $R$. Every element of the first part is less than $k$ and every element of the last part is greater, so the concatenation is strictly increasing. The concatenation order is the one drawn in [](#fig-bst-traversal).
 :::
 :::
-
-The converse is useful as a test: if the in-order traversal of a binary tree is not sorted, the tree is not a BST. The check costs $\Theta(n)$ and is used by the invariant checker in the implementation.
 
 ## Search, insertion and deletion {#operations}
 
@@ -51,21 +108,39 @@ Search follows the ordering decision at each node. The **search path** is the se
 Starting at the root and moving left when the target is smaller than the current key and right when it is larger reaches the target if it is present, and reaches an empty subtree if it is absent. The number of comparisons is at most $h+1$, where $h$ is the height.
 
 ::: {.proof title="Proof by the path invariant"}
-At each step, let $x$ be the current node. The invariant is: if the target $t$ is in the tree, it lies in the subtree rooted at $x$; moreover every key outside that subtree is either smaller than all keys in it or larger than all of them, so it cannot be $t$ without contradicting the BST property. Initially $x$ is the root and the invariant holds. If $t<x.key$, the BST property puts every key smaller than $x.key$ in the left subtree, so the right subtree and $x$ itself can be discarded; if $t>x.key$, the symmetric argument discards the left subtree; if $t=x.key$, the search succeeds. Each step moves to a child, so the path length is at most $h$ and the comparisons at most $h+1$. If the walk reaches an empty subtree, the invariant says $t$ is not in the tree.
+At each step, let $x$ be the current node with inherited interval $(lo,hi)$ from [](#fig-bst-bounds). The invariant is: if the target $t$ is in the tree, it lies in the subtree rooted at $x$ and inside $(lo,hi)$. If $t<x.key$, the BST property puts every key smaller than $x.key$ in the left subtree, so the right subtree and $x$ itself can be discarded, and the new interval is $(lo,x.key)$; if $t>x.key$, the symmetric argument discards the left subtree and sets the new lower bound to $x.key$; if $t=x.key$, the search succeeds. Each step moves to a child, so the path length is at most $h$ and the comparisons at most $h+1$. If the walk reaches an empty subtree, the invariant says $t$ is not in the tree.
 :::
 :::
 
-Insertion searches for the key and attaches it at the null link where the search would stop. If the key is already present, the insertion is rejected or the stored value is updated, depending on the specification; this page rejects duplicates.
+Insertion searches for the key and attaches it at the null link where the search would stop.
 
 ::: {.theorem #thm-bst-insert title="Insertion preserves the BST invariant"}
 Attaching a new key at the null link reached by the search preserves the BST invariant and increases the size by one. The cost is at most $h+1$ comparisons.
 
 ::: {.proof title="Proof"}
-The search path ends at a null child of some node $p$. If the new key is smaller than $p.key$, it is attached as $p$'s left child; otherwise as the right child. By the search invariant, every key in the subtree where the link was null compares with the new key in the same direction as $p$ does, so the new key is on the correct side of every ancestor and every descendant of the attachment point. The rest of the tree is unchanged. The new node is a leaf, so the size increases by one and the invariant holds at every node.
+The search path ends at a null child of some node $p$. If the new key is smaller than $p.key$, it is attached as $p$'s left child; otherwise as the right child. By the search invariant of [](#thm-bst-search), every key in the subtree where the link was null compares with the new key in the same direction as $p$ does, so the new key is on the correct side of every ancestor and every descendant of the attachment point. The rest of the tree is unchanged. The new node is a leaf, so the size increases by one and the invariant holds at every node.
 :::
 :::
 
-Deletion has three cases. A leaf is removed directly. A node with one child is replaced by that child. A node with two children is replaced by its **in-order successor**, the minimum of its right subtree; the successor is then deleted from the right subtree, which has at most one child.
+Deletion has three cases: a leaf is removed directly; a node with one child is replaced by that child; a node with two children is replaced by its **in-order successor**, the minimum of its right subtree, and the successor is then deleted from the right subtree, where it has no left child. [](#fig-bst-delete) steps through all three cases on the same tree, with the successor marked by a diamond badge.
+
+:::: {.diagram #fig-bst-delete module="dsa/trees/bst-delete" title="The three deletion cases with the in-order successor highlighted" height="640"}
+The tree is the worked example and the default deletion is the leaf $20$. The amber node is the one being deleted, blue is the comparison path, and the purple diamond marks the in-order successor while it is located, copied and removed. The strip below the tree is the in-order sequence at the current step; it is green on the final frame. The menu also covers a one-child node ($60$), a two-child node ($30$), the root ($50$) and an absent key ($66$).
+
+::: {.fallback}
+Deleting $20$ is the leaf case: it is unlinked after 3 comparisons. Deleting $60$ splices its child $65$ into the parent link. Deleting $30$ copies the successor $35$ into its place and removes the successor node; the in-order sequence becomes $20,35,40,45,50,60,65,70,80$. Deleting $50$ uses the successor $60$; deleting the absent $66$ leaves the tree unchanged after 4 comparisons.
+:::
+::::
+
+In [](#fig-bst-delete) the successor is the leftmost node of the right subtree, so the purple path descends only through left links. Because the successor has no left child, its own removal is a leaf or one-child case. The in-order strip changes in exactly one position per case, the invariant of [](#thm-bst-delete).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Delete $20$ (leaf). | 3 comparisons; 9 nodes; only $20$ leaves. | No subtree to splice. |
+| Delete $30$ (two children). | Successor badge on $35$; one $35$ and no $30$ after the copy. | The successor takes the in-order place. |
+| Delete absent $66$. | 4 comparisons; tree unchanged. | An absent key ends at a null link. |
+:::
 
 ::: {.theorem #thm-bst-delete title="Deletion preserves the in-order sequence"}
 Deleting a key $k$ from a BST by the three-case procedure yields a BST whose in-order traversal is the original traversal with the single occurrence of $k$ removed.
@@ -73,17 +148,33 @@ Deleting a key $k$ from a BST by the three-case procedure yields a BST whose in-
 ::: {.proof title="Case analysis"}
 *Leaf.* Removing a leaf removes exactly one key and changes no ancestor's ordering constraints, since the leaf has no descendants.
 
-*One child.* The child subtree replaces the node. Every key in that subtree is on the same side of every ancestor as the removed node was, because the node and its child share the same interval of allowed keys. The in-order traversal replaces the node's single key by the child's in-order traversal, which is the original traversal with the node's key removed.
+*One child.* The child subtree replaces the node. Every key in that subtree is on the same side of every ancestor as the removed node was. The in-order traversal replaces the node's single key by the child's in-order traversal, which is the original traversal with the node's key removed.
 
-*Two children.* Let $s$ be the minimum of the right subtree. Then $s$ is the in-order successor of $k$: it is greater than every key in the left subtree and smaller than every other key in the right subtree. Copying $s$ into the node's position and deleting $s$ from the right subtree preserves the ordering at the node: the left subtree is still smaller than $s$, and the right subtree minus $s$ is still greater. The successor has no left child, so its deletion is the one-child or leaf case. The in-order traversal of the result is the original traversal with $k$ removed, because the successor's key takes the node's place in the sequence and no other key changes relative order.
+*Two children.* Let $s$ be the minimum of the right subtree, reached by the leftmost descent in [](#fig-bst-delete). Then $s$ is the in-order successor of $k$: it is greater than every key in the left subtree and smaller than every other key in the right subtree. Copying $s$ into the node's position and deleting $s$ preserves the ordering: the left subtree is smaller than $s$ and the right subtree minus $s$ is greater. The successor has no left child, so its deletion is the one-child or leaf case. The in-order traversal is the original with $k$ removed: $s$ takes the node's place and no other key changes relative order.
 :::
 :::
-
-The three cases are visible in the deletion trace of the diagram. The successor is the leftmost node of the right subtree; using the predecessor (the maximum of the left subtree) is symmetric.
 
 ## Height and random insertion order {#height}
 
-The cost of every operation is proportional to the height. A sorted insertion order creates a chain: inserting $1,2,\dots,n$ makes each new key the right child of the previous one, so $h=n-1$ and search is linear. A random insertion order produces a much shallower tree in expectation.
+Sorted insertion makes each new key the right child of the previous one, so $h=n-1$; a random order is much shallower in expectation. [](#fig-bst-height) plots both regimes.
+
+:::: {.diagram #fig-bst-height module="dsa/trees/bst-height" title="Height against n: sorted insertion, seeded random orders and log2 n" height="520"}
+The horizontal axis is the number of distinct keys $n$ from 1 to 64 and the vertical axis is the height in edges. Red dashed: height $n-1$ under sorted insertion. Blue with markers: mean height over the five fixed seeds $11,23,37,41,53$. Green dashed: $\log_2 n$. The slider moves a vertical marker and reports the three values at that $n$, plus the ratio of sorted to random height.
+
+::: {.fallback}
+At $n=15$ sorted insertion gives height $14$, the seeded random mean is $5.60$, and $\log_2 15=3.91$. At $n=31$ the values are $30$, $8.20$ and $4.95$; at $n=63$ they are $62$, $10.00$ and $5.98$; at $n=1$ every height is $0$.
+:::
+::::
+
+Reading [](#fig-bst-height): the red line is exactly $n-1$, the chain. The blue markers grow like a constant times $\log_2 n$ but stay above the green line: the theorem below bounds the expected depth, not every realization, and the sampled mean need not equal the average over all insertion orders. The widening gap is the difference between $\Theta(n)$ and $\Theta(\log n)$ search cost.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=15$. | Sorted $14$, random $5.60$, $\log_2 15=3.91$, ratio $2.50$. | Chain against random order. |
+| Set $n=64$. | Sorted $63$, random $9.80$, $\log_2 64=6.00$, ratio $6.43$. | The chain doubles; the random mean grows by about one. |
+| Set $n=1$. | All heights $0$; the ratio reads $-$. | A single node has height $0$. |
+:::
 
 ::: {.theorem #thm-random-depth title="Expected depth of a key in a random BST"}
 Build a BST by inserting $n$ distinct keys in a uniformly random order. Let $D_i$ be the depth of the key of rank $i$ (the $i$-th smallest, $1\le i\le n$). Then
@@ -93,7 +184,7 @@ $$
 where $H_m=\sum_{j=1}^m 1/j$ and $H_0=0$.
 
 ::: {.proof title="Ancestor indicators and linearity"}
-A key $j\ne i$ is an ancestor of $i$ exactly when $j$ is inserted before every key whose rank lies strictly between $i$ and $j$. Among the $|i-j|+1$ keys consisting of $j$ and the keys between $i$ and $j$, each is equally likely to be inserted first, so
+A key $j\ne i$ is an ancestor of $i$ exactly when $j$ is inserted before every key whose rank lies strictly between $i$ and $j$: the first insertion among those ranks becomes the root of the interval containing the others. Among the $|i-j|+1$ keys consisting of $j$ and the keys between $i$ and $j$, each is equally likely to be inserted first, so
 $$
 \Pr[j\text{ is an ancestor of }i]=\frac{1}{|i-j|+1}.
 $$
@@ -102,7 +193,6 @@ $$
 \mathbb{E}[D_i]=\sum_{j\ne i}\Pr[j\text{ is an ancestor of }i]
 =(H_i-1)+(H_{n-i+1}-1)=H_i+H_{n-i+1}-2.
 $$
-For $i=1$ this is $H_n-1$; for the median it is about $2H_{n/2}-2$.
 :::
 :::
 
@@ -123,13 +213,11 @@ Divide by $n$ for the average depth and multiply by $n$ for the total path lengt
 :::
 :::
 
-The total path length expression is the same as the expected comparison count of quicksort in [](../searching-and-sorting/comparison-sorts.qmd): the first inserted key is the pivot, and the keys inserted before a given key are its ancestors, exactly the comparisons that involve that key in quicksort's recursion. The correspondence is exact for distinct keys and random insertion orders. It bounds the average depth, not the height: a random BST still has height $\Theta(\log n)$ with high probability, but the proof of that stronger statement is outside this page. The worst-case height remains $n-1$.
+The total path length equals quicksort's expected comparison count in [comparison sorts](../searching-and-sorting/comparison-sorts.qmd): the first inserted key is the pivot and earlier-inserted keys are ancestors. It bounds the average depth, not the height: the sampled heights in [](#fig-bst-height) stay above $\log_2 n$, and the worst case is $n-1$.
 
 ## Worked example {#worked-example}
 
-Insert the sequence $(50,30,70,20,40,60,80,35,45,65)$ into an empty BST. The resulting tree has root $50$; its left child is $30$ and its right child $70$. The left subtree contains $20,30,35,40,45$ and the right subtree contains $60,65,70,80$.
-
-The four traversals are:
+Insert $(50,30,70,20,40,60,80,35,45,65)$ into an empty BST. The root is $50$; its left child is $30$ and its right child $70$. The left subtree contains $20,30,35,40,45$ and the right subtree contains $60,65,70,80$. The traversals are:
 
 | Traversal | Sequence |
 |:--|:--|
@@ -138,23 +226,11 @@ The four traversals are:
 | post-order | $20,35,45,40,30,65,60,80,70,50$ |
 | level-order | $50,30,70,20,40,60,80,35,45,65$ |
 
-The in-order sequence is sorted, as [](#thm-inorder) requires. The height is $3$: the longest root-to-leaf paths are $50\to30\to40\to45$ and $50\to70\to60\to65$ and $50\to70\to80$, each with three edges.
-
-Searching for $65$ compares $50$ (go right), $70$ (go left), $60$ (go right) and $65$ (found): four comparisons, path length three. Searching for $66$ follows the same path and then takes the null right link of $65$: absent after four comparisons.
-
-Deleting $30$, which has two children $20$ and $40$, uses the successor $35$ (the minimum of the right subtree rooted at $40$). The key $35$ replaces $30$, and the successor node is removed from the right subtree. The in-order sequence becomes $20,35,40,45,50,60,65,70,80$, which is the original sequence with $30$ removed. The height stays $3$.
-
-:::: {.diagram #fig-bst module="dsa/trees/bst-explorer" title="A binary search tree under insert, search, delete and traversal" height="720"}
-The default tree is the worked example and the default operation is an in-order traversal. Choosing insert, search or delete runs the operation from the current tree and highlights the comparison path; the tree persists between operations so that several edits can be composed. The key field is bounded to $[-99,999]$, duplicates are rejected, the insertion sequence is limited to 15 keys, and the readouts give the node count and the in-order sequence.
-
-::: {.fallback}
-The default tree is built from $50,30,70,20,40,60,80,35,45,65$. Its in-order traversal is $20,30,35,40,45,50,60,65,70,80$, its pre-order is $50,30,20,40,35,45,70,60,65,80$, and its height is $3$. Searching for $65$ visits $50,70,60,65$ (four comparisons); deleting $30$ replaces it with the successor $35$.
-:::
-::::
+The height is $3$: the longest paths are $50\to30\to40\to45$ and $50\to70\to60\to65$. Searching for $65$ compares $50,70,60,65$; $66$ takes the null right link. Deleting $30$ uses the successor $35$, leaving $20,35,40,45,50,60,65,70,80$ at height $3$; [](#fig-bst), [](#fig-bst-bounds) and [](#fig-bst-delete) reproduce the steps.
 
 ## Implementation {#implementation}
 
-The class below keeps the root pointer and implements the operations recursively; the invariant checker verifies both the local ordering and the global bounds. The randomized test compares a sequence of insertions and deletions against a Python set.
+The class implements the operations recursively; the checker verifies the local ordering and the global bounds, and randomized tests compare against a set.
 
 ```python
 import random
@@ -336,28 +412,51 @@ for key in range(10):
     chain.insert(key)
 assert chain.height() == 9
 assert chain.inorder() == list(range(10))
+
+# --- the bound on a random tree is a bound, not an identity ------------------------
+sizes = [1, 2, 4, 8, 16, 32, 64]
+assert [BST().height() for _ in sizes] == [-1] * len(sizes)
+for n in sizes:
+    random_tree = BST()
+    for key in random.Random(1000 + n).sample(range(100), n):
+        random_tree.insert(key)
+    random_tree.check_invariants()
+    assert random_tree.inorder() == sorted(random_tree.inorder())
+    assert random_tree.height() <= n - 1
 ```
 
 ## Failure modes and edge cases {#edge-cases}
 
+The first failure is the local reading of the invariant. [](#fig-bst-valid) contrasts a valid tree with two trees whose every parent-child pair is locally ordered and whose global invariant still fails.
+
+:::: {.diagram #fig-bst-valid module="dsa/trees/bst-valid" title="Valid and invalid trees: the violating pair and the in-order inversion" height="560"}
+The default tree is valid. The invalid presets keep every child on the locally correct side of its parent but place a descendant on the wrong side of an ancestor: in the first, $12$ is the right child of $5$ inside the left subtree of $10$; in the second, $5$ is the left child of $20$ inside the right subtree of $10$. The ancestor of the pair is amber with a `pair` badge, the descendant is red with a cross, and the in-order strip marks the inversion with a red `>`.
+
+::: {.fallback}
+The valid tree has in-order $20,30,40,50,60,70,80$, sorted, and no violating pair. The first invalid tree has in-order $5,12,10$: the adjacent pair $12>10$ is an inversion, and the violating ancestor-descendant pair is $(10,12)$. The second has in-order $10,5,20$ and the pair $(10,5)$.
+:::
+::::
+
+In [](#fig-bst-valid) the amber ancestor and the red descendant are not adjacent: each edge on the path satisfies its own comparison, but the red node crosses the ancestor's key. The in-order strip is an independent witness; a sequence is sorted if and only if it has no adjacent descent. A validator must carry the inherited interval of [](#fig-bst-bounds) down the tree, as `check_invariants` does.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the valid preset. | 7 nodes, no pair, sorted in-order. | The tree is a BST. |
+| Choose the first invalid preset. | Pair $(10,12)$; in-order $5,12,10$ with a red `>`. | $12>10$ but $12$ is in $10$'s left subtree. |
+| Choose the second invalid preset. | Pair $(10,5)$; in-order $10,5,20$. | $5<10$ but $5$ is in $10$'s right subtree. |
+:::
+
 ::: {.pitfall #pitfall-local}
-**Checking only the parent.** In the tree with root $10$, left child $5$, and $5$'s right child $12$, each child is on the locally correct side of its parent ($5<10$, $12>5$), but $12$ is in the left subtree of $10$ and violates the global invariant. The in-order traversal is $5,12,10$, which is not sorted. The invariant must be checked with inherited lower and upper bounds, as in `check_invariants`.
+**Checking only the parent.** In the tree with root $10$, left child $5$, and $5$'s right child $12$, each child is on the locally correct side of its parent ($5<10$, $12>5$), but $12$ is in the left subtree of $10$ and violates the global invariant. The in-order traversal is $5,12,10$, which is not sorted. The invariant must be checked with inherited lower and upper bounds, as in `check_invariants` and in [](#fig-bst-valid).
 :::
 
 ::: {.pitfall}
-**Inserting sorted data.** The sequence $1,2,\dots,n$ produces a right chain of height $n-1$; every search is linear. A random insertion order or a balanced tree avoids the chain. The expected-depth theorem applies only to the random order, not to sorted input.
+**Inserting sorted data.** $1,2,\dots,n$ produces a right chain of height $n-1$ and linear searches. [](#fig-bst-height) measures the gap: at $n=63$ the sorted height is $62$ against a random mean of $10.00$. The expected-depth theorem covers only the random order.
 :::
 
 ::: {.pitfall}
-**Deleting by replacing with an arbitrary child.** When a node has two children, replacing it with the left child (or either child) can break the order: the left child's right subtree may contain keys larger than the deleted key. The replacement must be the in-order successor or predecessor.
-:::
-
-::: {.pitfall}
-**Handling duplicates implicitly.** A BST with distinct keys and a search that stops at the first equality loses multiplicity. If duplicate keys are allowed, the invariant must choose a side (for example, equal keys go right) and every operation, including deletion, must follow the same rule; otherwise the in-order sequence is still sorted but search and delete can miss occurrences.
-:::
-
-::: {.pitfall}
-**Recursion depth on a chain.** The recursive insert, search and delete use $O(h)$ stack space; on a chain of $n$ keys, $h=n-1$ and a Python recursion can raise `RecursionError` before the algorithm finishes. The iterative forms or an explicit stack avoid the interpreter limit; see [](trees-in-python.qmd).
+**Deleting by replacing with an arbitrary child.** When a node has two children, replacing it with the left child (or either child) can break the order: the left child's right subtree may contain keys larger than the deleted key. The replacement must be the in-order successor or predecessor, and the successor's own removal must follow the same three-case rule, as [](#fig-bst-delete) shows.
 :::
 
 ## Practice {#practice}
@@ -365,25 +464,19 @@ assert chain.inorder() == list(range(10))
 **Problem 1 — Build and traverse.** Insert $(8,3,10,1,6,14,4,7,13)$ and give the in-order, pre-order and post-order traversals and the height.
 
 ::: {.solution title="Solution"}
-The root is $8$; left subtree has $3$ with children $1,6$ and $6$'s children $4,7$; right subtree has $10$ with right child $14$ and $14$'s left child $13$. In-order: $1,3,4,6,7,8,10,13,14$. Pre-order: $8,3,1,6,4,7,10,14,13$. Post-order: $1,4,7,6,3,13,14,10,8$. Height: the path $8\to10\to14\to13$ has three edges, so $h=3$.
+The root is $8$; left subtree $3$ with children $1,6$ and grandchildren $4,7$; right subtree $10$ with right child $14$ and left grandchild $13$. In-order $1,3,4,6,7,8,10,13,14$; pre-order $8,3,1,6,4,7,10,14,13$; post-order $1,4,7,6,3,13,14,10,8$. Height $3$ via $8\to10\to14\to13$.
 :::
 
 **Problem 2 — Delete a two-child node.** In the tree of Problem 1, delete $3$ and give the resulting in-order sequence and the replacement key.
 
 ::: {.solution title="Solution"}
-The right subtree of $3$ is rooted at $6$; its minimum is $4$. Replace $3$ by $4$ and delete the node $4$ from the right subtree, where it is a leaf. The in-order sequence becomes $1,4,6,7,8,10,13,14$. The height stays $3$.
+The right subtree of $3$ is rooted at $6$; its minimum is $4$. Replace $3$ by $4$ and delete the node $4$ from the right subtree, where it is a leaf. The in-order sequence becomes $1,4,6,7,8,10,13,14$; the height stays $3$.
 :::
 
 **Problem 3 — Expected depth.** For a random BST with $n=5$, compute $\mathbb{E}[D_i]$ for $i=1,2,3$ using [](#thm-random-depth).
 
 ::: {.solution title="Solution"}
-$H_1=1$, $H_2=3/2$, $H_3=11/6$, $H_4=25/12$, $H_5=137/60$. For $i=1$: $H_1+H_5-2=1+137/60-2=77/60\approx1.283$. For $i=2$: $H_2+H_4-2=3/2+25/12-2=18/12+25/12-24/12=19/12\approx1.583$. For $i=3$: $H_3+H_3-2=11/3-2=5/3\approx1.667$. The average over all five ranks is $(2(n+1)H_n-4n)/n=(12\cdot137/60-20)/5=(27.4-20)/5=1.48$.
-:::
-
-**Problem 4 — Why the in-order test is not enough for a stored tree.** A tree has a sorted in-order traversal but violates the BST invariant at a node. Is that possible? Explain.
-
-::: {.solution title="Solution"}
-For distinct keys, a binary tree whose in-order traversal is strictly increasing does satisfy the global BST property: the in-order sequence of the left subtree precedes the root and the right subtree follows it, and sortedness forces every left key below the root and every right key above. The in-order test is therefore sufficient for distinct keys, but it does not check the duplicate policy or the stored size; a tree with a miscounted size or with equal keys on the wrong side can pass a naive sortedness check while failing the intended contract.
+$H_1=1$, $H_2=3/2$, $H_3=11/6$, $H_4=25/12$, $H_5=137/60$. For $i=1$: $77/60\approx1.283$; $i=2$: $19/12\approx1.583$; $i=3$: $5/3\approx1.667$. Average over all ranks: $(12\cdot137/60-20)/5=1.48$.
 :::
 
 ## Quick revision {#quick-revision}
@@ -391,12 +484,8 @@ For distinct keys, a binary tree whose in-order traversal is strictly increasing
 | Item | Statement |
 |:--|:--|
 | BST invariant | Left subtree keys $<$ node key $<$ right subtree keys, at every node. |
-| In-order | The in-order traversal of a BST is strictly increasing; cost $\Theta(n)$. |
-| Search | Follow left/right comparisons; at most $h+1$ comparisons; absent ends at a null link. |
-| Insert | Attach at the null link reached by search; preserves the invariant; duplicates rejected. |
 | Delete | Leaf: remove; one child: splice; two children: replace by the in-order successor and delete it. |
-| Height | Cost parameter; sorted insertion gives $h=n-1$; a random order has expected depth $H_i+H_{n-i+1}-2$. |
-| Random total path | Expected $2(n+1)H_n-4n=\Theta(n\log n)$, the quicksort comparison count. |
+| Height | Sorted insertion gives $h=n-1$; a random order has expected depth $H_i+H_{n-i+1}-2$ and total path $2(n+1)H_n-4n=\Theta(n\log n)$. |
 
 ::: {.quiz title="Check: the invariant"}
 ```json
@@ -426,32 +515,16 @@ For distinct keys, a binary tree whose in-order traversal is strictly increasing
 ```
 :::
 
-::: {.quiz title="Check: random height"}
-```json
-{
-  "question": "What does the expected-depth theorem say about a random BST?",
-  "options": [
-    {"text": "The expected depth of rank i is H_i + H_{n-i+1} - 2, so the average depth is Theta(log n)", "correct": true, "why": "Ancestor indicators give the harmonic sum, and the average is 2(n+1)H_n/n - 4."},
-    {"text": "Every random BST has height at most log2 n", "correct": false, "why": "The theorem bounds expectation, not every realization; the height can be larger."},
-    {"text": "The height is always n-1", "correct": false, "why": "That is the sorted-insertion worst case, not a random order."}
-  ],
-  "hint": "Distinguish expected depth from worst-case height."
-}
-```
-:::
-
 ::: {.flashcards title="Flashcards"}
 ```json
 {
   "cards": [
     {"front": "Define the BST invariant.", "back": "For every node, all keys in its left subtree are smaller and all keys in its right subtree are larger."},
-    {"front": "Which traversal of a BST is sorted?", "back": "In-order: left subtree, node, right subtree."},
     {"front": "Three deletion cases?", "back": "Leaf: remove; one child: splice the child; two children: replace by the in-order successor and delete it."},
     {"front": "Cost of search in terms of height?", "back": "At most h+1 comparisons, where h is the height in edges."},
-    {"front": "Worst-case height of a BST?", "back": "n-1, produced by sorted insertion."},
     {"front": "Expected depth of rank i in a random BST?", "back": "H_i + H_{n-i+1} - 2."},
-    {"front": "Expected total internal path length?", "back": "2(n+1)H_n - 4n = Theta(n log n), matching quicksort comparisons."},
-    {"front": "What does the in-order test check?", "back": "For distinct keys, sorted in-order is equivalent to the global BST property; it does not check the duplicate policy."}
+    {"front": "Which traversal of a BST is sorted?", "back": "In-order: left subtree, node, right subtree."},
+    {"front": "How is the global invariant checked?", "back": "Carry an interval (lo, hi) down the tree; each node key must lie inside it."},
   ]
 }
 ```

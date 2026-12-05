@@ -10,7 +10,7 @@
 
   Lab.diagram.define('dsa/trees/trie-explorer', {
     requires: ['core', 'ui', 'tree-viz', 'dsa-trees-trie'],
-    styles: ['dsa/trees/shared'],
+    styles: ['dsa/trees/shared', 'dsa/trees/range-labels'],
     mount: function (stage, ctx) {
       const el = Lab.el;
       const T = Lab.dsa.trie;

@@ -12,6 +12,10 @@
  *   Lab.dsa.balanced.rbValid(nodes) -> boolean
  *       Checks the five red-black properties from a frame's node list (null leaves excluded).
  *   Lab.dsa.balanced.minimalAvlNodes(h) -> F_{h+3} - 1
+ *   Lab.dsa.balanced.rotationAnatomy(kind) -> {before, after, broken}  kind in LL|RR|LR|RL
+ *   Lab.dsa.balanced.minimalAvlTree(h) -> root; toMinimalNodes(root) -> nodes
+ *   Lab.dsa.balanced.balancedHeightSeries(maxN) -> [{n, bst, avl, rb}]
+ *   Lab.dsa.balanced.rbPaths(keys, {breakProperty}) -> {nodes, paths, counts, equal, valid}
  *
  * Duplicate keys are rejected by both trees.
  */
@@ -89,11 +93,11 @@
 
   function toAvlNodes(root) {
     const out = [];
-    (function walk(node, parent) {
+    (function walk(node, parent, side) {
       if (node === null) return;
-      out.push({id: String(node.key), label: String(node.key), parent: parent, bf: balanceFactor(node), height: node.height});
-      walk(node.left, String(node.key));
-      walk(node.right, String(node.key));
+      out.push({id: String(node.key), label: String(node.key), parent: parent, side: side, bf: balanceFactor(node), height: node.height});
+      walk(node.left, String(node.key), 'left');
+      walk(node.right, String(node.key), 'right');
     })(root, null);
     return out;
   }
@@ -185,11 +189,11 @@
 
   function toRbNodes(root) {
     const out = [];
-    (function walk(node, parent) {
+    (function walk(node, parent, side) {
       if (node === null) return;
-      out.push({id: String(node.key), label: String(node.key), parent: parent, color: node.color});
-      walk(node.left, String(node.key));
-      walk(node.right, String(node.key));
+      out.push({id: String(node.key), label: String(node.key), parent: parent, side: side, color: node.color});
+      walk(node.left, String(node.key), 'left');
+      walk(node.right, String(node.key), 'right');
     })(root, null);
     return out;
   }
@@ -325,7 +329,192 @@
     return blackHeight(rootId) > 0;
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * Teaching additions: rotation anatomy, minimal trees, height series,
+   * red-black path black-heights.
+   * ------------------------------------------------------------------ */
+
+  function plainNode(key) {
+    return {key: key, left: null, right: null, height: 1};
+  }
+
+  function plainBuild(keys) {
+    function attach(node, key) {
+      if (node === null) return plainNode(key);
+      if (key < node.key) node.left = attach(node.left, key);
+      else node.right = attach(node.right, key);
+      return node;
+    }
+    let root = null;
+    for (const key of keys) root = attach(root, key);
+    if (root !== null) heightOf(root);
+    return root;
+  }
+
+  function heightOf(node) {
+    if (node === null) return 0;
+    node.height = 1 + Math.max(heightOf(node.left), heightOf(node.right));
+    return node.height;
+  }
+
+  function factorOf(node) {
+    return node === null ? 0 : (node.left === null ? 0 : node.left.height) - (node.right === null ? 0 : node.right.height);
+  }
+
+  function plainNodes(root) {
+    const out = [];
+    (function walk(node, parent, side) {
+      if (node === null) return;
+      out.push({id: String(node.key), label: String(node.key), parent: parent, side: side,
+        height: node.height - 1, bf: factorOf(node)});
+      walk(node.left, String(node.key), 'left');
+      walk(node.right, String(node.key), 'right');
+    })(root, null);
+    return out;
+  }
+
+  function rotationAnatomy(kind) {
+    const specs = {
+      LL: {keys: [30, 20, 10], pivot: 30, label: 'Left-left: right rotation at 30'},
+      RR: {keys: [10, 20, 30], pivot: 10, label: 'Right-right: left rotation at 10'},
+      LR: {keys: [30, 10, 20], pivot: 30, label: 'Left-right: left at 10, then right at 30'},
+      RL: {keys: [10, 30, 20], pivot: 10, label: 'Right-left: right at 30, then left at 10'}
+    };
+    const spec = specs[kind];
+    if (!spec) throw new RangeError('unknown rotation case ' + kind);
+    let root = plainBuild(spec.keys);
+    const before = {rootKey: root.key, nodes: plainNodes(root), height: root.height - 1};
+    let broken = null;
+    if (kind === 'LL') {
+      root = rotateRight(root);
+    } else if (kind === 'RR') {
+      root = rotateLeft(root);
+    } else if (kind === 'LR') {
+      const single = rotateRight(plainBuild(spec.keys));
+      heightOf(single);
+      broken = {rootKey: single.key, nodes: plainNodes(single), height: single.height - 1,
+        badId: String(single.key), badBf: factorOf(single)};
+      root = plainBuild(spec.keys);
+      root.left = rotateLeft(root.left);
+      root = rotateRight(root);
+    } else {
+      const single = rotateLeft(plainBuild(spec.keys));
+      heightOf(single);
+      broken = {rootKey: single.key, nodes: plainNodes(single), height: single.height - 1,
+        badId: String(single.key), badBf: factorOf(single)};
+      root = plainBuild(spec.keys);
+      root.right = rotateRight(root.right);
+      root = rotateLeft(root);
+    }
+    heightOf(root);
+    return {kind: kind, label: spec.label, before: before,
+      after: {rootKey: root.key, nodes: plainNodes(root), height: root.height - 1}, broken: broken};
+  }
+
+  function minimalAvlTree(h) {
+    let seq = 0;
+    function build(height) {
+      const node = {key: 0, id: 'm' + (seq += 1), left: null, right: null, height: 1};
+      if (height === 0) return node;
+      if (height === 1) {
+        node.left = build(0);
+      } else {
+        node.left = build(height - 1);
+        node.right = build(height - 2);
+      }
+      node.height = 1 + Math.max(node.left === null ? 0 : node.left.height, node.right === null ? 0 : node.right.height);
+      return node;
+    }
+    if (h < 0) return null;
+    const root = build(h);
+    // In-order keys 1..n so that the drawing is a BST.
+    let next = 0;
+    (function label(node) {
+      if (node === null) return;
+      label(node.left);
+      next += 1;
+      node.key = next;
+      label(node.right);
+    })(root);
+    return root;
+  }
+
+  function toMinimalNodes(root) {
+    const out = [];
+    (function walk(node, parent, side) {
+      if (node === null) return;
+      out.push({id: node.id, label: String(node.key), parent: parent, side: side,
+        height: node.height - 1, bf: (node.left === null ? 0 : node.left.height) - (node.right === null ? 0 : node.right.height)});
+      walk(node.left, node.id, 'left');
+      walk(node.right, node.id, 'right');
+    })(root, null);
+    return out;
+  }
+
+  function rbBuild(keys) {
+    let root = null;
+    for (const key of keys) root = rbInsert(root, key, [], []);
+    return root;
+  }
+
+  function rbPaths(keys, options) {
+    let root = rbBuild(keys);
+    heightOfRb(root);
+    let broken = null;
+    if (options && options.breakProperty) {
+      const leaves = [];
+      (function walk(node) {
+        if (node === null) return;
+        if (node.left === null && node.right === null) leaves.push(node);
+        walk(node.left);
+        walk(node.right);
+      })(root);
+      const blackLeaf = leaves.find(function (node) { return node.color === 'black'; });
+      if (blackLeaf) {
+        blackLeaf.color = 'red';
+        broken = String(blackLeaf.key);
+      }
+    }
+    const paths = [];
+    (function walk(node, trail, blacks, side) {
+      if (node === null) {
+        paths.push({nodes: trail.slice(), blacks: blacks + 1, side: side});
+        return;
+      }
+      trail.push(node.key);
+      walk(node.left, trail, blacks + (node.color === 'black' ? 1 : 0), 'left');
+      walk(node.right, trail, blacks + (node.color === 'black' ? 1 : 0), 'right');
+      trail.pop();
+    })(root, [], 0, null);
+    const counts = paths.map(function (path) { return path.blacks; });
+    return {nodes: toRbNodes(root), paths: paths, counts: counts,
+      equal: counts.every(function (count) { return count === counts[0]; }),
+      blackHeight: counts[0], broken: broken, valid: rbValid(toRbNodes(root))};
+  }
+
+  function heightOfRb(root) {
+    return root === null ? -1 : 1 + Math.max(heightOfRb(root.left), heightOfRb(root.right));
+  }
+
+  function balancedHeightSeries(maxN) {
+    const out = [];
+    for (let n = 1; n <= maxN; n += 1) {
+      const keys = [];
+      for (let i = 1; i <= n; i += 1) keys.push(i);
+      const bst = plainBuild(keys);
+      out.push({n: n, bst: bst.height - 1, avl: avlHeight(keys), rb: heightOfRb(rbBuild(keys))});
+    }
+    return out;
+  }
+
   dsa.balanced = {
+    rotationAnatomy: rotationAnatomy,
+    minimalAvlTree: minimalAvlTree,
+    toMinimalNodes: toMinimalNodes,
+    rbBuild: rbBuild,
+    rbPaths: rbPaths,
+    balancedHeightSeries: balancedHeightSeries,
     traceAvlInsert: traceAvlInsert,
     avlHeight: avlHeight,
     avlInorder: avlInorder,

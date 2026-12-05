@@ -10,7 +10,7 @@
 
   Lab.diagram.define('dsa/trees/fenwick-index', {
     requires: ['core', 'ui', 'rng', 'dsa-trees-range'],
-    styles: ['dsa/trees/shared'],
+    styles: ['dsa/trees/shared', 'dsa/trees/range-labels'],
     mount: function (stage, ctx) {
       const el = Lab.el;
       const R = Lab.dsa.range;
@@ -192,9 +192,9 @@
           run
         ),
         error,
-        el('div', {class: 'dsa-count-label'}, el('span', {text: 'values'}), el('span', {text: '1-based'})),
+        el('p', {class: 'dsa-tree-note', text: 'values — 1-based'}),
         valuesRow,
-        el('div', {class: 'dsa-count-label'}, el('span', {text: 'Fenwick tree'}), el('span', {text: 'tree[i] covers (i − lowbit, i]'})),
+        el('p', {class: 'dsa-tree-note', text: 'Fenwick tree — tree[i] covers (i − lowbit, i]'}),
         treeRow,
         el('div', {class: 'dsa-tree-readouts'}, sumRead.root, bitRead.root),
         stepperHost,

@@ -123,3 +123,78 @@ test('duplicate insertion is rejected in both traces', () => {
   const rb = B.traceRbInsert([10, 5], 5);
   assert.equal(rb[0].action, 'reject');
 });
+
+function checkNodeList(nodes) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  for (const node of nodes) {
+    const kids = nodes.filter((child) => child.parent === node.id);
+    assert.ok(kids.length <= 2, 'at most two children at ' + node.id);
+    if (kids.length === 2) assert.ok(Math.abs(kids[0].height - kids[1].height) <= 1, 'AVL balance at ' + node.id);
+    const expected = kids.length === 0 ? 0 : 1 + Math.max.apply(null, kids.map((child) => child.height));
+    assert.equal(node.height, expected, 'height at ' + node.id);
+  }
+  assert.ok(nodes.length > 0);
+  return byId;
+}
+
+test('rotation anatomy restores balance in all four cases', () => {
+  for (const kind of ['LL', 'RR', 'LR', 'RL']) {
+    const anatomy = B.rotationAnatomy(kind);
+    const after = checkNodeList(anatomy.after.nodes);
+    assert.ok(anatomy.after.nodes.every((node) => Math.abs(node.bf) <= 1));
+    assert.equal(anatomy.after.nodes.filter((node) => node.parent === null).length, 1);
+    assert.equal(anatomy.after.nodes.length, 3);
+    // In-order is the sorted key list before and after.
+    const sorted = anatomy.before.nodes.map((node) => Number(node.label)).sort((a, b) => a - b);
+    assert.deepEqual(sorted, [10, 20, 30]);
+    assert.equal(anatomy.after.nodes.length, after.size);
+    if (kind === 'LR' || kind === 'RL') {
+      assert.ok(anatomy.broken, 'the single-rotation repair is available');
+      assert.ok(Math.abs(anatomy.broken.badBf) === 2);
+      assert.equal(anatomy.broken.nodes.length, 3);
+    } else {
+      assert.equal(anatomy.broken, null);
+    }
+  }
+});
+
+test('minimal AVL trees have the recurrence node count, height and balance', () => {
+  for (let h = 0; h <= 7; h += 1) {
+    const root = B.minimalAvlTree(h);
+    const nodes = B.toMinimalNodes(root);
+    assert.equal(nodes.length, B.minimalAvlNodes(h));
+    assert.equal(nodes.length, [1, 2, 4, 7, 12, 20, 33, 54][h]);
+    assert.equal(Math.max.apply(null, nodes.map((node) => node.height)), h);
+    assert.ok(nodes.every((node) => Math.abs(node.bf) <= 1));
+  }
+});
+
+test('balanced height series: sorted insertion is a chain for a BST and logarithmic for AVL and RB', () => {
+  const rows = B.balancedHeightSeries(16);
+  assert.deepEqual(rows.map((row) => row.bst), rows.map((row) => row.n - 1));
+  for (const row of rows) {
+    assert.ok(row.avl <= row.rb, 'AVL is never taller than the sampled red-black tree at n=' + row.n);
+    assert.ok(row.rb <= row.n - 1);
+    assert.ok(row.avl < 1.4405 * Math.log2(row.n + 2));
+  }
+  assert.equal(rows.find((row) => row.n === 16).avl, 4);
+});
+
+test('red-black paths share the black-height, and the broken colouring separates them', () => {
+  const keys = [20, 10, 30, 5, 15];
+  const good = B.rbPaths(keys);
+  assert.equal(good.equal, true);
+  assert.equal(good.valid, true);
+  assert.ok(good.paths.length >= 4);
+  assert.ok(good.paths.every((path) => path.blacks === good.blackHeight));
+  const colorById = new Map(good.nodes.map((node) => [node.id, node.color]));
+  for (const path of good.paths) {
+    const blacks = path.nodes.filter((id) => colorById.get(String(id)) === 'black').length;
+    assert.equal(path.blacks, blacks + 1, 'path ' + path.nodes.join('-') + ' counts its internal black nodes plus the null leaf');
+  }
+  const broken = B.rbPaths(keys, {breakProperty: true});
+  assert.equal(broken.equal, false);
+  assert.equal(broken.valid, false);
+  assert.equal(new Set(broken.counts).size, 2);
+  assert.notEqual(broken.broken, null);
+});

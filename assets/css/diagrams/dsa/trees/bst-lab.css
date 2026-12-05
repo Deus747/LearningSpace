@@ -1,0 +1,168 @@
+/*
+ * Diagram styles: dsa/trees binary-search-tree figures.
+ * Prefix: bst-lab-. Colours come only from --lab-* and --ls-* tokens.
+ */
+
+.bst-lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(230px, 1fr);
+  gap: 0.9rem 1.1rem;
+  align-items: start;
+  margin: 0.45rem 0 0.2rem;
+}
+
+.bst-lab-panel {
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+}
+
+.bst-lab-kicker {
+  margin: 0 0 0.3rem;
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.bst-lab-interval {
+  margin: 0 0 0.5rem;
+  color: var(--lab-fg);
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.bst-lab-note {
+  margin: 0.35rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.bst-lab-output,
+.bst-lab-frontier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.3rem 0;
+  min-height: 2rem;
+}
+
+.bst-lab-chip {
+  flex: 0 0 auto;
+  min-width: 1.9rem;
+  padding: 0.18rem 0.42rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+  color: var(--role-color, var(--lab-fg));
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bst-lab-chip.is-empty {
+  border-style: dashed;
+  border-color: var(--lab-border);
+  background: transparent;
+  color: var(--lab-muted);
+}
+
+.bst-lab-chip.is-current { outline: 2px solid var(--lab-candidate); outline-offset: 1px; }
+
+.bst-lab-arrow {
+  color: var(--lab-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0 0.05rem;
+}
+
+.bst-lab-arrow.is-bad { color: var(--lab-error); }
+
+.bst-lab-path-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bst-lab-path-table th,
+.bst-lab-path-table td {
+  padding: 0.24rem 0.3rem;
+  border-bottom: 1px solid var(--lab-border);
+  text-align: left;
+}
+
+.bst-lab-path-table th {
+  color: var(--lab-muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.bst-lab-path-table td.is-decision { color: var(--lab-candidate); font-weight: 700; }
+.bst-lab-path-table td.is-found { color: var(--lab-success); font-weight: 700; }
+
+.bst-lab-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.6rem;
+  align-items: flex-end;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.bst-lab-readouts .lab-readout { margin: 0.15rem 0; }
+
+.bst-lab-strip-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.55rem 0 0;
+}
+
+.bst-lab-strip-label > span:last-child {
+  color: var(--lab-muted);
+  font-size: 0.76rem;
+}
+
+.bst-lab-select { max-width: 100%; }
+
+@media (max-width: 860px) {
+  .bst-lab-grid { grid-template-columns: minmax(0, 1fr); }
+  .bst-lab-interval { font-size: 1.2rem; }
+  .bst-lab-path-table { font-size: 0.74rem; }
+}
+
+/* TreeView labels on filled role nodes: keep glyph contrast in both schemes. */
+.ls-stage .lab-tree-node.role-candidate .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-success .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-error .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-extra .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-inactive .lab-tree-node-label {
+  fill: var(--lab-fg);
+  stroke: var(--lab-bg);
+  stroke-width: 0.8px;
+  paint-order: stroke;
+}
+
+/* Active node labels: the shared sheet paints them white, which the contrast
+   checker compares with the role hue itself; a dark glyph with a light halo
+   reads on the tinted circle and passes in both schemes. */
+.ls-stage .lab-tree-node.role-active .lab-tree-node-label {
+  fill: var(--lab-bg);
+  stroke: var(--lab-fg);
+  stroke-width: 0.7px;
+  paint-order: stroke;
+}
+
+/* Each figure supplies its own semantic legend; hide TreeView's generic one. */
+.dsa-tree-canvas .lab-legend { display: none; }

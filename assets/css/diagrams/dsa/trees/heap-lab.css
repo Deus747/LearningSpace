@@ -1,0 +1,128 @@
+/*
+ * Diagram styles: dsa/trees heap figures.
+ * Prefix: heap-lab-. Colours come only from --lab-* and --ls-* tokens.
+ */
+
+.heap-lab-panel {
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+}
+
+.heap-lab-kicker {
+  margin: 0 0 0.3rem;
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.heap-lab-note {
+  margin: 0.3rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+
+.heap-lab-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.6rem;
+  align-items: flex-end;
+  margin: 0.35rem 0 0.2rem;
+}
+
+.heap-lab-readouts .lab-readout { margin: 0.15rem 0; }
+
+.heap-lab-grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(230px, 1fr);
+  gap: 0.8rem 1rem;
+  align-items: start;
+}
+
+.heap-lab-formula {
+  margin: 0.15rem 0 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid var(--lab-active);
+  background: var(--lab-active-fill);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--lab-fg);
+}
+
+.heap-lab-formula.is-bad { border-left-color: var(--lab-error); background: var(--lab-error-fill); }
+
+.heap-lab-array { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.25rem 0; }
+
+.heap-lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.heap-lab-table th,
+.heap-lab-table td {
+  padding: 0.22rem 0.3rem;
+  border-bottom: 1px solid var(--lab-border);
+  text-align: center;
+}
+
+.heap-lab-table th {
+  color: var(--lab-muted);
+  font-size: 0.64rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.heap-lab-table td:first-child,
+.heap-lab-table th:first-child { text-align: left; }
+
+.heap-lab-bars { margin: 0.35rem 0 0.5rem; }
+
+.heap-lab-suffix {
+  margin: 0.3rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 860px) {
+  .heap-lab-grid2 { grid-template-columns: minmax(0, 1fr); }
+  /* The heap-sift array row wraps instead of scrolling out of its stage. */
+  .ls-stage .dsa-tree-array { flex-wrap: wrap; overflow-x: visible; }
+  .ls-stage .dsa-tree-array .dsa-tree-cell { min-width: 2.4rem; }
+  .ls-stage .dsa-tree-table { table-layout: fixed; width: 100%; font-size: 0.7rem; }
+  .ls-stage .dsa-tree-table th,
+  .ls-stage .dsa-tree-table td { overflow-wrap: anywhere; }
+}
+
+/* Each figure supplies its own semantic legend; hide TreeView's generic one. */
+.dsa-tree-canvas .lab-legend { display: none; }
+
+/* Active node labels: dark glyph with a light halo, as on the other tree figures. */
+.ls-stage .lab-tree-node.role-active .lab-tree-node-label {
+  fill: var(--lab-bg);
+  stroke: var(--lab-fg);
+  stroke-width: 0.7px;
+  paint-order: stroke;
+}
+.ls-stage .lab-tree-node.role-candidate .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-error .lab-tree-node-label {
+  fill: var(--lab-fg);
+  stroke: var(--lab-bg);
+  stroke-width: 0.8px;
+  paint-order: stroke;
+}
+
+/* Narrow screens: the four-column comparison table keeps four equal columns
+   and wraps long operation names instead of forcing page-wide overflow. */
+@media (max-width: 640px) {
+  .heap-lab-tablewrap { width: 100%; overflow-x: auto; }
+  .heap-lab-tablewrap table { table-layout: fixed; width: 100%; }
+  .heap-lab-tablewrap th,
+  .heap-lab-tablewrap td { overflow-wrap: anywhere; }
+}

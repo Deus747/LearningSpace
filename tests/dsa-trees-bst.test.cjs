@@ -99,3 +99,91 @@ test('traversal traces visit every node once in the stated order', () => {
     assert.equal(last.visited.length, KEYS.length);
   }
 });
+
+test('traversal walks visit in the documented order and leave the frontier empty', () => {
+  for (const kind of ['pre', 'in', 'post', 'level']) {
+    const frames = B.traceTraversalWalk(KEYS, kind);
+    const last = frames[frames.length - 1];
+    const expected = B[kind === 'in' ? 'inorder' : kind === 'pre' ? 'preorder' : kind === 'post' ? 'postorder' : 'levelorder'](B.build(KEYS)).map(String);
+    assert.deepEqual(last.visited, expected);
+    assert.equal(last.frontier.length, 0);
+    assert.equal(last.done, true);
+    for (const frame of frames) {
+      assert.ok(frame.frontier.every((id) => frame.nodes.some((node) => node.id === id)));
+      assert.ok(frame.visited.every((id) => frame.nodes.some((node) => node.id === id)));
+      if (frame.current !== null) assert.ok(frame.path[frame.path.length - 1] === frame.current);
+    }
+  }
+  const empty = B.traceTraversalWalk([], 'in');
+  assert.equal(empty[empty.length - 1].done, true);
+  assert.deepEqual(empty[empty.length - 1].visited, []);
+});
+
+test('bounds narrow along every path and reproduce the inherited interval', () => {
+  const info = B.boundsInfo(KEYS, 35);
+  assert.equal(info.found, true);
+  assert.deepEqual(info.interval, [30, 40]);
+  assert.deepEqual(info.path.map((step) => step.decision), ['left', 'right', 'left', 'found']);
+  // Each child's interval is a strict subset of its parent's, split at the parent key.
+  for (const node of info.nodes) {
+    for (const child of info.nodes.filter((n) => n.parent === node.id)) {
+      const lo = (value) => (value === null ? -Infinity : value);
+      const hi = (value) => (value === null ? Infinity : value);
+      assert.ok(lo(child.lo) >= lo(node.lo));
+      assert.ok(hi(child.hi) <= hi(node.hi));
+      if (child.lo !== null) assert.ok(child.lo === Number(node.id) || child.lo === node.lo);
+      if (child.hi !== null) assert.ok(child.hi === Number(node.id) || child.hi === node.hi);
+    }
+  }
+  const absent = B.boundsInfo(KEYS, 66);
+  assert.equal(absent.found, false);
+  assert.deepEqual(absent.interval, [65, 70]);
+  const rootInfo = B.boundsInfo(KEYS, 50);
+  assert.deepEqual(rootInfo.interval, [null, null]);
+});
+
+test('deletion-case traces cover a leaf, a one-child and a two-child node', () => {
+  const leaf = B.traceDeleteCase(KEYS, 20).pop();
+  assert.equal(leaf.result.removed, 20);
+  assert.deepEqual(leaf.result.inorder, [30, 35, 40, 45, 50, 60, 65, 70, 80]);
+  const one = B.traceDeleteCase(KEYS, 60);
+  assert.ok(one.some((frame) => frame.caseName === 'one child'));
+  assert.deepEqual(one.pop().result.inorder, [20, 30, 35, 40, 45, 50, 65, 70, 80]);
+  const two = B.traceDeleteCase(KEYS, 50);
+  assert.ok(two.some((frame) => frame.successor === 'n5'));
+  const middle = B.traceDeleteCase(KEYS, 30);
+  assert.ok(middle.some((frame) => frame.successor === 'n7'));
+  const last = two.pop();
+  assert.deepEqual(last.result.inorder, [20, 30, 35, 40, 45, 60, 65, 70, 80]);
+  // The copied label appears at the deleted node's id while the successor node is removed.
+  const copy = two.find((frame) => frame.message.startsWith('Copy'));
+  const labels = copy.nodes.map((node) => node.label);
+  assert.equal(labels.filter((label) => label === '60').length, 2);
+  assert.equal(copy.nodes.length, KEYS.length);
+  assert.equal(B.traceDeleteCase(KEYS, 999).pop().result, null);
+});
+
+test('validity finds exactly the ancestor-descendant pairs and the inversion', () => {
+  const valid = B.violationsOf(B.fromSpec({key: 10, left: {key: 5}, right: {key: 20}}));
+  assert.deepEqual(valid.pairs, []);
+  assert.equal(valid.sorted, true);
+  const left = B.violationsOf(B.fromSpec({key: 10, left: {key: 5, left: null, right: {key: 12}}}));
+  assert.deepEqual(left.pairs, [{ancestor: '10', descendant: '12', branch: 'left', message: '12 lies in the left subtree of 10 but is greater.'}]);
+  assert.equal(left.sorted, false);
+  assert.equal(left.inversion, 1);
+  const right = B.violationsOf(B.fromSpec({key: 10, right: {key: 20, left: {key: 5}}}));
+  assert.deepEqual(right.pairs.map((p) => [p.ancestor, p.descendant]), [['10', '5']]);
+  assert.deepEqual(right.inorder, [10, 5, 20]);
+});
+
+test('height series is deterministic and matches the definitions', () => {
+  const rows = B.heightSeries([1, 2, 8, 16, 32, 64]);
+  assert.deepEqual(rows.map((r) => r.sorted), [0, 1, 7, 15, 31, 63]);
+  assert.deepEqual(B.heightSeries([16]), B.heightSeries([16]));
+  const row = rows.find((r) => r.n === 16);
+  assert.equal(row.randomHeights.length, 5);
+  // Every random height is a valid BST height for 16 keys.
+  assert.ok(row.randomHeights.every((h) => h >= Math.floor(Math.log2(16)) && h <= 15));
+  assert.ok(row.random < row.sorted);
+  assert.equal(rows.find((r) => r.n === 8).log2, 3);
+});

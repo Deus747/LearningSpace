@@ -6,7 +6,28 @@ toc: true
 toc-depth: 2
 ---
 
-Python's recursion limit turns a correct recursive tree algorithm into a runtime error on a deep tree, and its object model determines the memory cost of every node. This page implements the section's structures with the language's protocols: node classes with `__slots__`, pre-, in- and post-order traversals driven by an explicit stack, a generator form of the same traversals, an AVL tree with an invariant checker, a hand-written heap checked against `heapq`, a dictionary-backed trie and a Fenwick tree. The theory is in [](binary-search-trees.qmd), [](balanced-trees.qmd), [](heaps.qmd), [](tries.qmd) and [](segment-and-fenwick-trees.qmd); this page is about the implementation choices and their costs. The block uses only the standard library and is deterministic.
+Python's recursion limit turns a correct recursive tree algorithm into a runtime error on a deep tree, and its object model determines the memory cost of every node. This page implements the section's structures with the language's protocols: node classes with `__slots__`, explicit-stack and generator traversals, an AVL tree with an invariant checker, a hand-written heap checked against `heapq`, a dictionary-backed trie and a Fenwick tree. The theory is in [Binary Trees and Binary Search Trees](binary-search-trees.qmd), [Balanced Search Trees](balanced-trees.qmd), [Heaps and Priority Queues](heaps.qmd), [Tries](tries.qmd) and [Segment Trees and Fenwick Trees](segment-and-fenwick-trees.qmd).
+
+The first figure contrasts the storage that a recursive traversal uses with the storage an explicit stack uses on the same tree. [](#fig-traversal-stack) sets a controlled recursion limit below the chain length, making the failure visible.
+
+:::: {.diagram #fig-traversal-stack module="dsa/trees/traversal-stack" title="Recursive call stack versus explicit stack on a right chain" height="680"}
+The default chain has 12 nodes and the recursion limit is 6. The recursive trace shows the call stack growing one frame per node and stops with an error at depth 7 after visiting nodes 0–5; the explicit-stack trace shows the stack containing at most one node and completes the visit of all 12. The chain length and limit are bounded and validated.
+
+::: {.fallback}
+With $n=12$ and limit $6$, the recursive traversal visits nodes $0,1,2,3,4,5$ and then fails at depth $7$ with `RecursionError`; the explicit-stack traversal visits all $12$ nodes with maximum stack depth $1$.
+:::
+::::
+
+The recursive row grows by one frame per node; the explicit row never holds more than one pending node because this chain has only right children. The error frame appears before node $6$ is visited, which is the definition of the limit: a call that would exceed it raises instead of returning a value. Switching the traversal keeps the same node sequence for the prefix that the recursive form completes.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the recursive default | Visits $0$–$5$; error at depth $7$ | Depth $6$ is the last permitted call; node $6$ needs depth $7$. |
+| Switch to the explicit-stack traversal | All $12$ nodes visited; maximum depth $1$ | Each node has only a right child, so the stack never holds two nodes. |
+| Set the limit to $12$ in recursive mode | All $12$ nodes visited | The deepest call is exactly at the limit. |
+| Set $n=8$ and limit $5$ | Visits $0$–$4$; error at depth $6$ | The failure point moves with the limit, not with the tree's validity. |
+:::
 
 ## Definitions {#definitions}
 
@@ -43,7 +64,7 @@ visits the nodes in pre-order, and its stack contains at most $h+1$ nodes, where
 ::: {.proof title="Simulation of the recursion stack"}
 The recursive pre-order visits a node, then its left subtree, then its right subtree. The explicit stack is last-in, first-out: after popping and visiting a node, the algorithm pushes its right child and then its left child, so the left child is popped first. This is exactly the order in which the recursive calls would run. By induction on the subtree, the traversal of the left subtree completes before the right subtree begins, so the visit order is pre-order.
 
-At any time the stack contains at most one pending right child for each node on the current root-to-node path, plus the node being processed; the path length is at most $h$, so the stack length is at most $h+1$. For a chain, the stack stays at length one because each node has only a right child and the left push is skipped.
+At any time the stack contains at most one pending right child for each node on the current root-to-node path, plus the node being processed; the path length is at most $h$, so the stack length is at most $h+1$. For a chain, the stack stays at length one because each node has only a right child and the left push is skipped, as the explicit-stack row of [](#fig-traversal-stack) shows.
 :::
 :::
 
@@ -69,27 +90,98 @@ Post-order needs either a visited flag or two stacks. The two-stack form pushes 
 Replacing `visit(node)` by `yield node.key` in any of the iterative procedures produces a generator that yields the traversal lazily. Its memory is $O(h)$ for the stack, not $O(n)$ for a materialised list, and it can be stopped early without visiting the remaining nodes.
 :::
 
+A generator-based `inorder` written with `yield from` has one suspended frame per level of the delegation chain. [](#fig-generator) follows that chain on a balanced seven-node tree: at each yield, the frames below the yielding node are suspended and the frames above it have not resumed.
+
+:::: {.diagram #fig-generator module="dsa/trees/generator" title="The in-order generator call chain with yield from" height="760"}
+The default tree holds keys $1,\dots,7$, balanced with root $4$. The upper drawing is the tree; the middle strip is the chain of generator frames, labelled `gen left`, `gen yield` or `gen right`; the lower strip is the output emitted so far. Blue marks the node in the current frame, green marks values already yielded, and purple marks suspended delegating frames.
+
+::: {.fallback}
+For the seven-node tree the first yield is $1$, with the chain $4\to2\to1$ suspended at the yield. The next yield is $2$ with the chain $4\to2$; the last is $7$. The complete output is $1,2,3,4,5,6,7$, and the chain depth never exceeds three.
+:::
+::::
+
+At the first yield the frames are nested: $4$ waits in its left `yield from`, $2$ waits in its left `yield from`, and $1$ is suspended at `yield 1`. When the consumer resumes, frame $1$ finishes and frame $2$ yields its own key, which is why the chain loses the leaf before the next value appears. This is [](#prop-generator-traversal) with the delegation explicit: memory is the chain depth, not the number of nodes already emitted.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the first yield | Output `1`; chain $4\to2\to1$, all three at the yield point | The leftmost node yields first; its two callers are suspended inside `yield from`. |
+| Step to the next yield | Output `2`; chain $4\to2$ | Frame $1$ is exhausted; frame $2$ yields its own key. |
+| Step to the end | Output $1,2,3,4,5,6,7$; chain empty | Every frame finishes after its right subtree is exhausted. |
+| Select the three-node tree | First yield `1`; chain $2\to1$ | The same rule applies to a smaller delegation chain. |
+:::
+
 ## Python trees {#python-trees}
 
 The BST and AVL implementations use a `Node` class with `__slots__` and store the height in each AVL node. The BST invariant checker passes inherited lower and upper bounds, not only the parent's key; the AVL checker additionally verifies the stored height and the balance factor.
 
-The AVL insertion is the recursive descent of [](balanced-trees.qmd) followed by a rebalance on the way back up. The four cases are selected by the balance factor of the taller child; a single rotation repairs LL/RR and a double rotation repairs LR/RL. The height stored at each node makes the balance factor $O(1)$ to read.
+The AVL insertion is the recursive descent of [Balanced Search Trees](balanced-trees.qmd) followed by a rebalance on the way back up. The four cases are selected by the balance factor of the taller child; a single rotation repairs LL/RR and a double rotation repairs LR/RL. The height stored at each node makes the balance factor $O(1)$ to read.
 
-The heap is a plain list. `heapq` implements a min-heap, so a max-heap is obtained by negating the keys or by writing the comparison in a hand-written sift. The page implements both and checks that the hand-written max-heap extracts the same sequence as `heapq` on negated keys. The trie stores children in a dictionary, which is appropriate for the small alphabets of the examples and for sparse Unicode; the Fenwick tree stores a 1-indexed list.
+A bounds-based checker accepts a valid tree and names the node that a local parent-child check would miss. [](#fig-invariant) runs the same checker on a valid BST and on a tree whose node $8$ is locally smaller than its parent $15$ but lies in the right subtree of $10$.
+
+:::: {.diagram #fig-invariant module="dsa/trees/invariant" title="A bounds-based invariant checker on a valid and a broken BST" height="590"}
+Both trees have root $10$; the valid tree has $12$ under $15$, and the broken tree replaces it with $8$. Green nodes pass the inherited interval, the root is purple, and the violating node is red with a `violates` badge. The checker reports each violation with the interval that the node's key failed.
+
+::: {.fallback}
+The valid tree passes with zero violations and its inorder sequence is $3,5,9,10,12,15,18$. The broken tree fails on node $8$: the inherited interval is $(10,15)$ and $8$ lies outside it; its inorder sequence is $3,5,9,10,8,15,18$, which is not sorted.
+:::
+::::
+
+The checker carries `(low, high)` down the recursion; a node is accepted only when `low < key < high`. The broken node satisfies `8 < 15`, so a checker comparing only a node with its parent accepts it, while the inherited bound from the root through $10$ rejects it. The inorder readout is the second symptom: a correct BST has a strictly increasing inorder sequence.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Check the valid tree | Pass, $0$ violations, inorder sorted | Every key lies inside its inherited interval. |
+| Switch to the broken tree | Fail, $1$ violation: node $8$ with interval $(10,15)$ | Local order with the parent is not the BST invariant. |
+| Compare the inorder sequences | Valid: $3,5,9,10,12,15,18$; broken: $3,5,9,10,8,15,18$ | The broken sequence has $8$ after $10$, so it is not sorted. |
+:::
+
+The heap is a plain list. `heapq` implements a min-heap, so a max-heap is obtained by negating the keys or by writing the comparison in a hand-written sift. The page implements both and checks that the hand-written max-heap extracts the same sequence as `heapq` on negated keys. [](#fig-heapq) runs one operation sequence on both arrays; the heapq row shows the negated priorities restored to their original values, so the two arrays should agree at every step.
+
+:::: {.diagram #fig-heapq module="dsa/trees/heapq-trace" title="heapq array evolution against a hand-written max-heap" height="620"}
+The default sequence is push $5,3,8$, pop, push $1$, pop, pop, push $7$, pop. The upper array is the hand-written max-heap, the middle array is `heapq` on negated priorities displayed as the restored values, and the lower strip is the extraction order. The step message names the current operation, and the readouts give the size, current maximum and number of pops.
+
+::: {.fallback}
+After pushing $5,3,8$ both arrays are $[8,3,5]$ and the maximum is $8$. The first pop returns $8$ and leaves $[5,3]$; the sequence ends with extracted values $8,5,3,7$ and a single remaining element $1$.
+:::
+::::
+
+The two arrays agree because negating every key reverses the comparisons: the max-heap property on the upper array is the min-heap property on the negated lower array.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step past the first three pushes | Both arrays $[8,3,5]$; maximum $8$ | Push restores the heap property by sifting up. |
+| Step past the first pop | Both arrays $[5,3]$; extracted `8` | The root is the maximum; the last element replaces it and sifts down. |
+| Step to the end | Extracted $8,5,3,7$; remaining $[1]$ | Each pop returns the current maximum of the hand-written heap. |
+| Select the ascending preset | Final extracted $4,3,5$ | Ascending pushes form a heap, not a sorted array. |
+:::
 
 ## Worked trace {#worked-trace}
 
-Take a right chain of eight nodes, $0\to1\to\cdots\to7$, and a recursion limit of $5$. The recursive pre-order calls depth $1$ for node $0$, depth $2$ for node $1$, and so on; at node $4$ the depth is $5$, and the recursive call for node $5$ would need depth $6$, which exceeds the limit. The interpreter raises `RecursionError` before node $5$ is visited. The explicit-stack traversal pushes node $0$, pops and visits it, pushes node $1$, and so on; the stack never holds more than one node, so the chain length is irrelevant to the stack depth.
+Take a right chain of eight nodes, $0\to1\to\cdots\to7$, and a recursion limit of $5$. The recursive pre-order calls depth $1$ for node $0$ and depth $5$ for node $4$; the call for node $5$ needs depth $6$, so the interpreter raises `RecursionError` before node $5$ is visited. The explicit-stack traversal pushes node $0$, pops and visits it, then pushes node $1$; the stack never holds more than one node.
 
-The depth difference is the point of the diagram: the recursive algorithm's space is the height of the tree, and a chain of $n$ nodes has height $n-1$; the explicit stack's space is also $O(h)$ in general, but for this chain it is $O(1)$ because each node has only a right child. On a balanced tree both are $O(\log n)$; on a skewed tree the recursive form can exceed the interpreter limit while the explicit form does not.
+The recursive space is the tree height, and a chain of $n$ nodes has height $n-1$; the explicit stack's space is also $O(h)$ in general, but for this chain it is $O(1)$ because each node has only a right child. [](#fig-depth-cost) plots the two frame counts against the chain length with a controlled limit line.
 
-:::: {.diagram #fig-traversal-stack module="dsa/trees/traversal-stack" title="Recursive call stack versus explicit stack on a right chain" height="680"}
-The default chain has 12 nodes and the recursion limit is 6. The recursive trace shows the call stack growing one frame per node and stops with an error at depth 7 after visiting nodes 0–5; the explicit-stack trace shows the stack containing at most one node and completes the visit of all 12. The chain length and limit are bounded and validated.
+:::: {.diagram #fig-depth-cost module="dsa/trees/depth-cost" title="Frames used by recursive and explicit-stack pre-order" height="560"}
+The slider sets the right-chain length $n$ from $1$ to $32$. The red line is the recursive call depth $n$; the green line is the explicit-stack depth, constant at $1$ for a right chain. The amber horizontal line is a controlled limit of $12$, not the interpreter default.
 
 ::: {.fallback}
-With $n=12$ and limit $6$, the recursive traversal visits nodes $0,1,2,3,4,5$ and then fails at depth $7$ with `RecursionError`; the explicit-stack traversal visits all $12$ nodes with maximum stack depth $1$.
+For $n=12$ the recursive form uses $12$ frames and is exactly at the limit; the explicit stack uses $1$. At $n=13$ the recursive count crosses the limit and would raise `RecursionError`; the explicit count stays $1$. At $n=32$ the counts are $32$ and $1$.
 :::
 ::::
+
+The red line has slope one because every node adds a call frame; the green line has slope zero because a right chain keeps one pending right child at most. The limit line is a policy value, so the crossing point is not a property of CPython's default; the counts are frames, not timings.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=12$ | Recursive $12$, stack $1$, verdict within limit | Depth equals the chain length; the explicit stack holds the current node only. |
+| Set $n=13$ | Recursive $13$, verdict `RecursionError` | The controlled limit is $12$; the recursive form exceeds it. |
+| Set $n=1$ | Recursive $1$, stack $1$ | A single node is one frame in both forms. |
+| Set $n=32$ | Recursive $32$, stack $1$ | The explicit-stack count is independent of $n$ on this chain. |
+:::
 
 ## Implementation {#implementation}
 
@@ -487,12 +579,12 @@ assert fen.prefix(0) == 0
 | Trie operation | dict children | $O(L)$ expected |
 | Fenwick prefix/update | list index arithmetic | $O(\log n)$ |
 
-The table separates language costs from algorithm costs. `__slots__` changes the memory constant, not the asymptotic bound; an explicit stack changes the recursion-limit failure mode, not the $O(h)$ space. The one case where the language changes the algorithm is `heapq`, which is a min-heap: a max-heap needs negated keys or a wrapper with reversed comparison.
+The table separates language costs from algorithm costs: `__slots__` changes the memory constant, not the asymptotic bound, and an explicit stack changes the recursion-limit failure mode, not the $O(h)$ space. `heapq` is a min-heap, so a max-heap needs negated keys or reversed comparison.
 
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Treating `sys.setrecursionlimit` as a design.** Raising the limit postpones `RecursionError` but does not create stack space; a deep enough tree still crashes the interpreter or exhausts the C stack. An explicit stack is the portable solution; raising the limit is acceptable only with a proven bound on the depth.
+**Treating `sys.setrecursionlimit` as a design.** Raising the limit postpones `RecursionError` but does not create stack space; a deep enough tree still crashes the interpreter or exhausts the C stack. An explicit stack is the portable solution; raising the limit is acceptable only with a proven bound on the depth, as [](#fig-traversal-stack) illustrates with a controlled limit.
 :::
 
 ::: {.pitfall}
@@ -500,7 +592,7 @@ The table separates language costs from algorithm costs. `__slots__` changes the
 :::
 
 ::: {.pitfall}
-**`heapq` is a min-heap.** Calling `heapq.heappush` on positive priorities and then `heappop` returns the smallest, not the largest. For a max-priority queue, push `-priority` (and negate on pop) or wrap the priority in a class with `__lt__` reversed; forgetting one negation returns the wrong task.
+**`heapq` is a min-heap.** Calling `heapq.heappush` on positive priorities and then `heappop` returns the smallest, not the largest. For a max-priority queue, push `-priority` (and negate on pop) or wrap the priority in a class with `__lt__` reversed; forgetting one negation returns the wrong task, as the mirror in [](#fig-heapq) would reveal.
 :::
 
 ::: {.pitfall}
@@ -508,11 +600,7 @@ The table separates language costs from algorithm costs. `__slots__` changes the
 :::
 
 ::: {.pitfall}
-**`__slots__` with a missing attribute.** A slotted class cannot gain an attribute that is not listed; assigning `node.parent` when `parent` is absent raises `AttributeError`. Add every field used by the algorithms to `__slots__`, or accept the per-instance dictionary.
-:::
-
-::: {.pitfall}
-**Mutating a container while iterating it.** Adding a child while a generator traverses a trie or a tree can invalidate the traversal order or raise `RuntimeError: dictionary changed size during iteration`. Materialise the children list or defer the mutation until after the traversal.
+**`__slots__` with a missing attribute.** A slotted class cannot gain an attribute that is not listed; assigning `node.parent` when `parent` is absent raises `AttributeError`. Add every field the algorithms use to `__slots__`, or accept the per-instance dictionary.
 :::
 
 ## Practice {#practice}
@@ -583,20 +671,6 @@ Push the negations $(-3,-1,-4,-1,-5)$; `heapify` makes the smallest negation $-5
 ```
 :::
 
-::: {.quiz title="Check: post-order"}
-```json
-{
-  "question": "What order does a traversal produce if it visits a node before recursing on both children?",
-  "options": [
-    {"text": "Pre-order", "correct": true, "why": "Visiting the root before its subtrees is the definition of pre-order."},
-    {"text": "Post-order", "correct": false, "why": "Post-order visits after both subtrees."},
-    {"text": "In-order", "correct": false, "why": "In-order visits between the left and right subtrees."}
-  ],
-  "hint": "Compare the position of the visit with the two recursive calls."
-}
-```
-:::
-
 ::: {.flashcards title="Flashcards"}
 ```json
 {
@@ -607,8 +681,7 @@ Push the negations $(-3,-1,-4,-1,-5)$; `heapify` makes the smallest negation $-5
     {"front": "How does post-order avoid visiting early?", "back": "Use two stacks or a visited flag; visit after both children."},
     {"front": "What does __slots__ change?", "back": "It stores fixed attributes without a per-instance __dict__, reducing node memory."},
     {"front": "AVL invariant checked in code?", "back": "Stored height equals 1 + max child height; balance factor in {-1,0,1}; BST bounds hold."},
-    {"front": "How to use heapq as a max-heap?", "back": "Push negated priorities and negate on pop, or use a reversed comparison wrapper."},
-    {"front": "Why deque for level-order?", "back": "popleft is O(1) amortised; list.pop(0) shifts the whole list."}
+    {"front": "How to use heapq as a max-heap?", "back": "Push negated priorities and negate on pop, or use a reversed comparison wrapper."}
   ]
 }
 ```

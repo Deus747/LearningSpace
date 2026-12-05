@@ -122,3 +122,69 @@ test('lowbit clears exactly the lowest set bit', () => {
   assert.equal(R.lowbit(12), 4);
   assert.equal(R.lowbit(16), 16);
 });
+
+test('bottom-up build computes every node after its children', () => {
+  const frames = R.traceBuild([5, 3, 8, 1]);
+  assert.equal(frames.length, 8);
+  assert.equal(frames[0].nodes.every((node) => node.label === '?'), true);
+  for (let i = 1; i < frames.length; i += 1) {
+    const frame = frames[i];
+    assert.equal(frame.nodes.filter((node) => node.label !== '?').length, i);
+  }
+  const last = frames[frames.length - 1];
+  assert.equal(last.done, true);
+  assert.equal(last.rootSum, 17);
+  assert.equal(last.current, 'root');
+});
+
+test('lazy range add keeps every stored sum exact and the point query correct', () => {
+  const values = [1, 2, 3, 4];
+  const frames = R.traceLazy(values, 1, 3, 5, 2);
+  const last = frames[frames.length - 1];
+  assert.equal(last.value, 8);
+  assert.deepEqual(last.values, [1, 7, 8, 4]);
+  assert.equal(last.done, true);
+  const root = last.nodes.filter((node) => node.id === 'root')[0];
+  assert.equal(root.sum, 20);
+  const full = R.traceLazy(values, 0, 4, 5, 0);
+  assert.deepEqual(full[full.length - 1].values, [6, 7, 8, 9]);
+  assert.equal(full[full.length - 1].value, 6);
+  for (let trial = 0; trial < 40; trial += 1) {
+    const n = 2 + (trial % 7);
+    const a = Array.from({length: n}, (_, i) => (i * 3 + trial) % 9 - 4);
+    const l = trial % n;
+    const r = l + 1 + (trial % (n - l));
+    const d = (trial % 5) - 2;
+    const frames2 = R.traceLazy(a, l, r, d, trial % n);
+    const expected = a.slice();
+    for (let k = l; k < r; k += 1) expected[k] += d;
+    assert.deepEqual(frames2[frames2.length - 1].values, expected);
+    assert.equal(frames2[frames2.length - 1].value, expected[trial % n]);
+  }
+});
+
+test('Fenwick responsibility ranges are disjoint and cover (0, i]', () => {
+  const rows = R.fenwickRanges([3, 2, -1, 6, 5, 4, -3, 7]);
+  assert.deepEqual(rows.map((row) => row.lowbit), [1, 2, 1, 4, 1, 2, 1, 8]);
+  assert.deepEqual(rows.map((row) => row.lo), [0, 0, 2, 0, 4, 4, 6, 0]);
+  assert.deepEqual(rows.map((row) => row.hi), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(rows[8 - 1].chain, [8]);
+  assert.deepEqual(rows[5 - 1].chain, [5, 6, 8]);
+  for (const row of rows) {
+    assert.equal(row.hi - row.lo, row.lowbit);
+    if (row.parent !== null) assert.ok(row.parent <= 8 && row.parent % row.lowbit === 0);
+  }
+});
+
+test('comparison counts agree with the traced operations', () => {
+  const values = Array.from({length: 16}, (_, i) => i + 1);
+  const counts = R.comparisonCounts(values, 1, 15, 8);
+  assert.equal(counts.segmentUpdate, 5);
+  assert.equal(counts.segmentQuery, R.segmentQuery(values, 1, 15).comparisons);
+  assert.equal(counts.segmentSelected, R.segmentQuery(values, 1, 15).nodes.length);
+  const updateFrames = R.traceFenwickUpdate(values, 9, 1);
+  assert.equal(counts.fenwickUpdate, updateFrames[updateFrames.length - 1].visited.length);
+  assert.equal(counts.fenwickQuery, counts.fenwickPrefixes[0] + counts.fenwickPrefixes[1]);
+  assert.equal(counts.prefixUpdate, 8);
+  assert.equal(counts.prefixQuery, 1);
+});

@@ -55,6 +55,10 @@
  *   transition unless the user prefers reduced motion. With no roles at all,
  *   the root is highlighted `active` so the reference blue-root look appears.
  *
+ *   Binary trees: give each node `side: 'left' | 'right'` (its side relative to its parent). When any node declares a
+ *   side and no node has more than two children, nodes are placed by in-order rank, so a lone child keeps its side
+ *   (needed for rotations, BST deletion and chains). Without any `side` the tidy layout centres parents over children.
+ *
  * ---------------------------------------------------------------------------
  * Lab.GraphView
  * ---------------------------------------------------------------------------
@@ -642,6 +646,41 @@
     const visited = new Set();
     const depthById = new Map();
 
+    // Binary mode: a node's `side` ('left' | 'right', relative to its parent) is declared, so a lone child keeps its side.
+    // Each node sits at its in-order rank; two nodes at the same depth are at least two ranks apart, so a pitch of half a
+    // slot never overlaps them. Rank gives the same width as the tidy layout for balanced trees and keeps left/right shape.
+    function sideOf(id) {
+      const side = structure.byId.get(id).side;
+      return side === 'left' || side === 'right' ? side : null;
+    }
+    const binary = structure.ids.some(function (id) { return sideOf(id) !== null; }) &&
+      structure.ids.every(function (id) { return structure.children.get(id).length <= 2; });
+    let rankCursor = 0;
+
+    function placeBinary(id, depth) {
+      if (visited.has(id)) return null;
+      visited.add(id);
+      depthById.set(id, depth);
+      const kids = structure.children.get(id).filter(function (child) { return !visited.has(child); });
+      let leftKid = null;
+      let rightKid = null;
+      if (kids.length === 2) {
+        const swap = sideOf(kids[0]) === 'right' || sideOf(kids[1]) === 'left';
+        leftKid = swap ? kids[1] : kids[0];
+        rightKid = swap ? kids[0] : kids[1];
+      } else if (kids.length === 1) {
+        if (sideOf(kids[0]) === 'right') rightKid = kids[0];
+        else leftKid = kids[0];
+      }
+      if (leftKid !== null) placeBinary(leftKid, depth + 1);
+      const position = {x: nodeRadius + rankCursor * slot / 2, y: nodeRadius + depth * levelHeight};
+      rankCursor += 1;
+      positions[id] = position;
+      if (rightKid !== null) placeBinary(rightKid, depth + 1);
+      return position;
+    }
+    const placeNode = binary ? placeBinary : place;
+
     function place(id, depth) {
       if (visited.has(id)) return null;
       visited.add(id);
@@ -669,9 +708,9 @@
 
     const roots = structure.roots.slice();
     if (!roots.length && structure.ids.length) roots.push(structure.ids[0]);
-    for (const rootId of roots) place(rootId, 0);
+    for (const rootId of roots) placeNode(rootId, 0);
     for (const id of structure.ids) {
-      if (!visited.has(id)) place(id, 0);
+      if (!visited.has(id)) placeNode(id, 0);
     }
 
     let maxX = 0;
@@ -908,7 +947,8 @@
             parent: node.parent,
             children: Array.isArray(node.children) ? node.children.slice() : undefined,
             role: node.role,
-            badge: node.badge
+            badge: node.badge,
+            side: node.side
           };
         });
     }
@@ -926,7 +966,8 @@
           return structure.byId.get(childId).id;
         }),
         role: node.role,
-        badge: node.badge
+        badge: node.badge,
+        side: node.side
       };
     });
     const roots = structure.roots.map(function (id) { return structure.byId.get(id).id; });

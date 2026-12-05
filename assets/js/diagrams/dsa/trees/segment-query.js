@@ -10,7 +10,7 @@
 
   Lab.diagram.define('dsa/trees/segment-query', {
     requires: ['core', 'ui', 'rng', 'tree-viz', 'dsa-trees-range'],
-    styles: ['dsa/trees/shared'],
+    styles: ['dsa/trees/shared', 'dsa/trees/range-labels'],
     mount: function (stage, ctx) {
       const el = Lab.el;
       const R = Lab.dsa.range;

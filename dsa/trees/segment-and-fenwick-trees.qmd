@@ -6,7 +6,27 @@ toc: true
 toc-depth: 2
 ---
 
-A static array answers a range sum in $O(n)$ by scanning and a prefix sum in $O(1)$ after $O(n)$ preprocessing, but a point update invalidates every later prefix. Segment trees and Fenwick trees keep both operations logarithmic: a point update touches $O(\log n)$ stored sums, and a range query combines $O(\log n)$ of them. This page derives the segment-tree decomposition, proves the $2\log n$ bound on the number of canonical nodes, states lazy propagation for range updates with a worked case, and proves the Fenwick index structure from the intervals its cells cover. The array is 0-indexed in the prose; Fenwick indices are 1-indexed, as the structure requires. The Python block implements both structures and checks every claim against brute force.
+A static array answers a range sum in $O(n)$ by scanning and a prefix sum in $O(1)$ after $O(n)$ preprocessing, but a point update invalidates every later prefix. Segment trees and Fenwick trees keep both operations logarithmic: a point update touches $O(\log n)$ stored sums, and a range query combines $O(\log n)$ of them. This page derives the segment-tree decomposition, proves the $2\log n$ bound on the number of canonical nodes, states lazy propagation for range updates with a worked case, and proves the Fenwick index structure from the intervals its cells cover. The array is 0-indexed in the prose; Fenwick indices are 1-indexed, as the structure requires.
+
+The segment tree stores one sum per range, so the build can be checked node by node and a point update can be checked against the path it recomputes. [](#fig-seg-build) performs both operations on the eight-value array used throughout the page.
+
+:::: {.diagram #fig-seg-build module="dsa/trees/seg-build" title="Bottom-up build and point update with node ranges" height="760"}
+The array is $[5,3,8,1,9,2,7,4]$. Every node shows its stored sum and its half-open range `[lo,hi)`. In build mode, a `?` is a node whose children have not been combined yet; amber marks the node computed now, green marks finalised nodes, and the array strip highlights the current range. The mode control switches to a point update, which recomputes only the root-to-leaf path.
+
+::: {.fallback}
+Building $[5,3,8,1,9,2,7,4]$ finalises $15$ nodes, and the root sum is $39$. Changing $a_4$ from $9$ to $6$ recomputes four nodes: the leaf $6$, the node $[4,6)=8$, the node $[4,8)=19$, and the root $36$.
+:::
+::::
+
+The build starts with every internal node unknown and fills leaves left to right; each internal node is computed after its two children. The update frame set follows one path to the leaf: four sums change and no other node is touched.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the end of build mode | Root sum $39$; $15$ nodes finalised | The tree has $2n-1=15$ nodes, each computed once. |
+| Step once | The leaf $[0,1)$ copies $a_0=5$ | Leaves are the base case of the build. |
+| Switch to the update $a_4 \leftarrow 6$ and step to the end | Root sum $36$; $4$ changed nodes | Only the root-to-leaf path is recomputed. |
+:::
 
 ## Definitions {#definitions}
 
@@ -35,33 +55,37 @@ Building the tree bottom-up costs $O(n)$: there are fewer than $2n$ nodes, and e
 A range query on a segment tree of $n\ge2$ leaves visits $O(1)$ nodes per level and selects at most $2\lceil\log_2 n\rceil$ canonical nodes; for $n=1$ it selects the root. Its running time is $O(\log n)$.
 
 ::: {.proof title="Two boundary nodes per level"}
-At a fixed depth $d$, the nodes partition the array into intervals of length $2^d$ (up to rounding). The query range $[l,r)$ has two boundaries. A node at depth $d$ is partial only if it contains $l$ or $r$ in its interior; there are at most two such nodes, one containing each boundary. Every other node at that depth is either wholly inside the range (and selected) or wholly outside (and skipped). The recursion therefore performs at most two partial splits per level and selects at most two nodes per level. There are $\lceil\log_2 n\rceil$ levels below the root, and the root is selected only when the query is the whole array, so for $n\ge2$ the number of selected nodes is at most $2\lceil\log_2 n\rceil$. The number of visited nodes is $O(\log n)$ by the same two-boundaries argument.
+At a fixed depth $d$, the nodes partition the array into intervals of length $2^d$ (up to rounding). The query range $[l,r)$ has two boundaries. A node at depth $d$ is partial only if it contains $l$ or $r$ in its interior; there are at most two such nodes, one containing each boundary. Every other node at that depth is either wholly inside the range (and selected) or wholly outside (and skipped). The recursion therefore performs at most two partial splits per level and selects at most two nodes per level. There are $\lceil\log_2 n\rceil$ levels below the root, and the root is selected only when the query is the whole array, so for $n\ge2$ the number of selected nodes is at most $2\lceil\log_2 n\rceil$. The number of visited nodes is $O(\log n)$ by the same two-boundaries argument. The two selected nodes of [](#fig-segment) for $[2,6)$ are the two boundary blocks at the level below the root.
 :::
 :::
-
-The bound is tight up to the constant: a range that begins and ends immediately inside two sibling blocks forces selections on both sides at every level. In practice the constant is small, and the iterative bottom-up form of the same decomposition is often faster because it avoids recursion.
 
 ::: {.example #ex-segment-update title="Build, query and update"}
 For $a=(5,3,8,1,9,2,7,4)$, the leaves are $5,3,8,1,9,2,7,4$; the next level is $8,9,11,11$; the next is $17,22$; the root is $39$. The query $[2,6)$ decomposes into $[2,4)=9$ and $[4,6)=11$, so the answer is $20$ with two canonical nodes. Changing $a_4$ from $9$ to $6$ changes the leaf $9\to6$, the node $[4,6)$ from $11$ to $8$, the node $[4,8)$ from $22$ to $19$, and the root from $39$ to $36$: three internal recomputations plus the leaf.
 :::
 
-### Lazy propagation {#lazy}
+The query path is easiest to see when the canonical nodes are drawn on the tree. [](#fig-segment) marks partial nodes as split, canonical nodes as taken, and disjoint nodes as skipped; the running sum is the sum of the canonical nodes only.
 
-A range update such as "add $d$ to every element of $[l,r)$" would touch $O(n)$ leaves if applied directly. Lazy propagation stores a pending addition at a node and applies it to the node's stored sum immediately, without descending:
+:::: {.diagram #fig-segment module="dsa/trees/segment-query" title="Segment-tree query decomposition" height="760"}
+The array is $[5,3,8,1,9,2,7,4]$ and the query is $[2,6)$. Each node shows its stored sum and its half-open interval; amber nodes are being split, green nodes are canonical and are added to the running sum, and dashed nodes are disjoint. The controls change the array and the query range, with the range validated against the array length.
 
-- If a node's range is wholly inside the update range, add $d\cdot(hi-lo)$ to its sum and add $d$ to its **lazy** value.
-- If the range is partial, push the node's lazy value to both children, recurse, and recompute the node's sum from its children.
-- A query pushes lazy values along the visited path before reading children, so the stored sums remain correct.
+::: {.fallback}
+For $[5,3,8,1,9,2,7,4]$ and $[2,6)$, the canonical nodes are $[2,4)$ with sum $9$ and $[4,6)$ with sum $11$; the query sum is $20$ with two canonical nodes. The root sum is $39$.
+:::
+::::
 
-The invariant is that a node's `sum` includes all updates applied to its range or to an ancestor, and its `lazy` value is the part not yet pushed to its children. A query that visits a node sees the correct sum for its range; a partial query pushes before descending, so the children's sums also include the pending value.
+The initial frame visits the root only; each step either splits a partial node or takes a fully covered one. The green nodes in the final frame are the canonical decomposition of [](#def-canonical), and their ranges tile $[2,6)$ without overlap.
 
-::: {.example #ex-lazy title="One lazy range update"}
-Take $a=(1,2,3,4)$ and add $5$ to $[1,3)$, giving $(1,7,8,4)$. The root $[0,4)$ is partial; descend. The node $[0,2)$ is partial; descend. The leaf $[1,2)$ is wholly inside: its sum becomes $2+5=7$. The node $[2,4)$ is partial; the leaf $[2,3)$ becomes $3+5=8$. Recomputing gives $[0,2)=1+7=8$, $[2,4)=8+4=12$, and the root $20$. A full-range sum query returns $20$, and a point query at index $2$ pushes the lazy values and returns $8$.
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the default query $[2,6)$ | Two canonical nodes, sum $20$ | $[2,4)$ and $[4,6)$ split the range exactly. |
+| Query $[0,8)$ | One canonical node, sum $39$ | The root is the whole array. |
+| Query $[3,4)$ | One leaf, sum $1$ | A single index is a leaf. |
 :::
 
 ## Fenwick trees {#fenwick}
 
-A Fenwick tree stores the same partial sums as a segment tree but in a flat array indexed by the binary representation of the position. Each cell covers a suffix of the prefix ending at its index, of length the lowest set bit.
+A Fenwick tree stores the same partial sums as a segment tree in a flat array indexed by the binary representation of the position; each cell covers a suffix of the prefix ending at its index, of length the lowest set bit.
 
 ::: {.theorem #thm-fenwick-prefix title="Fenwick prefix query"}
 With $T_i$ defined as in [](#def-fenwick), the loop
@@ -75,7 +99,7 @@ return sum
 returns $a_1+\cdots+a_i$ and performs at most $\lfloor\log_2 i\rfloor+1$ additions.
 
 ::: {.proof title="Disjoint interval decomposition"}
-The loop visits a decreasing sequence $i_0=i>i_1>\cdots>i_k=0$ with $i_{j+1}=i_j-\operatorname{lowbit}(i_j)$. Each $T_{i_j}$ covers the interval $(i_{j+1},i_j]$, because $i_j-\operatorname{lowbit}(i_j)=i_{j+1}$ by definition. These intervals are disjoint and their union is $(0,i]$: consecutive endpoints match, and the last interval ends at $0$. Therefore the sum of the visited cells is exactly the sum of $a_1,\dots,a_i$.
+The loop visits a decreasing sequence $i_0=i>i_1>\cdots>i_k=0$ with $i_{j+1}=i_j-\operatorname{lowbit}(i_j)$. Each $T_{i_j}$ covers the interval $(i_{j+1},i_j]$, because $i_j-\operatorname{lowbit}(i_j)=i_{j+1}$ by definition. These intervals are disjoint and their union is $(0,i]$: consecutive endpoints match, and the last interval ends at $0$. Therefore the sum of the visited cells is exactly the sum of $a_1,\dots,a_i$. [](#fig-fenwick) shows the three disjoint intervals for $i=7$ on the example tree.
 
 Each step clears the lowest set bit of the index, so the number of set bits decreases by one; a positive integer below $2^{k+1}$ has at most $k+1$ set bits. The loop therefore performs at most $\lfloor\log_2 i\rfloor+1$ additions.
 :::
@@ -91,7 +115,7 @@ while i <= n:
 and changes exactly the cells whose covered interval contains $i$.
 
 ::: {.proof title="Containment and the update chain"}
-Cell $T_j$ contains $a_i$ exactly when $j-\operatorname{lowbit}(j)<i\le j$. Start at $j=i$; $T_i$ covers $(i-\operatorname{lowbit}(i),i]$, which contains $i$. If $T_j$ contains $i$, the next candidate is $j'=j+\operatorname{lowbit}(j)$. Every cell whose interval contains $i$ is either $i$ or is reached from a smaller such cell by this step: the intervals containing a fixed point form a chain under inclusion, and the parent interval in the Fenwick structure is obtained by adding the lowbit. The loop visits exactly that chain and stops when $j>n$.
+Cell $T_j$ contains $a_i$ exactly when $j-\operatorname{lowbit}(j)<i\le j$. Start at $j=i$; $T_i$ covers $(i-\operatorname{lowbit}(i),i]$, which contains $i$. If $T_j$ contains $i$, the next candidate is $j'=j+\operatorname{lowbit}(j)$. Every cell whose interval contains $i$ is either $i$ or is reached from a smaller such cell by this step: the intervals containing a fixed point form a chain under inclusion, and the parent interval in the Fenwick structure is obtained by adding the lowbit. The loop visits exactly that chain and stops when $j>n$. The chain in [](#fig-fenwick-ranges) for $i=3$ is $3\to4\to8$, the three cells whose intervals contain index $3$.
 
 The index increases at each step and the position of its lowest set bit moves strictly upward, so the loop runs at most $\lfloor\log_2 n\rfloor+1$ times.
 :::
@@ -108,15 +132,7 @@ For $a=(3,2,-1,6,5,4,-3,7)$, the Fenwick cells are
 The prefix query for $i=7$ visits $7,6,4$: $T_7=-3$ covers $(6,7]$, $T_6=9$ covers $(4,6]$, $T_4=10$ covers $(0,4]$; the total is $16$, which is $3+2-1+6+5+4-3$. Adding $4$ to $a_3$ (from $-1$ to $3$) updates $T_3,T_4,T_8$ to $3,14,27$; the prefix through $3$ becomes $T_3+T_2=3+5=8$.
 :::
 
-The build can be done in $O(n)$ by writing each $a_i$ into $T_i$ and then propagating $T_i$ to its parent $i+\operatorname{lowbit}(i)$ in increasing order of $i$. The loop performs one addition per index, so the total is linear; the alternative of $n$ point updates is $O(n\log n)$.
-
-:::: {.diagram #fig-segment module="dsa/trees/segment-query" title="Segment-tree query decomposition" height="760"}
-The array is $[5,3,8,1,9,2,7,4]$ and the query is $[2,6)$. Each node shows its stored sum and its half-open interval; amber nodes are being split, green nodes are canonical and are added to the running sum, and dashed nodes are disjoint. The controls change the array and the query range, with the range validated against the array length.
-
-::: {.fallback}
-For $[5,3,8,1,9,2,7,4]$ and $[2,6)$, the canonical nodes are $[2,4)$ with sum $9$ and $[4,6)$ with sum $11$; the query sum is $20$ with two canonical nodes. The root sum is $39$.
-:::
-::::
+The two Fenwick loops are one step apart in direction: the prefix query subtracts the lowbit and walks toward zero; the update adds it and walks toward the array length.
 
 :::: {.diagram #fig-fenwick module="dsa/trees/fenwick-index" title="Fenwick index structure and prefix path" height="720"}
 The default array is $[3,2,-1,6,5,4,-3,7]$ and the operation is the prefix sum for $i=7$. Each tree cell shows its value, index and lowbit; the visited cells are highlighted and the readout gives the running prefix sum. Switching to point update shows the index chain $i,i+\operatorname{lowbit}(i),\dots$ and the resulting total.
@@ -126,9 +142,102 @@ The Fenwick tree is $T=(3,5,-1,10,5,9,-3,23)$ for $i=1,\dots,8$. The prefix sum 
 :::
 ::::
 
+The visited cells form a decreasing chain whose covered intervals meet end to end: $(6,7]$, $(4,6]$ and $(0,4]$. Their union is $(0,7]$, which is [](#thm-fenwick-prefix) on this array. In update mode the direction reverses and the chain is the set of cells whose interval contains index $3$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Prefix $i=7$ on the default array | Visits $7,6,4$; sum $16$; three additions | The intervals $(6,7]$, $(4,6]$ and $(0,4]$ partition $(0,7]$. |
+| Switch to the update $+4$ at $i=3$ | Visits $3,4,8$; cells $3,14,27$; total $27$ | These are the cells whose covered interval contains index $3$. |
+| Prefix $i=8$ | One addition, sum $23$ | $T_8$ covers $(0,8]$, the whole array. |
+:::
+
+The responsibility interval of a cell, not its index, determines which updated value it stores. [](#fig-fenwick-ranges) makes that interval visible for every cell and highlights the update chain of a selected index.
+
+:::: {.diagram #fig-fenwick-ranges module="dsa/trees/fenwick-ranges" title="Fenwick responsibility ranges and the update chain" height="720"}
+The array is $[3,2,-1,6,5,4,-3,7]$. Selecting an index `i` highlights its cell, the array positions it covers in amber, and the update chain obtained by repeatedly adding the lowbit. The table lists each cell's value, lowbit, covered interval and parent.
+
+::: {.fallback}
+For $i=6$ the cell covers $(4,6]$, has lowbit $2$, and the update chain is $6\to8$. For $i=3$ the cell covers $(2,3]$, has lowbit $1$, and the chain is $3\to4\to8$. For $i=8$ the cell covers $(0,8]$, has lowbit $8$, and the chain stops at $8$.
+:::
+::::
+
+The selected row is the cell whose stored value would change at index `i`; the amber positions are exactly its covered interval $(i-\operatorname{lowbit}(i),i]$. The chain is the set of cells whose intervals contain that index, which is the containment condition of [](#thm-fenwick-update). Selecting $i=7$ shows a length-one interval and a chain of two cells, while $i=8$ shows the whole array in one cell.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Select $i=6$ | Covers $(4,6]$, lowbit $2$, chain $6\to8$ | Two positions, two chain cells. |
+| Select $i=3$ | Covers $(2,3]$, lowbit $1$, chain $3\to4\to8$ | A single position is contained in three nested intervals. |
+| Select $i=8$ | Covers $(0,8]$, lowbit $8$, chain length $1$ | The largest cell covers the whole array and has no parent. |
+:::
+
+The build can be done in $O(n)$ by writing each $a_i$ into $T_i$ and then propagating $T_i$ to its parent $i+\operatorname{lowbit}(i)$ in increasing order of $i$. The loop performs one addition per index, so the total is linear; the alternative of $n$ point updates is $O(n\log n)$.
+
+## Lazy propagation {#lazy}
+
+A range update such as "add $d$ to every element of $[l,r)$" would touch $O(n)$ leaves if applied directly. Lazy propagation stores a pending addition at a node and applies it to the node's stored sum immediately, without descending:
+
+- If a node's range is wholly inside the update range, add $d\cdot(hi-lo)$ to its sum and add $d$ to its **lazy** value.
+- If the range is partial, push the node's lazy value to both children, recurse, and recompute the node's sum from its children.
+- A query pushes lazy values along the visited path before reading children, so the stored sums remain correct.
+
+The invariant is that a node's `sum` includes all updates applied to its range or to an ancestor, and its `lazy` value is the part not yet pushed to its children. A query that visits a node sees the correct sum for its range; a partial query pushes before descending, so the children's sums also include the pending value.
+
+:::: {.diagram #fig-lazy module="dsa/trees/lazy-add" title="Range addition with pending tags, then a point query" height="800"}
+The array is $[1,2,3,4]$; the default update adds $5$ to $[1,3)$ and then reads index $2$. Every node shows its stored sum and its range badge; an amber node with a `tag` has taken the whole increment without pushing it down. The array strip shows the materialised values, and the point query pushes tags along its path before reading the leaf.
+
+::: {.fallback}
+Adding $5$ to $[1,3)$ gives the array $[1,7,8,4]$ and root sum $20$. The point query at index $2$ pushes the pending tags and returns $8$; two tags remain on the tree after the read.
+:::
+::::
+
+The update descends only into the two boundary paths; fully covered nodes take $d\cdot(hi-lo)$ and keep a tag. The point query pushes exactly the tags on its path and reads the leaf sum. The error-toned readout shows what a query that skipped the push would return: the leaf's stored sum without the pending tag.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the default $[1,3)+5$ and read index $2$ | Root $20$, array $[1,7,8,4]$, value $8$ | Boundary leaves receive $5$; the query returns the updated value. |
+| Set $[0,4)+5$ and read index $0$ | Correct value $6$; the naive readout shows $1$ | The root tag was never pushed, so the leaf's stored sum is stale. |
+| Set $[0,2)+5$ and read index $3$ | Root $20$, index $3$ stays $4$ | The query path does not include the tagged left half. |
+:::
+
+## Comparison and costs {#complexity}
+
+The three structures solve the same workload with different constant factors and different supported operations. [](#fig-range-cost) counts node visits for one point update and one range sum as the array length changes.
+
+:::: {.diagram #fig-range-cost module="dsa/trees/range-cost" title="Segment tree, Fenwick tree and prefix sums compared by counts" height="560"}
+The array values are $1,\dots,n$; the controls set $n$, the query $[l,r)$ and the update index. The upper bar group counts the nodes visited by a point update and the lower group counts the nodes visited by a range sum, for the segment tree, the Fenwick tree and a prefix-sum array. The readouts repeat the update and query counts for each structure.
+
+::: {.fallback}
+For $n=16$, query $[1,15)$ and update index $8$, the segment tree visits $5$ nodes for the update and $15$ for the query, the Fenwick tree visits $4$ and $5$, and the prefix-sum array updates $8$ entries and answers the query in $1$. At $n=8$ with query $[1,7)$ and index $4$ the counts are $4/11$, $3/4$ and $4/1$.
+:::
+::::
+
+The update counts follow the heights: the segment tree touches one node per level, the Fenwick tree clears lowbits until the index passes $n$, and the prefix-sum array rewrites every later prefix entry.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| $n=16$, query $[1,15)$, index $8$ | Segment $5$ update / $15$ query; Fenwick $4/5$; prefix $8/1$ | The segment query visits both boundary paths; Fenwick uses two prefix chains. |
+| Set $n=8$ and the query $[1,7)$ with index $4$ | Segment $4/11$; Fenwick $3/4$; prefix $4/1$ | Every count falls with the array length. |
+| Set $n=32$ with the same fractional range | Segment $6/19$; Fenwick $5/6$; prefix $16/1$ | The logarithmic structures grow by about one per doubling; the prefix update doubles. |
+:::
+
+| Operation | Segment tree | Fenwick tree | Prefix sums | Sorted array |
+|:--|:--|:--|:--|:--|
+| Build | $O(n)$ | $O(n)$ | $O(n)$ | $O(n\log n)$ |
+| Point update | $O(\log n)$ | $O(\log n)$ | $O(n)$ invalidation | $O(n)$ shift |
+| Prefix sum | $O(\log n)$ | $O(\log n)$ | $O(1)$ | $O(n)$ |
+| Range sum | $O(\log n)$ | $O(\log n)$ (two prefixes) | $O(1)$ | $O(\log n)$ after two searches |
+| Range add | $O(\log n)$ with lazy | not supported | $O(n)$ | not supported |
+| Space | $O(n)$ | $O(n)$ | $O(n)$ | $O(n)$ |
+
+The segment tree is the general structure: it supports any associative combine operation, lazy range updates, and non-invertible operations such as minimum or maximum. The Fenwick tree is smaller and faster in practice for prefix sums and point updates, but it relies on invertibility (subtraction) to turn a range sum into two prefixes, and it does not support arbitrary range updates without a second tree.
+
 ## Implementation {#implementation}
 
-The block implements a recursive segment tree with build, query and point update, and a Fenwick tree with build, prefix and update. The exact worked values and randomized brute-force comparisons are asserted.
+The block implements a recursive segment tree with build, query and point update, and a Fenwick tree with build, prefix and update. Worked values and randomized brute-force comparisons are asserted.
 
 ```python
 import random
@@ -275,19 +384,6 @@ for _ in range(120):
                 assert fen.prefix(endpoint)[0] == sum(values[:endpoint])
 ```
 
-## Complexity and comparison {#complexity}
-
-| Operation | Segment tree | Fenwick tree | Prefix sums | Sorted array |
-|:--|:--|:--|:--|:--|
-| Build | $O(n)$ | $O(n)$ | $O(n)$ | $O(n\log n)$ |
-| Point update | $O(\log n)$ | $O(\log n)$ | $O(n)$ invalidation | $O(n)$ shift |
-| Prefix sum | $O(\log n)$ | $O(\log n)$ | $O(1)$ | $O(n)$ |
-| Range sum | $O(\log n)$ | $O(\log n)$ (two prefixes) | $O(1)$ | $O(\log n)$ after two searches |
-| Range add | $O(\log n)$ with lazy | not supported | $O(n)$ | not supported |
-| Space | $O(n)$ | $O(n)$ | $O(n)$ | $O(n)$ |
-
-The segment tree is the general structure: it supports any associative combine operation, lazy range updates, and non-invertible operations such as minimum or maximum. The Fenwick tree is smaller and faster in practice for prefix sums and point updates, but it relies on invertibility (subtraction) to turn a range sum into two prefixes, and it does not support arbitrary range updates without a second tree.
-
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
@@ -299,19 +395,7 @@ The segment tree is the general structure: it supports any associative combine o
 :::
 
 ::: {.pitfall}
-**Forgetting to push lazy values.** A range update that stores a lazy value but a query that reads a child's stored sum without pushing the parent's pending value returns a sum missing part of the update. Every descent into a lazy node must push its pending value to both children first.
-:::
-
-::: {.pitfall}
-**Allocating a Fenwick tree of length n instead of n+1.** The 1-indexed cell $T_n$ needs index $n$, so the array has $n+1$ entries including the unused index $0$. An array of length $n$ fails on an update that reaches $n$, and a prefix query at $n$ reads out of range.
-:::
-
-::: {.pitfall}
-**Assuming a segment tree has exactly 2n nodes.** A recursive segment tree over an arbitrary $n$ can use up to about $4n$ nodes in the array representation; allocating $2n$ can overwrite nodes for non-power-of-two sizes. The bound $4n$ is safe; an iterative tree pads to a power of two and uses $2\cdot2^{\lceil\log_2 n\rceil}$.
-:::
-
-::: {.pitfall}
-**Updating a segment tree without recomputing ancestors.** A point update that writes the leaf and stops leaves every ancestor's sum stale. The path to the root, $O(\log n)$ nodes, must be recomputed bottom-up.
+**Forgetting to push lazy values.** A range update that stores a lazy value but a query that reads a child's stored sum without pushing the parent's pending value returns a sum missing part of the update. Every descent into a lazy node must push its pending value to both children first, as [](#fig-lazy) does before the point query.
 :::
 
 ## Practice {#practice}
@@ -331,13 +415,7 @@ Prefix $6$: $T_6=9$ covers $(4,6]$, then $6-\operatorname{lowbit}(6)=4$, $T_4=10
 **Problem 3 — Lazy update.** On $a=(1,2,3,4)$, apply $+5$ to $[1,3)$ and then query $[0,4)$ and $[2,3)$.
 
 ::: {.solution title="Solution"}
-The update changes $a_1$ from $2$ to $7$ and $a_2$ from $3$ to $8$, so the array is $(1,7,8,4)$. The root sum is $20$; the point query at index $2$ returns $8$. With lazy propagation, the root and the nodes on the boundary paths store pending values; a query pushes them before reading, so both answers are exact.
-:::
-
-**Problem 4 — Why $4n$.** Explain why a recursive segment tree may allocate $4n$ entries even though it has fewer than $2n$ nodes.
-
-::: {.solution title="Solution"}
-The nodes are stored at heap indices $2i$ and $2i+1$, and an unbalanced split of a non-power-of-two range can place a node at an index close to $4n$ even though the number of nodes is below $2n$. The index bound for a segment tree on $n$ leaves is $4n$; the node count bound is separate. Padding $n$ to a power of two makes the index layout exact with $2\cdot2^{\lceil\log_2 n\rceil}$ entries.
+The update changes $a_1$ from $2$ to $7$ and $a_2$ from $3$ to $8$, so the array is $(1,7,8,4)$. The root sum is $20$; the point query at index $2$ returns $8$. Pending values are pushed before reading, so both answers are exact.
 :::
 
 ## Quick revision {#quick-revision}

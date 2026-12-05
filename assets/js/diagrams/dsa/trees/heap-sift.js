@@ -10,7 +10,7 @@
 
   Lab.diagram.define('dsa/trees/heap-sift', {
     requires: ['core', 'ui', 'tree-viz', 'dsa-trees-heaps'],
-    styles: ['dsa/trees/shared'],
+    styles: ['dsa/trees/shared', 'dsa/trees/heap-lab'],
     mount: function (stage, ctx) {
       const el = Lab.el;
       const H = Lab.dsa.heaps;

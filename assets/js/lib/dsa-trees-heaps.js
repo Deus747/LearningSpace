@@ -9,6 +9,10 @@
  *   Lab.dsa.heaps.traceHeapsort(values) -> Frame[]
  *   Lab.dsa.heaps.buildCounts(values) -> {topDown: {comparisons, swaps}, bottomUp: {comparisons, swaps}}
  *   Lab.dsa.heaps.heapHeight(n) -> floor(log2 n), or -1 for n = 0
+ *   Lab.dsa.heaps.indexInfo(values, i, convention) -> parent/children and checks
+ *   Lab.dsa.heaps.buildWork(n) -> per-height node counts, work and 2n bound
+ *   Lab.dsa.heaps.traceDecreaseKey(values, i, value) -> Frame[]
+ *   Lab.dsa.heaps.topK(values, k) -> {result, comparisons, swaps}
  *
  * Frame fields: {array, roles, comparisons, swaps, message, done, phase, result}.
  * `roles` maps heap index to a semantic role. Comparisons count child comparisons
@@ -176,7 +180,144 @@
     return n <= 0 ? -1 : Math.floor(Math.log2(n));
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * Teaching additions: index arithmetic in both conventions, the
+   * per-height build-heap work, decrease-key traces and top-k counts.
+   * ------------------------------------------------------------------ */
+
+  function indexInfo(values, index, convention) {
+    const n = values.length;
+    const one = convention === 'one';
+    const parent = one ? Math.floor(index / 2) : Math.floor((index - 1) / 2);
+    const left = one ? 2 * index : 2 * index + 1;
+    const right = one ? 2 * index + 1 : 2 * index + 2;
+    function at(j) { return j >= 0 && j < n ? values[j] : null; }
+    const parentValue = index > 0 ? at(parent) : null;
+    const parentOk = index === 0 || (parentValue !== null && parentValue >= values[index]);
+    return {
+      index: index, convention: one ? 'one' : 'zero', n: n,
+      parent: parent, left: left, right: right,
+      parentValue: parentValue, leftValue: at(left), rightValue: at(right),
+      parentOk: parentOk,
+      leftExists: left < n, rightExists: right < n
+    };
+  }
+
+  function completeHeights(n) {
+    const heights = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      const left = 2 * i + 1;
+      const right = left + 1;
+      if (left < n) {
+        heights[i] = 1 + Math.max(heights[left], right < n ? heights[right] : -1);
+      }
+    }
+    return heights;
+  }
+
+  function buildWork(n) {
+    const heights = completeHeights(n);
+    const counts = new Map();
+    for (const h of heights) counts.set(h, (counts.get(h) || 0) + 1);
+    const rows = [];
+    let total = 0;
+    for (let h = 0; h <= heapHeight(n); h += 1) {
+      const count = counts.get(h) || 0;
+      rows.push({height: h, count: count, work: count * h});
+      total += count * h;
+    }
+    return {n: n, rows: rows, totalWork: total, comparisons: 2 * total, bound: 2 * n, height: heapHeight(n)};
+  }
+
+  function traceDecreaseKey(input, index, newValue) {
+    if (!isHeap(input)) throw new RangeError('decrease-key requires a valid max-heap');
+    if (!(index >= 0 && index < input.length)) throw new RangeError('index out of range');
+    if (!(newValue < input[index])) throw new RangeError('decrease-key needs a smaller value');
+    const a = input.slice();
+    const state = {comparisons: 0, swaps: 0};
+    const frames = [frame(a, {}, 0, 0, 'decrease', 'Decrease the key at index ' + index + ' from ' + a[index] + ' to ' + newValue + ' through the index map.', false)];
+    a[index] = newValue;
+    frames.push(frame(a, {[index]: 'candidate'}, 0, 0, 'decrease', 'The entry is now ' + newValue + '; in a max-heap a smaller key can only violate the property with its children, so sift down.', false));
+    let i = index;
+    for (;;) {
+      const left = 2 * i + 1;
+      if (left >= a.length) break;
+      let large = left;
+      if (left + 1 < a.length) {
+        state.comparisons += 1;
+        if (a[left + 1] > a[left]) large = left + 1;
+      }
+      state.comparisons += 1;
+      if (a[large] <= a[i]) {
+        frames.push(frame(a, {[i]: 'candidate', [large]: 'candidate'}, state.comparisons, state.swaps,
+          'decrease', 'a[' + i + '] = ' + a[i] + ' is at least its larger child ' + a[large] + '; the heap property is restored.', false));
+        break;
+      }
+      compareSwap(a, i, large);
+      state.swaps += 1;
+      frames.push(frame(a, {[i]: 'candidate', [large]: 'candidate'}, state.comparisons, state.swaps,
+        'decrease', 'Swap ' + a[i] + ' up to index ' + i + ' and the decreased key down to index ' + large + '.', false));
+      i = large;
+    }
+    frames.push(frame(a, {}, state.comparisons, state.swaps, 'done', 'Decreased key; the array is a max-heap again.', true, a.slice()));
+    if (frames.length === 2) {
+      frames[frames.length - 1] = frame(a, {}, state.comparisons, state.swaps, 'done',
+        'The decreased key has no larger child; the heap property already holds.', true, a.slice());
+    }
+    return frames;
+  }
+
+  function siftDownMin(a, root, end, state) {
+    let i = root;
+    for (;;) {
+      const left = 2 * i + 1;
+      if (left >= end) return;
+      let small = left;
+      if (left + 1 < end) {
+        state.comparisons += 1;
+        if (a[left + 1] < a[left]) small = left + 1;
+      }
+      state.comparisons += 1;
+      if (a[small] >= a[i]) return;
+      compareSwap(a, i, small);
+      state.swaps += 1;
+      i = small;
+    }
+  }
+
+  function topK(values, k) {
+    if (!(k >= 0 && k <= values.length)) throw new RangeError('k out of range');
+    const state = {comparisons: 0, swaps: 0};
+    const heap = [];
+    for (const value of values) {
+      if (heap.length < k) {
+        heap.push(value);
+        let i = heap.length - 1;
+        while (i > 0) {
+          const parent = (i - 1) >>> 1;
+          state.comparisons += 1;
+          if (heap[parent] <= heap[i]) break;
+          compareSwap(heap, i, parent);
+          state.swaps += 1;
+          i = parent;
+        }
+      } else if (k > 0) {
+        state.comparisons += 1;
+        if (value > heap[0]) {
+          heap[0] = value;
+          siftDownMin(heap, 0, heap.length, state);
+        }
+      }
+    }
+    return {result: heap.slice().sort(function (a, b) { return b - a; }), comparisons: state.comparisons, swaps: state.swaps};
+  }
+
   dsa.heaps = {
+    indexInfo: indexInfo,
+    buildWork: buildWork,
+    traceDecreaseKey: traceDecreaseKey,
+    topK: topK,
     isHeap: isHeap,
     traceBuild: traceBuild,
     traceInsert: traceInsert,

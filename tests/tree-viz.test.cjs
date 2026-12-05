@@ -207,3 +207,77 @@ test('layoutGraph: ignores edges whose endpoints do not exist', function () {
   assert.equal(Object.keys(layout.positions).length, 2);
   assertInside(layout);
 });
+
+test('layoutTree: nodes with a declared side keep left and right (a left chain leans left, a right chain leans right)', function () {
+  const opts = { nodeRadius: 18, levelHeight: 58, minGap: 12 };
+  const left = Lab.layoutTree([
+    { id: 'a', parent: null },
+    { id: 'b', parent: 'a', side: 'left' },
+    { id: 'c', parent: 'b', side: 'left' }
+  ], opts).positions;
+  assert.ok(left.c.x < left.b.x && left.b.x < left.a.x, 'each left child is left of its parent');
+  const right = Lab.layoutTree([
+    { id: 'a', parent: null },
+    { id: 'b', parent: 'a', side: 'right' },
+    { id: 'c', parent: 'b', side: 'right' }
+  ], opts).positions;
+  assert.ok(right.a.x < right.b.x && right.b.x < right.c.x, 'each right child is right of its parent');
+  const zigzag = Lab.layoutTree([
+    { id: 'a', parent: null },
+    { id: 'b', parent: 'a', side: 'left' },
+    { id: 'c', parent: 'b', side: 'right' }
+  ], opts).positions;
+  assert.ok(zigzag.b.x < zigzag.a.x && zigzag.b.x < zigzag.c.x && zigzag.c.x < zigzag.a.x, 'left-right keeps in-order b < c < a');
+});
+
+test('layoutTree: binary mode never overlaps same-depth nodes and orders x by in-order rank', function () {
+  // A 31-node pseudo-random binary tree built from a fixed sequence (deterministic).
+  const nodes = [];
+  let state = 12345;
+  function next() { state = (state * 1103515245 + 12345) % 2147483648; return state; }
+  nodes.push({ id: 0, parent: null });
+  const free = [{ id: 0, side: 'left' }, { id: 0, side: 'right' }];
+  for (let id = 1; id < 31; id += 1) {
+    const pick = next() % free.length;
+    const slot = free.splice(pick, 1)[0];
+    nodes.push({ id: id, parent: slot.id, side: slot.side });
+    free.push({ id: id, side: 'left' }, { id: id, side: 'right' });
+  }
+  const opts = { nodeRadius: 18, levelHeight: 58, minGap: 12 };
+  const layout = Lab.layoutTree(nodes, opts);
+  const diameter = 2 * opts.nodeRadius;
+  const byDepth = {};
+  for (const node of nodes) {
+    const p = layout.positions[node.id];
+    (byDepth[p.y] = byDepth[p.y] || []).push(p.x);
+  }
+  for (const xs of Object.values(byDepth)) {
+    xs.sort(function (a, b) { return a - b; });
+    for (let i = 1; i < xs.length; i += 1) assert.ok(xs[i] - xs[i - 1] >= diameter + opts.minGap - 1e-9, 'same-depth nodes keep a gap');
+  }
+  const children = new Map();
+  for (const node of nodes) {
+    if (node.parent === null) continue;
+    if (!children.has(node.parent)) children.set(node.parent, {});
+    children.get(node.parent)[node.side] = node.id;
+  }
+  const order = [];
+  (function inorder(id) {
+    if (id === undefined) return;
+    const kids = children.get(id) || {};
+    inorder(kids.left);
+    order.push(id);
+    inorder(kids.right);
+  })(0);
+  const xs = order.map(function (id) { return layout.positions[id].x; });
+  for (let i = 1; i < xs.length; i += 1) assert.ok(xs[i] > xs[i - 1], 'x increases along the in-order sequence');
+  assert.equal(order.length, 31);
+});
+
+test('layoutTree: without any side hint the tidy layout is unchanged (a lone child is centred under its parent)', function () {
+  const layout = Lab.layoutTree([
+    { id: 'a', parent: null },
+    { id: 'b', parent: 'a' }
+  ], { nodeRadius: 18, levelHeight: 58, minGap: 12 });
+  assert.equal(layout.positions.a.x, layout.positions.b.x);
+});

@@ -107,9 +107,9 @@
           run
         ),
         error,
-        el('div', {class: 'dsa-count-label'}, el('span', {text: 'right chain'}), el('span', {text: 'visited nodes'})),
+        el('p', {class: 'dsa-tree-note', text: 'right chain — visited nodes'}),
         nodesRow,
-        el('div', {class: 'dsa-count-label'}, el('span', {text: 'call / explicit stack'}), el('span', {text: 'bottom → top'})),
+        el('p', {class: 'dsa-tree-note', text: 'call / explicit stack — bottom → top'}),
         stackRow,
         el('div', {class: 'dsa-tree-readouts'}, depthRead.root, maxRead.root),
         stepperHost,

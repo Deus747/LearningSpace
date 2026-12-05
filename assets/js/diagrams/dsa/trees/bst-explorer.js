@@ -77,7 +77,7 @@
           if (visited.has(node.id)) role = 'active';
           if (node.id === frame.current) role = frame.done ? 'success' : 'candidate';
           if (frame.kind === 'delete' && frame.done && node.id === frame.current) role = 'success';
-          return {id: node.id, label: node.label, parent: node.parent, role: role};
+          return {id: node.id, label: node.label, parent: node.parent, side: node.side, role: role};
         });
       }
 

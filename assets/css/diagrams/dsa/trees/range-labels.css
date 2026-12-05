@@ -1,0 +1,31 @@
+/*
+ * Diagram styles: dsa/trees/range-labels.
+ * Owner: DsaTrees2. Keeps TreeView node labels legible on neutral and tinted node
+ * fills in both colour schemes. Colours come only from --lab-* tokens.
+ */
+
+.ls-stage .lab-tree-node .lab-tree-node-label {
+  fill: var(--lab-fg);
+  stroke: var(--lab-bg);
+  stroke-width: 0.8px;
+  paint-order: stroke;
+}
+
+.ls-stage .lab-tree-node.role-active .lab-tree-node-label {
+  fill: var(--lab-bg);
+  stroke: var(--lab-fg);
+  stroke-width: 0.7px;
+  paint-order: stroke;
+}
+
+/* The shared cost-bar parts are spans; block layout lets their inline widths apply. */
+.ls-stage .dsa-tree-bar-track,
+.ls-stage .dsa-tree-bar-fill {
+  display: block;
+}
+
+/* Every figure on these pages carries an explicit Lab.legend below the stage;
+   hide TreeView's generic role legend so the two do not duplicate each other. */
+.ls-stage .lab-viz-legend {
+  display: none;
+}

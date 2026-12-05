@@ -5,7 +5,7 @@
  *   const rows = await sweep({browser, Bun, pages: ['dsa/trees/heaps.qmd', 'dsa/trees/tries.qmd'], width: 1366, height: 768, scheme: 'dark'});
  *
  * Options: pages (paths relative to the site, .qmd or .html), width (1366), height (768), scheme ('dark' | 'light'),
- *   tallLimit (1200: figure height in px above which a figure is reported), name (tab name, 'sweep'),
+ *   tallLimit (1200: figure height in px above which a figure is reported), name (tab name, 'sweep'), purge (true: clear cached scripts first),
  *   base ('http://127.0.0.1:8765/'), quiet (true to skip the printed table).
  *
  * For every page it scrolls each figure into view until it has mounted (or failed), then reports:
@@ -47,6 +47,33 @@ async function sweep(opts) {
     const dark = await tab.evaluate(() => document.body.classList.contains('quarto-dark'));
     if (dark !== (scheme === 'dark')) { await tab.click('.quarto-color-scheme-toggle'); await sleep(800); }
     seenErrors = 0;
+    if (opts.purge !== false) await purgeCache();
+  }
+
+  /**
+   * Re-fetch every site script and stylesheet with cache:'reload' so that the tab runs the files now on disk, not a copy cached
+   * from an earlier visit (a stale library shows up as "X is not a function" in a figure that is fine on disk). The preview
+   * server (scripts/serve.cjs) sends Cache-Control: no-store, which keeps later loads fresh; this clears what was cached before.
+   */
+  async function purgeCache() {
+    const urls = [...new Bun.Glob('**/*.{js,css}').scanSync({cwd: 'D:/projects/LearningSpace/assets'})].map((f) => 'assets/' + f.replace(/\\/g, '/'));
+    for (let i = 0; i < urls.length; i += 60) {
+      await tab.evaluate(async (list) => { await Promise.all(list.map((u) => fetch(u, {cache: 'reload'}).catch(() => null))); }, urls.slice(i, i + 60).map((u) => base + u));
+    }
+  }
+
+  /**
+   * The colour scheme is stored in localStorage, which every tab of this browser profile shares, so another agent's sweep can flip
+   * it between two page loads. Check it, correct it once, and report whether the page was measured in the requested scheme.
+   */
+  async function ensureScheme() {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const dark = await tab.evaluate(() => document.body.classList.contains('quarto-dark'));
+      if (dark === (scheme === 'dark')) return true;
+      await tab.click('.quarto-color-scheme-toggle');
+      await sleep(700);
+    }
+    return (await tab.evaluate(() => document.body.classList.contains('quarto-dark'))) === (scheme === 'dark');
   }
 
   const rows = [];
@@ -57,6 +84,7 @@ async function sweep(opts) {
       try {
         await within(tab.goto(base + page.replace(/\.qmd$/, '.html')), 60000, 'goto');
         await sleep(1200);
+        await ensureScheme();
         const count = await tab.evaluate(() => document.querySelectorAll('figure.ls-figure').length);
         row.figs = count;
         for (let i = 0; i < count; i += 1) {
@@ -77,6 +105,7 @@ async function sweep(opts) {
           if (state !== 'ready') row.bad.push((i + 1) + ':' + state);
         }
         await sleep(500);
+        row.schemeOk = await ensureScheme();
 
         const m = await within(tab.evaluate((tall) => {
           const art = document.querySelector('#quarto-document-content');
@@ -124,13 +153,15 @@ async function sweep(opts) {
     try { await browser.close({name}); } catch (e) { /* closed */ }
   }
 
+  const wrongScheme = rows.filter((r) => r.schemeOk === false).length;
+  if (!opts.quiet && wrongScheme) console.log('WARNING: ' + wrongScheme + ' page(s) were measured in the wrong colour scheme (another tab changed it); rerun them.');
   if (!opts.quiet) {
     const lintText = (l) => (l && Object.keys(l).length ? Object.entries(l).map(([k, v]) => k + ':' + v).join(',') : '-');
     console.log(`sweep ${width}x${height} ${scheme}`);
     console.log('page'.padEnd(46) + 'figs bad  wAll wPro cons merr raw q/f proofs ovf tall / lint');
     for (const r of rows) {
       if (r.fatal) { console.log(r.page.padEnd(46) + 'FATAL ' + r.fatal); continue; }
-      console.log(r.page.padEnd(46) + String(r.figs).padStart(4) + String(r.bad.length).padStart(4) + String(r.wAll).padStart(7) + String(r.wPro).padStart(5) + String(r.cons).padStart(5) + String(r.merr).padStart(5) + String(r.raw).padStart(4) + ' ' + (r.q + '/' + r.f).padEnd(4) + (r.pn + '/' + r.pa).padEnd(7) + String(r.ovf).padStart(3) + ' ' + (r.tall.join(',') || '-') + ' / ' + lintText(r.lint));
+      console.log((r.schemeOk === false ? '!SCHEME ' : '') + r.page.padEnd(46) + String(r.figs).padStart(4) + String(r.bad.length).padStart(4) + String(r.wAll).padStart(7) + String(r.wPro).padStart(5) + String(r.cons).padStart(5) + String(r.merr).padStart(5) + String(r.raw).padStart(4) + ' ' + (r.q + '/' + r.f).padEnd(4) + (r.pn + '/' + r.pa).padEnd(7) + String(r.ovf).padStart(3) + ' ' + (r.tall.join(',') || '-') + ' / ' + lintText(r.lint));
     }
     for (const r of rows) {
       if (r.bad.length || r.detail.length) console.log('  ' + r.page + ': ' + (r.bad.length ? 'BAD ' + r.bad.join('; ') + ' || ' : '') + r.detail.join(' || '));

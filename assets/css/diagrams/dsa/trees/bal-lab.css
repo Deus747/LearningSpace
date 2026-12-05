@@ -1,0 +1,132 @@
+/*
+ * Diagram styles: dsa/trees balanced-tree figures.
+ * Prefix: bal-lab-. Colours come only from --lab-* and --ls-* tokens.
+ */
+
+.bal-lab-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.7rem 1rem;
+  align-items: start;
+}
+
+.bal-lab-panel {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+}
+
+.bal-lab-kicker {
+  margin: 0 0 0.25rem;
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.bal-lab-note {
+  margin: 0.3rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.79rem;
+  line-height: 1.45;
+}
+
+.bal-lab-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  align-items: flex-end;
+  margin: 0.4rem 0 0.2rem;
+}
+
+.bal-lab-readouts .lab-readout { margin: 0.15rem 0; }
+
+.bal-lab-case-label {
+  margin: 0.25rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--lab-fg);
+}
+
+.bal-lab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bal-lab-table th,
+.bal-lab-table td {
+  padding: 0.22rem 0.3rem;
+  border-bottom: 1px solid var(--lab-border);
+  text-align: center;
+}
+
+.bal-lab-table th {
+  color: var(--lab-muted);
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bal-lab-table td:first-child,
+.bal-lab-table th:first-child { text-align: left; }
+
+.bal-lab-table tr.is-bad td { color: var(--lab-error); font-weight: 700; }
+
+/* Red-black drawing. Colour is paired with the letter B or R in every node. */
+.bal-lab-rb-wrap { width: 100%; overflow-x: auto; }
+.bal-lab-rb-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.bal-lab-rb-node circle { stroke-width: 1.8; }
+.bal-lab-rb-node.is-black circle { fill: var(--lab-fg); stroke: var(--lab-fg); }
+.bal-lab-rb-node.is-black text.bal-lab-rb-key { fill: var(--lab-bg); }
+.bal-lab-rb-node.is-red circle { fill: var(--lab-error-fill); stroke: var(--lab-error); stroke-dasharray: 3 2; }
+.bal-lab-rb-node.is-red text.bal-lab-rb-key { fill: var(--lab-fg); }
+.bal-lab-rb-key { font-size: 12px; font-weight: 700; text-anchor: middle; }
+.bal-lab-rb-tag { font-size: 9px; font-weight: 700; text-anchor: middle; fill: var(--lab-fg); }
+.bal-lab-rb-edge { stroke: var(--lab-border); stroke-width: 1.4; fill: none; }
+.bal-lab-rb-edge.is-bad { stroke: var(--lab-error); stroke-width: 2.2; }
+
+.bal-lab-paths { display: flex; flex-direction: column; gap: 0.22rem; margin-top: 0.3rem; }
+.bal-lab-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.bal-lab-path .bal-lab-path-count {
+  margin-left: auto;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 999px;
+  color: var(--lab-muted);
+  font-weight: 700;
+}
+.bal-lab-path.is-bad { color: var(--lab-error); }
+.bal-lab-path.is-bad .bal-lab-path-count { border-color: var(--lab-error); color: var(--lab-error); }
+.bal-lab-mini { color: var(--lab-muted); font-size: 0.7rem; }
+
+.bal-lab-slider { margin: 0.15rem 0 0.35rem; }
+
+/* Each figure supplies its own semantic legend; hide TreeView's generic one. */
+.dsa-tree-canvas .lab-legend { display: none; }
+
+/* Active node labels: dark glyph with a light halo, as on the BST figures. */
+.ls-stage .lab-tree-node.role-active .lab-tree-node-label {
+  fill: var(--lab-bg);
+  stroke: var(--lab-fg);
+  stroke-width: 0.7px;
+  paint-order: stroke;
+}
+.ls-stage .lab-tree-node.role-candidate .lab-tree-node-label,
+.ls-stage .lab-tree-node.role-error .lab-tree-node-label {
+  fill: var(--lab-fg);
+  stroke: var(--lab-bg);
+  stroke-width: 0.8px;
+  paint-order: stroke;
+}

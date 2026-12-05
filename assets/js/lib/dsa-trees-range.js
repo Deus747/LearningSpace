@@ -14,9 +14,16 @@
  *   Lab.dsa.range.fenwickUpdate(tree, i, delta) -> mutates and returns tree
  *   Lab.dsa.range.traceFenwickPrefix(values, i) -> Frame[]
  *   Lab.dsa.range.traceFenwickUpdate(values, i, delta) -> Frame[]
+ *   Lab.dsa.range.traceBuild(values) -> Frame[]  (bottom-up build order)
+ *   Lab.dsa.range.traceLazy(values, l, r, delta, index) -> Frame[]
+ *       Applies +delta to [l, r) with pending tags, then reads a[index].
+ *   Lab.dsa.range.fenwickRanges(values) -> [{i, value, lowbit, lo, hi, parent, chain}]
+ *   Lab.dsa.range.comparisonCounts(values, l, r, index) -> operation counts
  *
  * Segment frames: {nodes, selected, current, visited, sum, done, message}.
  * Fenwick frames: {tree, i, bit, sum, visited, done, message}.
+ * Build frames: {nodes, computed, current, rootSum, done, message}.
+ * Lazy frames: {nodes, values, current, tags, phase, value, done, message}.
  */
 (function (root) {
   'use strict';
@@ -25,7 +32,7 @@
   const dsa = Lab.dsa = Lab.dsa || {};
 
   function makeSegment(a, lo, hi, id, parent) {
-    const node = {id: id, lo: lo, hi: hi, sum: 0, left: null, right: null, parent: parent};
+    const node = {id: id, lo: lo, hi: hi, sum: 0, lazy: 0, left: null, right: null, parent: parent};
     if (hi - lo === 1) {
       node.sum = a[lo];
       return node;
@@ -211,18 +218,196 @@
     return frames;
   }
 
+  function traceBuild(values) {
+    if (values.length === 0) {
+      return [{nodes: [], computed: [], current: null, rootSum: 0, done: true, message: 'The array is empty; there is no tree to build.'}];
+    }
+    const root = buildSegment(values);
+    const computed = new Set();
+    const masked = function () {
+      return segmentNodes(root).map(function (node) {
+        return computed.has(node.id) ? node : {id: node.id, label: '?', parent: node.parent, lo: node.lo, hi: node.hi, sum: 0};
+      });
+    };
+    const frames = [{nodes: masked(), computed: [], current: null, rootSum: 0, done: false,
+      message: 'Build bottom-up: every leaf copies one array value, then each internal node adds its two children.'}];
+    const visit = function (node) {
+      if (node === null) return;
+      visit(node.left);
+      visit(node.right);
+      computed.add(node.id);
+      frames.push({nodes: masked(), computed: Array.from(computed), current: node.id, rootSum: computed.has('root') ? root.sum : 0, done: false,
+        message: node.left === null
+          ? 'Leaf [' + node.lo + ', ' + node.hi + ') copies a[' + node.lo + '] = ' + node.sum + '.'
+          : 'Combine [' + node.lo + ', ' + node.hi + '): ' + node.left.sum + ' + ' + node.right.sum + ' = ' + node.sum + '.'});
+    };
+    visit(root);
+    const last = frames[frames.length - 1];
+    last.done = true;
+    last.message = 'Build complete: ' + computed.size + ' nodes, root sum ' + root.sum + '.';
+    return frames;
+  }
+
+  function lazyNodes(root) {
+    const out = [];
+    (function walk(node) {
+      if (node === null) return;
+      out.push({id: node.id, label: String(node.sum), parent: node.parent, lo: node.lo, hi: node.hi, sum: node.sum,
+        lazy: node.lazy, badge: node.lazy === 0 ? '' : 'tag +' + node.lazy});
+      walk(node.left);
+      walk(node.right);
+    })(root);
+    return out;
+  }
+
+  function lazyValues(node, pending) {
+    if (node === null) return [];
+    if (node.left === null) return [node.sum + pending];
+    const next = pending + node.lazy;
+    return lazyValues(node.left, next).concat(lazyValues(node.right, next));
+  }
+
+  function lazyTagCount(root) {
+    let count = 0;
+    (function walk(node) {
+      if (node === null) return;
+      if (node.lazy !== 0) count += 1;
+      walk(node.left);
+      walk(node.right);
+    })(root);
+    return count;
+  }
+
+  function traceLazy(values, l, r, delta, index) {
+    if (values.length === 0) throw new RangeError('a lazy trace needs at least one value');
+    if (!(0 <= l && l < r && r <= values.length)) throw new RangeError('range must satisfy 0 <= l < r <= n');
+    if (!(0 <= index && index < values.length)) throw new RangeError('index out of range');
+    const root = buildSegment(values);
+    let value = null;
+    const snap = function (current, message, phase, done) {
+      return {nodes: lazyNodes(root), values: lazyValues(root, 0), current: current, tags: lazyTagCount(root),
+        phase: phase, value: value, done: !!done, message: message};
+    };
+    const frames = [snap(null, 'Array before the update: ' + values.join(', ') + '. Every node has tag 0.', 'update', false)];
+    const push = function (node) {
+      if (node === null || node.lazy === 0) return false;
+      const d = node.lazy;
+      for (const child of [node.left, node.right]) {
+        child.sum += d * (child.hi - child.lo);
+        child.lazy += d;
+      }
+      node.lazy = 0;
+      return true;
+    };
+    const apply = function (node) {
+      if (node === null || r <= node.lo || node.hi <= l) return;
+      if (l <= node.lo && node.hi <= r) {
+        const length = node.hi - node.lo;
+        node.sum += delta * length;
+        node.lazy += delta;
+        frames.push(snap(node.id, 'Node [' + node.lo + ', ' + node.hi + ') lies inside [' + l + ', ' + r +
+          '): sum += ' + delta + '·' + length + ' = ' + (delta * length) + '; tag += ' + delta + '.', 'update', false));
+        return;
+      }
+      if (push(node)) {
+        frames.push(snap(node.id, 'Push the pending tag to both children before descending into [' + node.lo + ', ' + node.hi + ').', 'update', false));
+      }
+      apply(node.left);
+      apply(node.right);
+      node.sum = node.left.sum + node.right.sum;
+      frames.push(snap(node.id, 'Recompute [' + node.lo + ', ' + node.hi + ') from its children: ' + node.sum + '.', 'update', false));
+    };
+    apply(root);
+    frames.push(snap(null, 'Update finished: root sum ' + root.sum + ', ' + lazyTagCount(root) + ' pending tag' +
+      (lazyTagCount(root) === 1 ? '' : 's') + '. Now read a[' + index + '].', 'query', false));
+    let cursor = root;
+    while (cursor.left !== null) {
+      if (push(cursor)) {
+        frames.push(snap(cursor.id, 'Point query pushes the tag at [' + cursor.lo + ', ' + cursor.hi + ') to its children.', 'query', false));
+      }
+      cursor = index < cursor.left.hi ? cursor.left : cursor.right;
+    }
+    value = cursor.sum;
+    frames.push(snap(cursor.id, 'The leaf [' + index + ', ' + (index + 1) + ') holds ' + value + '.', 'query', true));
+    return frames;
+  }
+
+  function fenwickChain(i, n) {
+    const out = [];
+    let index = i;
+    while (index <= n && index > 0) {
+      out.push(index);
+      index += lowbit(index);
+    }
+    return out;
+  }
+
+  function fenwickRanges(values) {
+    const tree = buildFenwick(values);
+    const n = values.length;
+    return values.map(function (_, index) {
+      const i = index + 1;
+      const bit = lowbit(i);
+      return {
+        i: i, value: tree[i], lowbit: bit, lo: i - bit, hi: i,
+        parent: i + bit <= n ? i + bit : null, chain: fenwickChain(i, n)
+      };
+    });
+  }
+
+  function prefixSteps(i) {
+    let count = 0;
+    while (i > 0) {
+      count += 1;
+      i -= lowbit(i);
+    }
+    return count;
+  }
+
+  function comparisonCounts(values, l, r, index) {
+    const n = values.length;
+    if (!(0 <= l && l <= r && r <= n)) throw new RangeError('range must satisfy 0 <= l <= r <= n');
+    if (!(0 <= index && index < n)) throw new RangeError('index out of range');
+    const root = buildSegment(values);
+    let segmentUpdate = 0;
+    let cursor = root;
+    while (cursor !== null) {
+      segmentUpdate += 1;
+      if (cursor.left === null) break;
+      cursor = index < cursor.left.hi ? cursor.left : cursor.right;
+    }
+    const query = segmentQuery(values, l, r);
+    const tree = buildFenwick(values);
+    const fenwickUpdate = fenwickChain(index + 1, n).length;
+    return {
+      n: n, l: l, r: r, index: index,
+      segmentUpdate: segmentUpdate,
+      segmentQuery: query.comparisons,
+      segmentSelected: query.nodes.length,
+      fenwickUpdate: fenwickUpdate,
+      fenwickQuery: prefixSteps(r) + prefixSteps(l),
+      fenwickPrefixes: [prefixSteps(r), prefixSteps(l)],
+      prefixUpdate: n - index,
+      prefixQuery: 1
+    };
+  }
+
   dsa.range = {
     buildSegment: buildSegment,
     segmentNodes: segmentNodes,
     segmentQuery: segmentQuery,
     traceSegmentQuery: traceSegmentQuery,
     traceSegmentUpdate: traceSegmentUpdate,
+    traceBuild: traceBuild,
+    traceLazy: traceLazy,
     lowbit: lowbit,
     buildFenwick: buildFenwick,
     fenwickPrefix: fenwickPrefix,
     fenwickUpdate: fenwickUpdate,
     traceFenwickPrefix: traceFenwickPrefix,
-    traceFenwickUpdate: traceFenwickUpdate
+    traceFenwickUpdate: traceFenwickUpdate,
+    fenwickRanges: fenwickRanges,
+    comparisonCounts: comparisonCounts
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;

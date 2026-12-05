@@ -62,7 +62,7 @@
         return frame.nodes.map(function (node) {
           let role = 'default';
           if (node.id === frame.current) role = frame.done ? 'success' : 'candidate';
-          return {id: node.id, label: node.label, parent: node.parent, role: role, badge: 'bf=' + node.bf};
+          return {id: node.id, label: node.label, parent: node.parent, side: node.side, role: role, badge: 'bf=' + node.bf};
         });
       }
 

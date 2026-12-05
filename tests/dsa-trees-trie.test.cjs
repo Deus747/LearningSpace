@@ -97,3 +97,82 @@ test('every node id is unique and the root has no parent', () => {
     if (node.parent !== null) assert.ok(nodes.some((other) => other.id === node.parent));
   }
 });
+
+test('compression preserves the stored words and contracts only long paths', () => {
+  const nodes = T.compressed(WORDS);
+  assert.equal(nodes.length, 7);
+  assert.equal(nodes.filter((node) => node.terminal).length, 5);
+  assert.deepEqual(nodes.map((node) => node.label).sort(), ['•', 'ca', 'do', 'g', 'r', 't', 't'].sort());
+  const frames = T.traceCompress(WORDS);
+  assert.deepEqual(frames.map((frame) => frame.count), [9, 8, 7, 7]);
+  assert.equal(frames[frames.length - 1].done, true);
+  assert.equal(frames[frames.length - 1].terminals, 5);
+  for (const frame of frames) {
+    assert.equal(frame.edges, frame.count - 1);
+    assert.ok(frame.nodes.every((node) => node.parent === null || frame.nodes.some((other) => other.id === node.parent)));
+  }
+});
+
+test('autocomplete ranks by weight then lexicographically', () => {
+  const weights = {car: 5, cart: 3, cat: 9, dog: 4, do: 1};
+  assert.deepEqual(T.autocomplete(WORDS, weights, 'ca'), [
+    {word: 'cat', weight: 9},
+    {word: 'car', weight: 5},
+    {word: 'cart', weight: 3}
+  ]);
+  assert.deepEqual(T.autocomplete(WORDS, weights, 'do'), [
+    {word: 'dog', weight: 4},
+    {word: 'do', weight: 1}
+  ]);
+  assert.deepEqual(T.autocomplete(WORDS, weights, 'z'), []);
+  const frames = T.traceAutocomplete(WORDS, weights, 'ca');
+  const last = frames[frames.length - 1];
+  assert.equal(last.results[0].word, 'cat');
+  assert.deepEqual(last.subtree.sort(), ['ca', 'car', 'cart', 'cat']);
+});
+
+test('deletion prunes dead chains only in prune mode', () => {
+  const pruned = T.traceDelete(WORDS, 'cat', true);
+  assert.equal(pruned[0].nodes.length, 9);
+  assert.equal(pruned[pruned.length - 1].nodes.length, 8);
+  assert.equal(pruned[pruned.length - 1].pruned, 1);
+  assert.deepEqual(pruned[pruned.length - 1].dead, []);
+  const unpruned = T.traceDelete(WORDS, 'cat', false);
+  assert.equal(unpruned[unpruned.length - 1].nodes.length, 9);
+  assert.deepEqual(unpruned[unpruned.length - 1].dead, ['cat']);
+  const prefixWord = T.traceDelete(WORDS, 'car', true);
+  assert.equal(prefixWord[prefixWord.length - 1].nodes.length, 9);
+  assert.equal(prefixWord[prefixWord.length - 1].pruned, 0);
+  const absent = T.traceDelete(WORDS, 'zebra', true);
+  assert.equal(absent.length, 1);
+  assert.equal(absent[0].done, true);
+});
+
+test('prefix scan counts match the traced trie path and a char-by-char scan', () => {
+  const ca = T.prefixScanCost(WORDS, 'ca');
+  assert.equal(ca.trieComparisons, 2);
+  assert.equal(ca.trieVisits, 6);
+  assert.equal(ca.hashComparisons, 8);
+  assert.equal(ca.matched, 3);
+  assert.deepEqual(ca.perWord.map((row) => row.comparisons), [2, 2, 2, 1, 1]);
+  const doScan = T.prefixScanCost(WORDS, 'do');
+  assert.equal(doScan.trieComparisons, 2);
+  assert.equal(doScan.trieVisits, 4);
+  assert.equal(doScan.hashComparisons, 7);
+  const absent = T.prefixScanCost(WORDS, 'xy');
+  assert.equal(absent.trieVisits, 2);
+  assert.equal(absent.hashComparisons, 5);
+  assert.equal(absent.matched, 0);
+});
+
+test('cost series charges one node per new character and compresses prefixes', () => {
+  const words = ['car', 'cart', 'cat', 'care', 'cargo', 'dog', 'do', 'dot'];
+  const series = T.costSeries(words);
+  assert.deepEqual(series.map((point) => point.trieNodes), [4, 5, 6, 7, 9, 12, 12, 13]);
+  assert.deepEqual(series.map((point) => point.characters), [3, 7, 10, 14, 19, 22, 24, 27]);
+  assert.deepEqual(series.map((point) => point.compressedNodes), [2, 3, 5, 6, 7, 8, 9, 10]);
+  for (const point of series) {
+    assert.ok(point.compressedNodes <= point.trieNodes);
+    assert.ok(point.trieNodes <= point.characters + 1);
+  }
+});
