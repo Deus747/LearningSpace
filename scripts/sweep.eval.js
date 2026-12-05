@@ -136,7 +136,11 @@ async function sweep(opts) {
 
         const lint = await within(tab.evaluate(lintSrc), 60000, 'lint');
         row.lint = lint.summary;
-        row.detail = lint.issues.slice(0, 4).map((x) => x.kind + ' | ' + x.where + ' | ' + x.detail);
+        // detail: the first findings; `detailKinds` (array of lint kinds) keeps only those kinds, `detailCount` (default 4) sets how many.
+        row.detail = lint.issues
+          .filter((x) => !opts.detailKinds || opts.detailKinds.includes(x.kind))
+          .slice(0, opts.detailCount || 4)
+          .map((x) => x.kind + ' | ' + x.where + ' | ' + x.detail);
 
         const e = await tab.errors();
         if (e.entries.length < seenErrors) seenErrors = 0;

@@ -105,11 +105,10 @@
   min-width: 4.4rem;
 }
 
-/* Keep preset groups on one line; they scroll inside the stage instead of
-   wrapping into a ragged block at 390px. */
+/* Preset groups wrap (the ui.css default) so that every option stays reachable at 390px; a single scrolling line hides
+   the last options past the edge of the stage. */
 .lab .ui-seg {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
   max-width: 100%;
 }
 @media (max-width: 520px) {

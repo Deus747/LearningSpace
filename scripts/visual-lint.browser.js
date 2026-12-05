@@ -84,14 +84,21 @@
    */
   function underlyingFill(text) {
     const shapes = /^(circle|rect|ellipse|polygon|path)$/;
+    const tb = text.getBoundingClientRect();
+    const cx = tb.left + tb.width / 2;
+    const cy = tb.top + tb.height / 2;
     for (let s = text.previousElementSibling; s; s = s.previousElementSibling) {
       if (!shapes.test(s.tagName.toLowerCase())) continue;
       const st = getComputedStyle(s);
       if (!st.fill || st.fill === 'none') continue;
+      // A previous sibling is only "under" the text when the text actually lies over it (axis labels share a parent with plot regions).
+      const sb = s.getBoundingClientRect();
+      if (cx < sb.left || cx > sb.right || cy < sb.top || cy > sb.bottom) continue;
       if (/^url\(/.test(st.fill)) return 'unknown';
       const c = rgba(st.fill);
       const op = parseFloat(st.fillOpacity);
-      const a = c.a * (Number.isNaN(op) ? 1 : op);
+      const eo = parseFloat(st.opacity);   // element opacity composes with fill-opacity (regions are often drawn with opacity: 0.2)
+      const a = c.a * (Number.isNaN(op) ? 1 : op) * (Number.isNaN(eo) ? 1 : eo);
       if (a > 0.05) return {r: c.r, g: c.g, b: c.b, a: a};
     }
     return null;

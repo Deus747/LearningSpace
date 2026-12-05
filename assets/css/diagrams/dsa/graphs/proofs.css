@@ -125,6 +125,7 @@
 .dsa-graphs-proofs-managed-legend .lab-controls .ui-check { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .dsa-graphs-proofs-managed-legend .lab-controls .ui-check select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
 
-/* Node labels use the foreground colour in both schemes; active keeps white on blue. */
+/* Node labels use the foreground colour in both schemes; an active node takes the surface colour, which reads on the
+   light blue of the dark scheme (7.5:1) and on the dark blue of the light scheme (5.2:1). */
 .dsa-graphs-proofs-managed-legend .lab-graph-node-label { fill: var(--lab-fg); stroke: none; }
-.dsa-graphs-proofs-managed-legend .lab-graph-node.role-active .lab-graph-node-label { fill: #ffffff; stroke: var(--lab-active); stroke-width: 0.6px; paint-order: stroke; }
+.dsa-graphs-proofs-managed-legend .lab-graph-node.role-active .lab-graph-node-label { fill: var(--lab-bg); stroke: none; }

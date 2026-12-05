@@ -209,7 +209,12 @@
   margin: 0;
 }
 .dsa-arr-wide-input {
-  min-width: 16rem;
+  min-width: min(16rem, 100%);
+  max-width: 100%;
+}
+/* The caption and the input sit side by side in the label; wrap so that the input drops under its caption in a narrow stage. */
+.lab .ui-check {
+  flex-wrap: wrap;
   max-width: 100%;
 }
 
@@ -288,7 +293,7 @@
 }
 
 .dsa-arr-wide-input {
-  width: 24rem;
+  width: min(24rem, 100%);
   max-width: 100%;
 }
 .dsa-arr-span {
