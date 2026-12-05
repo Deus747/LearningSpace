@@ -86,11 +86,20 @@ function main(argv) {
     for (const b of extractBlocks(fs.readFileSync(file, 'utf8'))) {
       blocks += 1;
       const r = runBlock(python, b.code);
-      if (!r.ok) failures.push(`${rel}:${b.line}\n${r.message.split('\n').map((l) => '    ' + l).join('\n')}`);
+      if (!r.ok) {
+        failures.push(`${rel}:${b.line}\n${r.message.split('\n').map((l) => '    ' + l).join('\n')}`);
+        // On GitHub Actions an ::error annotation is shown on the run page and is readable without access to the raw log.
+        if (process.env.GITHUB_ACTIONS) {
+          const text = r.message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+          console.log(`::error file=${rel},line=${b.line},title=Python block failed::${text}`);
+        }
+      }
     }
   }
+  const version = spawnSync(python, ['--version'], {encoding: 'utf8'});
+  const versionText = ((version.stdout || '') + (version.stderr || '')).trim();
   if (failures.length) {
-    console.error(`check-python: ${failures.length} of ${blocks} block(s) failed`);
+    console.error(`check-python: ${failures.length} of ${blocks} block(s) failed (${python}, ${versionText})`);
     for (const f of failures) console.error('  - ' + f);
     return 1;
   }
