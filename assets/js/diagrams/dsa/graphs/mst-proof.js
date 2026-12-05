@@ -87,7 +87,14 @@
             el('thead', {}, el('tr', {}, el('th', {text: 'edge (sorted)'}), el('th', {text: 'weight'}), el('th', {text: 'decision'}))),
             el('tbody', {}, rows)));
         }
-        stage.append(readouts, host, el('p', {class: 'dsa-graphs-proofs-note', text: 'Edges are scanned in nondecreasing weight; accepted edges join two components and rejected edges close a cycle.'}), stepperHost);
+        stage.append(readouts, host, el('p', {class: 'dsa-graphs-proofs-note', text: 'Edges are scanned in nondecreasing weight; accepted edges join two components and rejected edges close a cycle.'}),
+          Lab.legend([
+            {role: 'success', label: 'accepted: the edge joins two components', glyph: '✓'},
+            {role: 'error', label: 'rejected: both ends are already connected', glyph: '✗'},
+            {role: 'active', label: 'edge the scan is testing', glyph: '▶'},
+            {role: 'inactive', label: 'not yet scanned', glyph: '·'}
+          ]),
+          stepperHost);
         stepper = Lab.Stepper(stepperHost, {
           frames: frames,
           render: render,

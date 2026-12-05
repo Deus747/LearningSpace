@@ -121,7 +121,8 @@
         const readActual = Lab.readout({label: 'Total reference writes', value: '15', tone: 'active'});
         const readCopies = Lab.readout({label: 'Copied references', value: '7', tone: 'candidate'});
         const readBalance = Lab.readout({label: 'Credit balance', value: '9', tone: 'success'});
-        const plot = new Lab.BarChart(plotHost, {height: 220});
+        const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+        const plot = new Lab.BarChart(plotHost, {height: 190});
 
         function update() {
           const m = mSlider.getValue();
@@ -149,6 +150,8 @@
           readActual.set(String(ledger.actual), 'active');
           readCopies.set(String(ledger.copies), 'candidate');
           readBalance.set(String(ledger.finalBalance), ledger.finalBalance >= 0 ? 'success' : 'error');
+          status.textContent = 'm = ' + m + ': ' + ledger.actual + ' reference writes in total, ' + ledger.copies +
+            ' references copied by resizes, and a final credit balance of ' + ledger.finalBalance + '.';
         }
 
         host.append(
@@ -156,6 +159,7 @@
           el('div', {class: 'dsa-bc-readout'}, readActual.root, readCopies.root, readBalance.root),
           plotHost,
           ledgerHost,
+          status,
           Lab.legend([
             {role: 'active', label: 'append with no copy', glyph: '●'},
             {role: 'candidate', label: 'append that reallocates', glyph: '▣'},
@@ -216,6 +220,7 @@
         const readHash = Lab.readout({label: 'hash(key)', value: 'defined', tone: 'success'});
         const readDict = Lab.readout({label: 'dict key', value: 'accepted', tone: 'success'});
         const readSet = Lab.readout({label: 'set member', value: 'accepted', tone: 'success'});
+        const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
 
         function draw() {
           const key = C.keyAdmission(select.value);
@@ -232,6 +237,9 @@
           readHash.set(key.hashable ? 'defined' : 'TypeError', key.hashable ? 'success' : 'error');
           readDict.set(key.hashable ? 'accepted' : 'rejected', key.hashable ? 'success' : 'error');
           readSet.set(key.hashable ? 'accepted' : 'rejected', key.hashable ? 'success' : 'error');
+          status.textContent = key.hashable
+            ? key.label + ' is hashable: ' + key.reason + ', so the dict and the set accept it and it occupies bucket 1.'
+            : key.label + ' is not hashable: ' + key.reason + ', so hash(key) raises TypeError and the dict and the set reject it.';
         }
 
         select.addEventListener('change', draw);
@@ -241,6 +249,7 @@
           verdict,
           table,
           el('div', {class: 'dsa-bc-readout'}, readHash.root, readDict.root, readSet.root),
+          status,
           Lab.legend([
             {role: 'success', label: 'hashable and admitted', glyph: '✓'},
             {role: 'error', label: 'not hashable', glyph: '✗'}

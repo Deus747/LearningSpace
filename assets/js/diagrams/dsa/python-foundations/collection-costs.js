@@ -48,7 +48,7 @@
       const readListSlope = Lab.readout({label: 'Fitted list exponent', value: '—', tone: 'candidate'});
       const readDequeSlope = Lab.readout({label: 'Fitted deque exponent', value: '—', tone: 'extra'});
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const plot = new Lab.LinePlot(plotHost, {height: 300, legend: true});
+      const plot = new Lab.LinePlot(plotHost, {height: 260, legend: true});
 
       const presetButtons = el('div', {class: 'ui-controls'},
         [64, 128, 256, 512].map(function (value) {
@@ -64,7 +64,7 @@
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-cost-workload', text: 'Workload'}), workSelect),
           nSlider.root, logLabel),
         presetButtons,
-        el('div', {class: 'lab-grid'}, readMoves.root, readListSlope.root, readDequeSlope.root),
+        el('div', {class: 'lab-grid', style: {gridTemplateColumns: 'repeat(auto-fit, minmax(10rem, 1fr))'}}, readMoves.root, readListSlope.root, readDequeSlope.root),
         plotHost,
         el('h4', {class: 'ui-col-title', text: 'Capacity changes (list append model)'}),
         stripHost,

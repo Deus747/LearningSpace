@@ -93,7 +93,7 @@
           Object.keys(dags).forEach(function (k) {
             bars.append(el('div', {class: 'dsa-graphs-proofs-bar-row'},
               el('span', {text: dags[k].name}),
-              el('span', {class: 'dsa-graphs-proofs-bar', style: {display: 'block'}}, el('span', {class: 'dsa-graphs-proofs-bar', style: {display: 'block', width: (100 * counts[k] / max) + '%', background: k === key ? 'var(--lab-active)' : 'var(--lab-active-fill)', border: '1px solid var(--lab-active)'}})),
+              el('span', {class: 'dsa-graphs-proofs-bar', style: {display: 'block'}}, el('span', {class: 'dsa-graphs-proofs-bar', style: {display: 'block', width: (100 * counts[k] / max) + '%', background: k === key ? 'var(--lab-active)' : 'var(--lab-inactive-fill)', border: '1px solid ' + (k === key ? 'var(--lab-active)' : 'var(--lab-inactive)')}})),
               el('span', {class: 'dsa-graphs-proofs-bar-val', text: String(counts[k])})
             ));
           });
@@ -104,7 +104,10 @@
         }
         select.addEventListener('change', function () { key = select.value; render(); });
         controls.append(el('label', {class: 'ui-check'}, 'DAG', select));
-        stage.append(controls, bars, status, note);
+        stage.append(controls, bars, status, note, Lab.legend([
+          {role: 'active', label: 'selected DAG: exact count', glyph: '■'},
+          {role: 'inactive', label: 'other DAGs on the same count scale', glyph: '□'}
+        ]));
         render();
         return {update: render};
       }

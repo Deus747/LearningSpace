@@ -1,0 +1,32 @@
+/*
+ * Diagram styles: dsa/analysis/witness-rows.
+ * Prefix: dsa-wrows-. Tokens only.
+ */
+
+.dsa-wrows-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+}
+
+.dsa-wrows-table th,
+.dsa-wrows-table td {
+  padding: 0.24rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid var(--lab-border);
+  white-space: nowrap;
+}
+
+.dsa-wrows-table th:first-child,
+.dsa-wrows-table td:first-child { text-align: left; }
+
+.dsa-wrows-table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--lab-muted);
+}
+
+.dsa-wrows-table td:last-child { text-align: left; }

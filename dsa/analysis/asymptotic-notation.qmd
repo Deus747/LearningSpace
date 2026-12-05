@@ -277,24 +277,45 @@ For the cubic bound, $f(n)\le n^3$ fails at $n=4$ ($70>64$) and holds from $n=5$
 **Dropping constants that set the threshold.** $1000n=O(n)$ and $n=O(1000n)$ are both true, but for $n<1000$ the constant dominates. Asymptotic notation says nothing about a fixed range; a threshold $n_0$ is part of the witness.
 :::
 
-A bound is a claim with witnesses, and the witnesses can be searched. [](#fig-witness) plots $f$ against the envelope $c\,g$ for chosen functions and constants, and lists the exact rows from $n_0$ to $16$.
+A bound is a claim with witnesses, and the witnesses can be searched. [](#fig-witness) plots $f$ against the envelope $c\,g$ for chosen functions and constants; [](#fig-witness-rows) records the exact values row by row and decides the witness.
 
-:::: {.diagram #fig-witness module="dsa/analysis/witness-explorer" title="Witness search for f(n) ≤ c·g(n)" height="640"}
-Choose $f$, $g$, the constant $c$ and the starting index $n_0$. The plot shows $f$ and the envelope $c\,g$ on linear or log-log axes; the table gives exact values for the first eight rows and marks each row as holding or failing. The readouts report whether the claim is witnessed on the range and the first $n$ from which every later row holds. The initial state is $f=3n+5$, $g=n$, $c=4$, $n_0=1$, where the first four rows fail.
+:::: {.diagram #fig-witness module="dsa/analysis/witness-explorer" title="f against the envelope c·g" height="560"}
+Choose $f$, $g$ and the constant $c$. The blue curve is $f(n)$ and the dashed amber curve is $c\,g(n)$, its name in the legend; the readouts report whether every $n$ from $1$ to $16$ satisfies $f\le c\,g$ and the first $n$ from which every later row holds. The initial state is $f=3n+5$, $g=n$, $c=4$ on log-log axes.
 
 ::: {.fallback}
-Default $f(n)=3n+5$, $g(n)=n$, $c=4$, $n_0=1$. Rows $n=1,2,3,4$ fail ($8>4$, $11>8$, $14>12$, $17>16$); row $n=5$ holds with equality ($20\le20$), and every later row holds because $3n+5\le4n$ for $n\ge5$. The claim is not witnessed from $n_0=1$; the first $n$ from which every later row holds is $5$. Ticking `All rows` shows all sixteen.
+Default $f(n)=3n+5$, $g(n)=n$, $c=4$: the blue curve lies above the dashed envelope for $n=1,2,3,4$ ($8>4$, $11>8$, $14>12$, $17>16$) and meets it at $n=5$ ($20=20$); it stays below for every later $n$. The readouts report witnessed `No` and first holding $n$ `5`. Setting $c=8$ puts the envelope above $f$ at every plotted $n$.
 :::
 ::::
 
-Reading the figure, red rows are failures of the inequality and green rows are successes; the claimed witness requires every row from $n_0$ onward to be green, not merely the last. The table's cutoff is a display choice, marked by the line under it, and `All rows` removes the cutoff. The readout "First n with all later rows holding" is the smallest threshold that works on the sampled range, which is the witness's $n_0$ when the claim is true.
+Reading the figure, every point where the blue curve is above the dashed envelope is a failure of $f(n)\le c\,g(n)$; the crossing in the default state is at $n=5$, and on log-log axes the curves are straightened but keep the same crossing because the axis transform is monotone. The exact values behind the crossing are in [](#fig-witness-rows).
 
 ::: {.remark title="Experiments"}
 | Do | Observe | Why |
 |:--|:--|:--|
-| Keep the default preset | Rows `1..4` red, row `5` green; first holding n `5`; witnessed `No` | The claim with $n_0=1$ fails at $n=1$, while the inequality holds from 5 |
-| Press the `3n + 5 ≤ 4n` preset, then set `n₀ = 5` | Witnessed `Yes`; every row is green | From $n=5$, `3n+5 ≤ 4n` holds for every listed n |
-| Toggle `Log-log axes` | The two curves become straighter; the crossing at `n=5` remains | The inequality is unchanged by a monotone axis transform |
+| Keep the default preset | The blue curve is above the envelope for $n\le4$ and meets it at $n=5$; witnessed `No`; first holding n `5` | $8>4$, $11>8$, $14>12$, $17>16$, and $20=20$ |
+| Press the `n² ≤ 4n` preset | The blue curve stays above the envelope from $n=5$ to $16$; witnessed `No`; first holding n `none in range` | $n^2>4n$ for every $n\ge5$, so the claim is false beyond the first four points |
+| Set `c = 8` with the default functions | The dashed envelope moves above the blue curve at every $n$; witnessed `Yes`; first holding n `1` | $3n+5\le8n$ at every $n\ge1$ |
+| Toggle `Log-log axes` | Both curves straighten; the crossing at $n=5$ remains | A monotone axis transform preserves the inequality |
+:::
+
+The same claim is a finite ledger. [](#fig-witness-rows) lists $f(n)$, $g(n)$ and $c\,g(n)$ for each $n$ from the chosen $n_0$ and marks every row as holding or failing.
+
+:::: {.diagram #fig-witness-rows module="dsa/analysis/witness-rows" title="Exact rows behind the witness" height="480"}
+One row per $n$ from $n_0$ to $16$ with $f(n)$, $g(n)$, $c\,g(n)$ and the test. Red rows fail the inequality and green rows hold it, each with a glyph in the test column; the readouts give the verdict, the first $n$ from which every later row holds and the number of rows checked. The initial state is $f=3n+5$, $g=n$, $c=4$, $n_0=1$, and the display stops after eight rows.
+
+::: {.fallback}
+Default $f(n)=3n+5$, $g(n)=n$, $c=4$, $n_0=1$: rows $n=1,2,3,4$ fail ($8>4$, $11>8$, $14>12$, $17>16$); row $n=5$ holds with equality ($20\le20$) and every later row holds because $3n+5\le4n$ for $n\ge5$. The verdict is `No`, the first $n$ from which every later row holds is `5`, and eight rows are checked; ticking `All rows` shows all sixteen.
+:::
+::::
+
+Reading the table, red rows are exactly the failures of the inequality and green rows are successes; the claimed witness requires every row from $n_0$ onward to be green, not merely the last. The cutoff after eight rows is a display choice marked by the note under the table, and `All rows` removes it. The readout "First n with all later rows holding" is the smallest threshold that works on the sampled range, which is the witness's $n_0$ when the claim is true; the plot in [](#fig-witness) shows the same crossing geometrically.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default state | Rows `1..4` red, row `5` green; first holding n `5`; witnessed `No` | The claim with $n_0=1$ fails at $n=1$, while the inequality holds from 5 |
+| Set `n₀ = 5` | Witnessed `Yes`; every row is green; rows checked `12` | From $n=5$, `3n+5 ≤ 4n` holds for every listed n |
+| Set `c = 8` | Every row is green; witnessed `Yes`; first holding n `1` | $3n+5\le8n$ at every $n\ge1$ |
 | Tick `All rows` | Sixteen rows appear; the first failing rows and the crossover are unchanged | The extra rows are display, not new evidence |
 :::
 

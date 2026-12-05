@@ -121,6 +121,10 @@
 /* The page supplies a semantic legend; hide GraphView's generic one inside these stages. */
 .dsa-graphs-proofs-managed-legend .lab-graph-view .lab-viz-legend { display: none; }
 
+/* Narrow stages: a labelled select wraps instead of pushing past the stage edge. */
+.dsa-graphs-proofs-managed-legend .lab-controls .ui-check { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.dsa-graphs-proofs-managed-legend .lab-controls .ui-check select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+
 /* Node labels use the foreground colour in both schemes; active keeps white on blue. */
 .dsa-graphs-proofs-managed-legend .lab-graph-node-label { fill: var(--lab-fg); stroke: none; }
 .dsa-graphs-proofs-managed-legend .lab-graph-node.role-active .lab-graph-node-label { fill: #ffffff; stroke: var(--lab-active); stroke-width: 0.6px; paint-order: stroke; }

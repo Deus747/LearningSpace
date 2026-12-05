@@ -1,6 +1,6 @@
 .dsa-bc-note { margin: 0; font-size: 0.88rem; color: var(--lab-ink-soft); line-height: 1.45; }
 .dsa-bc-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-.dsa-bc-table th, .dsa-bc-table td { padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--lab-line); text-align: left; vertical-align: top; }
+.dsa-bc-table th, .dsa-bc-table td { padding: 0.32rem 0.55rem; border-bottom: 1px solid var(--lab-line); text-align: left; vertical-align: top; }
 .dsa-bc-table th { font-size: 0.66rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lab-ink-soft); }
 .dsa-bc-table tr.is-selected { background: var(--lab-surface-2); }
 .dsa-bc-table tr.is-resized { background: color-mix(in srgb, var(--lab-candidate) 10%, transparent); }
