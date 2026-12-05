@@ -198,10 +198,10 @@
 }
 
 .lab-tree-node.role-active .lab-tree-node-label {
-  fill: #ffffff;
-  stroke: var(--lab-bg, #0f172a);
-  stroke-width: 0.6px;
-  paint-order: stroke;
+  /* The label sits on --lab-active, which is a light blue in the dark scheme and a dark blue in the light scheme, so the
+     glyph takes the surface colour: dark on the light blue, light on the dark blue (both at least 4.5:1). */
+  fill: var(--lab-bg, #ffffff);
+  stroke: none;
 }
 
 .lab-tree-node.role-candidate .lab-tree-node-circle {
@@ -312,10 +312,8 @@
 }
 
 .lab-graph-node.role-active .lab-graph-node-label {
-  fill: #ffffff;
-  stroke: var(--lab-bg, #0f172a);
-  stroke-width: 0.6px;
-  paint-order: stroke;
+  fill: var(--lab-bg, #ffffff);
+  stroke: none;
 }
 
 .lab-graph-node.role-candidate .lab-graph-node-circle {

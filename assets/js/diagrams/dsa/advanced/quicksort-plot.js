@@ -17,8 +17,8 @@
       let frames = [];
       let plot = null;
       const cells = el('div', {class: 'dsa-adv-cells'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const compOut = Lab.readout({label: 'Comparisons', value: '0', tone: 'active'});
+      const status = el('p', {class: 'dsa-adv-note', role: 'status', 'aria-live': 'polite'});
+      const compOut = Lab.readout({label: 'Comparisons so far', value: '0', tone: 'active'});
       const expectedOut = Lab.readout({label: 'Expected', value: '', tone: 'success'});
       const formula = el('p', {class: 'dsa-adv-formula'});
       const plotHost = el('div', {class: 'dsa-adv-panel'});
@@ -63,7 +63,7 @@
         plot.update({
           series: [
             {name: 'derived expectation', points: curve, role: 'success', dashed: true},
-            {name: 'this run', points: [[n, frame.comparisons]], role: 'active', markers: true}
+            {name: 'this run', points: [[n, frames[frames.length - 1].comparisons]], role: 'active', markers: true}
           ],
           xLabel: 'n', yLabel: 'comparisons',
           xDomain: [0, 25], yDomain: [0, Math.max(20, R.expectedComparisons(24) * 1.15)],
@@ -93,7 +93,7 @@
         el('div', {class: 'ui-controls'}, el('label', {class: 'ui-check'}, 'n ', nInput), seedSeg.root, presets),
         el('div', {class: 'dsa-adv-stage'},
           el('div', {class: 'dsa-adv-panel'}, el('h4', {text: 'Array'}), cells,
-            el('div', {class: 'dsa-adv-row'}, compOut.root, expectedOut.root), formula),
+            el('div', {class: 'dsa-adv-readouts'}, compOut.root, expectedOut.root), formula),
           plotHost),
         stepHost, status,
         Lab.legend([

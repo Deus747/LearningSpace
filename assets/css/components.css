@@ -76,7 +76,7 @@ a.ls-chip:hover { border-color: var(--ls-border-strong); background: var(--ls-su
 
 .ls-meta-label {
   min-width: 7.2rem;
-  color: var(--ls-faint);
+  color: var(--ls-muted);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.11em;

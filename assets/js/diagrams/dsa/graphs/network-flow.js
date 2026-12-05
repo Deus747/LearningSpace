@@ -14,8 +14,8 @@
       const G = Lab.dsa.graphs;
       const el = Lab.el;
       const presets = {
-        four: {name: 'Four-layer network (max flow 23)', n: 6, s: 0, t: 5, edges: G.PRESETS.flow.edges, positions: G.PRESETS.flow.positions},
-        two: {name: 'Two disjoint paths (max flow 4)', n: 4, s: 0, t: 3, edges: [[0, 1, 3], [0, 2, 2], [1, 3, 2], [2, 3, 3]], positions: G.circlePositions(4, {width: 480, height: 280})}
+        four: {name: 'Four-layer (23)', n: 6, s: 0, t: 5, edges: G.PRESETS.flow.edges, positions: G.PRESETS.flow.positions},
+        two: {name: 'Two paths (4)', n: 4, s: 0, t: 3, edges: [[0, 1, 3], [0, 2, 2], [1, 3, 2], [2, 3, 3]], positions: G.circlePositions(4, {width: 480, height: 280})}
       };
       let presetKey = 'four';
       let frames = [];
@@ -50,6 +50,68 @@
         return body;
       }
 
+      /**
+       * GraphView puts every edge's weight at the segment midpoint, so the two
+       * arcs of an antiparallel pair (1→2 and 2→1) print one label on top of
+       * the other. Move each label a third of the way towards its own source;
+       * the pair then sits at two distinct points on the same line, and no
+       * other label is touched.
+       */
+      function spreadCoincidentLabels(view, edges) {
+        if (!view || !view.parts || !view.parts.svg) return;
+        const svg = view.parts.svg;
+        const texts = Array.from(svg.querySelectorAll('text.lab-graph-weight'));
+        const boxes = Array.from(svg.querySelectorAll('rect.lab-graph-weight-bg'));
+        const weighted = edges.filter(function (e) { return e.weight !== undefined && e.weight !== null && String(e.weight) !== ''; });
+        const positions = {};
+        for (const group of svg.querySelectorAll('.lab-graph-node')) {
+          const match = /translate\(\s*(-?[\d.]+)[,\s]+(-?[\d.]+)\s*\)/.exec(group.getAttribute('transform') || '');
+          if (match) positions[group.getAttribute('data-id')] = {x: Number(match[1]), y: Number(match[2])};
+        }
+        function place(index, t) {
+          const e = weighted[index];
+          const a = positions[String(e.from)];
+          const b = positions[String(e.to)];
+          const text = texts[index];
+          const box = boxes[index];
+          if (!a || !b || !text || !box) return;
+          const x = a.x + (b.x - a.x) * t;
+          const y = a.y + (b.y - a.y) * t;
+          text.setAttribute('x', String(x));
+          text.setAttribute('y', String(y));
+          const width = Number(box.getAttribute('width')) || 18;
+          box.setAttribute('x', String(x - width / 2));
+          box.setAttribute('y', String(y - 10));
+        }
+        const handled = new Set();
+        weighted.forEach(function (e, i) {
+          const reverse = weighted.findIndex(function (f) { return f.from === e.to && f.to === e.from; });
+          if (reverse <= i) return;
+          place(i, 0.37);
+          place(reverse, 0.37);
+          handled.add(i);
+          handled.add(reverse);
+        });
+        // Crossing arcs can share an exact midpoint (0→4 and 1→3 in the
+        // matching figure); fan those labels apart along their own segments.
+        const groups = new Map();
+        weighted.forEach(function (e, i) {
+          if (handled.has(i)) return;
+          const a = positions[String(e.from)];
+          const b = positions[String(e.to)];
+          if (!a || !b) return;
+          const key = Math.round((a.x + b.x) / 2) + ',' + Math.round((a.y + b.y) / 2);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(i);
+        });
+        groups.forEach(function (items) {
+          if (items.length < 2) return;
+          items.forEach(function (i, k) {
+            place(i, 0.5 + (k - (items.length - 1) / 2) * 0.28);
+          });
+        });
+      }
+
       function render(frame) {
         graphView.update({nodes: frame.nodes, edges: frame.edges, directed: true, caption: frame.status});
         flowOut.textContent = 'Flow = ' + frame.flow + (frame.bottleneck === null ? '' : '; bottleneck = ' + frame.bottleneck);
@@ -75,6 +137,11 @@
       const stepperHost = el('div', {class: 'dsa-graphs-flow-stepper'});
       stage.append(controls, graphHost, flowOut, pathOut, tableHost, legend, stepperHost);
       graphView = new Lab.GraphView(graphHost, {width: 560, height: 260, directed: true, nodeRadius: 17});
+      const updateGraph = graphView.update.bind(graphView);
+      graphView.update = function (state) {
+        updateGraph(state);
+        spreadCoincidentLabels(graphView, (state && state.edges) || []);
+      };
       rebuild();
 
       return {

@@ -18,7 +18,7 @@
       const streamCells = el('div', {class: 'dsa-adv-cells'});
       const reservoirRow = el('div', {class: 'dsa-adv-row'});
       const table = el('table', {class: 'dsa-adv-table'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+      const status = el('p', {class: 'dsa-adv-note', role: 'status', 'aria-live': 'polite'});
       const replOut = Lab.readout({label: 'Replacements', value: '0', tone: 'candidate'});
       const expectedOut = Lab.readout({label: 'k / n', value: '', tone: 'success'});
       const formula = el('p', {class: 'dsa-adv-formula'});
@@ -64,7 +64,6 @@
         formula.textContent = 'After i items, each item is in the reservoir with probability k/i; after n items this is k/n = ' +
           k + '/' + n + '.';
         drawTable();
-        streamCells.replaceChildren();
         status.textContent = 'Seed ' + seed + ': ' + trials + ' trials, expected inclusion ' + (k / n).toFixed(3) + '.';
       }
 

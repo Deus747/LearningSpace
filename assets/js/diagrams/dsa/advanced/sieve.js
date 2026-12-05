@@ -16,7 +16,7 @@
       let n = 40;
       let frames = N.sieveTrace(n);
       const cells = el('div', {class: 'dsa-adv-cells'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+      const status = el('p', {class: 'dsa-adv-note', role: 'status', 'aria-live': 'polite'});
       const primeOut = Lab.readout({label: 'Primes', value: '0', tone: 'success'});
       const markedOut = Lab.readout({label: 'Composites marked', value: '0', tone: 'inactive'});
       const formula = el('p', {class: 'dsa-adv-formula'});
@@ -36,6 +36,7 @@
         n = limit;
         frames = N.sieveTrace(n);
         stepper.setFrames(frames);
+        if (frames.length > 1) stepper.goTo(1);
         status.textContent = 'Primes up to ' + n + ': ' + JSON.stringify(N.sieve(n)) + '.';
       }
 
@@ -51,8 +52,8 @@
         primeOut.set(String(frame.primes.length));
         markedOut.set(String(frame.marked));
         formula.textContent = frame.p === null
-          ? 'Strike out multiples of each prime p starting at p*p.'
-          : 'p = ' + frame.p + ': mark multiples of ' + frame.p + ' from ' + (frame.p * frame.p) + ' upward.';
+          ? 'Start: no prime processed.'
+          : 'p = ' + frame.p + ' is being processed.';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Sieve presets'},
@@ -66,7 +67,7 @@
       host.append(
         el('div', {class: 'ui-controls'}, el('label', {class: 'ui-check'}, 'n ', nInput), presets),
         el('div', {class: 'dsa-adv-panel'}, el('h4', {text: 'Numbers 2..n (P = prime, x = composite)'}), cells,
-          el('div', {class: 'dsa-adv-row'}, primeOut.root, markedOut.root), formula),
+          el('div', {class: 'dsa-adv-readouts'}, primeOut.root, markedOut.root), formula),
         stepHost, status,
         Lab.legend([
           {role: 'success', label: 'prime', glyph: 'P'},

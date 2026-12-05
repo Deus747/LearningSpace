@@ -6,7 +6,26 @@ toc: true
 toc-depth: 2
 ---
 
-A randomised algorithm makes choices from a probability distribution. The analysis replaces “what input comes next” with a sample space of coin flips and bounds the expected cost or the error probability. This page distinguishes Las Vegas algorithms (always correct, random running time) from Monte Carlo algorithms (bounded time, error probability), proves linearity of expectation for indicators, derives the expected comparison count of randomised quicksort, proves reservoir sampling's uniform inclusion, and gives a universal hash family whose collision probability is exactly $1/m$. Seeded simulations illustrate the distributions but are not proofs; that distinction is stated explicitly. The cost model counts comparisons, probes and random draws, not wall-clock time.
+A randomised algorithm makes choices from a probability distribution. The analysis replaces “what input comes next” with a sample space of coin flips and bounds the expected cost or the error probability. This page distinguishes Las Vegas algorithms (always correct, random running time) from Monte Carlo algorithms (bounded time, error probability), proves linearity of expectation for indicators, derives the expected comparison count of randomised quicksort, proves reservoir sampling's uniform inclusion, gives a universal hash family whose collision probability is exactly $1/m$, and derives the $2^{-k}$ repetition bound for a one-sided test. Seeded simulations illustrate the distributions but are not proofs; that distinction is stated explicitly. The cost model counts comparisons, probes and random draws, not wall-clock time.
+
+The analysis of randomised quicksort is a matrix of pair probabilities. [](#fig-pair-heatmap) draws the matrix for $n$ keys: entry $(i,j)$ with $i<j$ is the probability that keys $i$ and $j$ are compared, and the total of the entries is the expected comparison count.
+
+:::: {.diagram #fig-pair-heatmap module="dsa/advanced/expect-pair-heatmap" title="The pair-comparison probability matrix for randomised quicksort" height="640"}
+Rows and columns are key ranks; the upper triangle carries $2/(j-i+1)$ and the lower is empty. A bar encodes the same probability, the right column is the row sum, and the selected pair is outlined; the strip shows the keys between the pair, endpoints green. Initial state $n=5$, pair $(0,4)$.
+
+::: {.fallback}
+Default $n=5$, pair $(0,4)$: the matrix entry is $2/5=0.4$, the row sums are $2.567,2.167,1.667,1,0$, and their total is $7.4=\mathbb{E}[C_5]$.
+:::
+::::
+
+The selected pair contributes $2/5$ because the first pivot among the five keys in $[0,4]$ must be an endpoint; an interior first pivot would separate the two keys forever. The row sums show where the expectation comes from: key 0 is compared with four others with probabilities $1,\tfrac23,\tfrac12,\tfrac25$, totaling $2.567$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Entry $(0,4)=0.40$, row sums $2.57,2.17,1.67,1.00,0$, total $7.400$. | The upper triangle is the pairwise decomposition of $\mathbb{E}[C_5]$. |
+| Select the pair $(2,5)$ after setting $n=8$. | Probability $2/4=0.500$, four keys in the interval. | The first pivot must be one of two endpoints among four keys. |
+:::
 
 ## Definitions {#definitions}
 
@@ -42,11 +61,9 @@ $$
 =\sum_i c_i\sum_{\omega}\Pr[\omega]X_i(\omega)
 =\sum_i c_i\mathbb{E}[X_i].
 $$
-The interchange of finite sums is valid for every outcome; independence would be needed for products, not for sums.
+The interchange of finite sums is valid for every outcome; independence would be needed for products, not for sums. The pair matrix of [](#fig-pair-heatmap) is the sum $\sum_{i<j}X_{ij}$ written out.
 :::
 :::
-
-The theorem is the workhorse of the page: a complicated count is written as a sum of indicators, and each indicator is analysed separately.
 
 ## Randomised quicksort {#quicksort}
 
@@ -65,7 +82,7 @@ $$
 \mathbb{E}[C_n]=\sum_{i<j}\Pr[X_{ij}=1].
 $$
 
-*The probability.* Consider the set $\{i,i+1,\dots,j\}$ of $j-i+1$ keys. Until one of them is chosen as a pivot, all remain in the same subarray. The first key of this set chosen as a pivot is uniform over the set by the random-pivot rule. Keys $i$ and $j$ are compared exactly when that first pivot is $i$ or $j$: if it is an interior key $t$, the partition separates $i$ and $j$ into different subarrays and they are never compared. Hence
+*The probability.* Consider the set $\{i,i+1,\dots,j\}$ of $j-i+1$ keys. Until one of them is chosen as a pivot, all remain in the same subarray. The first key of this set chosen as a pivot is uniform over the set by the random-pivot rule, and its entry is the corresponding cell of [](#fig-pair-heatmap). Keys $i$ and $j$ are compared exactly when that first pivot is $i$ or $j$: if it is an interior key $t$, the partition separates $i$ and $j$ into different subarrays and they are never compared. Hence
 $$
 \Pr[X_{ij}=1]=\frac{2}{j-i+1}.
 $$
@@ -86,7 +103,43 @@ $2(n+1)H_n-4n\le2(n+1)(\ln n+1)-4n=2n\ln n+O(n)$.
 :::
 :::
 
-The expectation is over pivot choices, not over inputs. For any fixed input with distinct keys, the rank argument applies; duplicates need a tie rule (three-way partitioning is the usual choice). A deterministic pivot such as the first element has a $\Theta(n^2)$ worst case on sorted input; randomisation removes that input dependence.
+The expectation is over pivots, not inputs; duplicates need a tie rule such as three-way partitioning. A deterministic first-element pivot is $\Theta(n^2)$ on sorted input, which randomisation removes.
+
+[](#fig-quicksort) runs one seeded partition sequence against the closed form, and [](#fig-pivot-dist) compares the distribution over seeds with the first-element pivot on sorted input.
+
+:::: {.diagram #fig-quicksort module="dsa/advanced/quicksort-plot" title="One randomised run against the derived expectation" height="640"}
+Array cells show the current partition range in blue, the pivot in green, and positions outside the range pale. The dashed green curve is $2(n+1)H_n-4n$; the marker is this run's comparison count at its $n$. Initial state $n=8$, seed 3.
+
+::: {.fallback}
+Default $n=8$, seed 3: the permutation is $(4,8,6,2,5,1,7,3)$ and this JavaScript run uses 25 comparisons against the expectation $2\cdot9\cdot H_8-32=16.9214$.
+:::
+::::
+
+At $n=8$ the expectation is $16.9214$ and the default run uses 25, so one run can sit above the mean; the gap is the run's deviation, not an error in the bound. The last partition of [](#fig-quicksort) shows the sorted array and count.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the last partition. | Sorted $(1,\dots,8)$; comparisons 25; expected 16.92. | One run can exceed the mean; the expectation averages over pivots. |
+| Choose *n = 16*. | Comparisons 49; expected 50.94. | A larger array brings the single run closer to the curve. |
+:::
+
+:::: {.diagram #fig-pivot-dist module="dsa/advanced/expect-pivot-dist" title="Comparison counts over seeds against the first-element pivot" height="620"}
+The blue frequency polygon counts comparison totals over independent seeds on sorted input; the amber line is the mean and the red line is the fixed first-element pivot count $n(n-1)/2$. The readouts repeat the mean, the closed-form expectation, the fixed count and the range. Initial state $n=8$, 200 trials, seed base 5.
+
+::: {.fallback}
+Default $n=8$, 200 trials: the randomised mean is $16.965$ against $16.9214$; counts range 13 to 26, while the first-element pivot always uses $28$.
+:::
+::::
+
+On sorted input the first-element pivot is the smallest key, so every partition removes one element and the count is $n(n-1)/2=28$ for $n=8$. Random pivots in [](#fig-pivot-dist) give 13 to 26 comparisons, mean $16.965$; at $n=16$ the fixed count is 120 while the randomised mean is $50.805$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Mean 16.965, expectation 16.921, fixed 28, range 13 to 26. | Random pivots follow the theorem; the first pivot is quadratic. |
+| Set $n=16$. | Mean 50.805, fixed 120, range 40 to 72. | The gap between $\Theta(n\log n)$ and $\Theta(n^2)$ widens with $n$. |
+:::
 
 ## Reservoir sampling {#reservoir}
 
@@ -98,11 +151,45 @@ For $i=k$, all $k$ items are in the reservoir, probability $1=k/k$. Assume the c
 $$
 \frac{k}{i-1}\cdot\frac{i-1}{i}=\frac{k}{i}.
 $$
-The new item $x_i$ is included exactly when $j<k$, which has probability $k/i$. The two cases partition the items, so the invariant holds after $i$. At the end of a stream of length $n$, the reservoir is a uniformly random $k$-subset: every item has inclusion probability $k/n$, and the joint law is the uniform distribution over $k$-subsets by the same induction.
+The new item $x_i$ is included exactly when $j<k$, which has probability $k/i$. The two cases partition the items, so the invariant holds after $i$. At the end of a stream of length $n$, the reservoir is a uniformly random $k$-subset: every item has inclusion probability $k/n$, and the joint law is the uniform distribution over $k$-subsets by the same induction. The frequency table of [](#fig-reservoir) is the empirical counterpart of this invariant.
 :::
 :::
 
-The algorithm uses $O(k)$ space and one random draw per item after the first $k$. It makes a single pass, so it works on a stream that cannot be stored. The draw must be uniform over $i$ values $0,\dots,i-1$; using $i+1$ or an off-by-one range changes the inclusion probabilities.
+The algorithm uses $O(k)$ space and one random draw per item after the first $k$. It makes a single pass, so it works on a stream that cannot be stored. The draw must be uniform over $i$ values $0,\dots,i-1$; using $i+1$ or an off-by-one range changes the inclusion probabilities. The induction is a curve: [](#fig-reservoir-invariant) plots the probability $k/i$ after each item for a chosen $k$ and $n$, from 1 at $i=k$ down to $k/n$ at the end.
+
+:::: {.diagram #fig-reservoir-invariant module="dsa/advanced/expect-reservoir-invariant" title="The reservoir inclusion probability moves from 1 to k/n" height="540"}
+The x-axis is the number of items seen and the y-axis the inclusion probability; blue markers trace $k/i$ and the dashed green horizontal line is the final $k/n$. Readouts repeat $k$, $n$, the value at $i=k$ and the final value. Initial state $n=8$, $k=2$.
+
+::: {.fallback}
+Default $n=8$, $k=2$: the probabilities are $1,\tfrac23,\tfrac12,\tfrac25,\tfrac13,\tfrac27,\tfrac14$ for $i=2,\dots,8$, ending at $2/8=0.25$.
+:::
+::::
+
+The first point is 1 because the first $k$ items fill the reservoir; each later item multiplies the survival probability by $(i-1)/i$, so the curve decreases to $k/n$. For $n=8$, $k=2$ the plotted points are $1,0.667,0.5,0.4,0.333,0.286,0.25$. The curve of [](#fig-reservoir-invariant) is the induction's claim; [](#fig-reservoir) tests the implementation against it.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Points $1,0.667,0.5,0.4,0.333,0.286,0.25$; final 0.250. | The invariant k/i at each step. |
+| Set $n=5$, $k=3$. | Points $1,0.75,0.6$; final 0.600. | Three items fill the reservoir; two draws follow. |
+:::
+
+:::: {.diagram #fig-reservoir module="dsa/advanced/reservoir" title="Reservoir sampling and inclusion frequencies" height="660"}
+The left panel steps through one seeded run for $n=6$, $k=2$; the right panel lists each item's inclusion count over 2000 seeded runs against the exact expectation $k/n=1/3$. The stream cell being processed is blue, reservoir slots are green, and later items are pale. Initial state: seed 7 after the first item.
+
+::: {.fallback}
+Default seed 7, $n=6$, $k=2$: the trace's final reservoir is $(3,1)$ with two replacements. Over 2000 trials the counts are $680,667,645,704,671,633$, frequencies $0.340,0.334,0.323,0.352,0.336,0.317$, all near $1/3$.
+:::
+::::
+
+The trace replaces slot 0 with item 2 and again with item 3, then skips items 4 and 5: two replacements, final reservoir $(3,1)$. The frequency column fluctuates around $1/3$; the induction of [](#thm-reservoir) guarantees the expectation, and the table checks the implementation.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the end of the default trace. | Reservoir $(3,1)$, two replacements. | Items 2 and 3 win the draw into slot 0. |
+| Set $k=1$, $n=5$, 3000 trials. | Counts $631,575,597,623,574$; every frequency near $0.2$. | Each item is included with probability $1/5$. |
+:::
 
 ## Universal hashing {#universal}
 
@@ -118,15 +205,58 @@ $$
 The table has $m=p$ slots, so the family is universal with collision probability $1/m$.
 
 ::: {.proof title="Proof"}
-The equality $h(x)=h(y)$ is equivalent to
-$$
-a(x-y)\equiv0\pmod p.
-$$
-Since $x\ne y$ and $p$ is prime, $x-y\not\equiv0\pmod p$, so this holds iff $a\equiv0\pmod p$, i.e. $a=0$. For each of the $p$ choices of $b$, exactly one choice of $a$ (namely $0$) collides, giving $p$ colliding pairs out of $p^2$. The probability is $p/p^2=1/p$.
+The equality $h(x)=h(y)$ is equivalent to $a(x-y)\equiv0\pmod p$. Since $x\ne y$ and $p$ is prime, $x-y\not\equiv0\pmod p$, so this holds iff $a\equiv0\pmod p$, i.e. $a=0$. For each of the $p$ choices of $b$, exactly one choice of $a$ (namely $0$) collides, giving $p$ colliding pairs out of $p^2$. The probability is $p/p^2=1/p$. [](#fig-universal) enumerates every pair of the family for a small $p$, so the count can be checked cell by cell.
 :::
 :::
 
-The family is simple but has a limitation: the table size must be the prime $p$, and the keys must be residues modulo $p$. For a table of arbitrary size $m$, one chooses a prime $p\ge m$ and reduces $(ax+b)\bmod p$ modulo $m$; the collision analysis then needs the divisibility structure of $p-1$ and is not the same one-line proof. The page states only the prime-size result it proves.
+The family needs a prime table size $p$ and keys that are residues modulo $p$. For an arbitrary table size $m$, choose a prime $p\ge m$ and reduce $(ax+b)\bmod p$ modulo $m$; the collision analysis then needs the divisibility structure of $p-1$, so the page states only the prime-size result it proves.
+
+:::: {.diagram #fig-universal module="dsa/advanced/expect-universal" title="The whole prime-field family, enumerated" height="640"}
+The grid has one cell per pair $(a,b)$ of the family; a highlighted cell with = has $h(x)=h(y)$ and a dot means the hashes differ. Row labels are $a$, column labels $b$. Initial state $p=7$, $x=0$, $y=1$, where exactly the $a=0$ row collides.
+
+::: {.fallback}
+Default $p=7$, $x=0$, $y=1$: 7 of 49 pairs collide, probability $0.1429=1/7$, all in row $a=0$. Setting $x=y=2$ gives 49 of 49.
+:::
+::::
+
+For distinct keys the collision cells are exactly row $a=0$: seven of forty-nine, probability $1/7$; every other row shifts the hashes apart, the invertibility argument of [](#thm-universal) in pictures. Setting $x=y$ highlights all 49 cells, so the distinctness precondition is visible.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | 7 of 49 collide; probability 0.1429; bound 0.1429. | Only $a=0$ makes the two hashes equal. |
+| Choose $p=5$, $x=1$, $y=3$. | 5 of 25 collide; the same row $a=0$. | The count is $p$, the family size $p^2$. |
+| Set $x=y=2$. | 49 of 49 collide; probability 1. | Distinctness is required by the definition. |
+:::
+
+## Monte Carlo error {#monte-carlo}
+
+:::: {.proposition #prop-mc title="Repetition of a one-sided test"}
+If a one-sided Monte Carlo test errs on an input with probability at most $\varepsilon$, and $k$ trials are independent, then all $k$ err on that input with probability at most $\varepsilon^k$. With per-trial error $1/2$ the bound is $2^{-k}$; with Miller–Rabin's $1/4$ it is $4^{-k}$.
+
+::: {.proof title="Proof"}
+A wrong answer from a one-sided test requires every trial that could detect the error to fail to do so. The trials are independent by assumption, so the probability of the joint event is the product of the per-trial probabilities, at most $\varepsilon^k$. Independence is a real assumption: reusing one base or one random stream invalidates the product. [](#fig-monte-carlo) plots both bounds on a logarithmic scale.
+:::
+::::
+
+The distinction from Las Vegas is the direction of the guarantee: quicksort and reservoir sampling always return a correct result, while a repeated Monte Carlo test trades running time for a smaller error probability. [](#fig-monte-carlo) shows the exponential decay and the exact value at the selected $k$.
+
+:::: {.diagram #fig-monte-carlo module="dsa/advanced/expect-monte-carlo" title="Repetition error 2^-k and the Miller–Rabin 4^-k bound" height="600"}
+The vertical axis is $-\log_{10}$ of the error probability, so exponential decay is a straight line. Blue points are $2^{-k}$ for a one-sided test with per-trial error $1/2$; green points are $4^{-k}$ for Miller–Rabin. The dashed vertical line is the selected $k$. Initial state $k=10$ on a plot up to 20.
+
+::: {.fallback}
+Default $k=10$: $2^{-10}=0.0009765625$ and $4^{-10}=9.5367\times10^{-7}$.
+:::
+::::
+
+Ten independent trials of the generic test leave an error of about one in a thousand; Miller–Rabin's stronger per-trial bound leaves one in a million at the same $k$. The bound is conditional on independence and on the cited per-trial guarantee of [](number-theoretic-algorithms.qmd#thm-mr-error), not on a simulation.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default $k=10$. | $2^{-10}=0.000977$, $4^{-10}=9.54\times10^{-7}$. | Ten halvings versus ten quarterings. |
+| Set $k=20$. | $9.54\times10^{-7}$ and $9.09\times10^{-13}$. | The gap widens by a factor 2 per trial. |
+:::
 
 ## Worked example {#example}
 
@@ -134,29 +264,11 @@ The family is simple but has a limitation: the table size must be the prime $p$,
 $$
 \mathbb{E}[C_5]=2\cdot6\cdot\frac{137}{60}-20=\frac{137}{5}-20=27.4-20=7.4.
 $$
-By distances: $4$ pairs at distance $1$ contribute $4$; $3$ pairs at distance $2$ contribute $3\cdot2/3=2$; $2$ pairs at distance $3$ contribute $2\cdot1/2=1$; one pair at distance $4$ contributes $2/5=0.4$; total $7.4$.
+By distances: $4$ pairs at distance $1$ contribute $4$; $3$ pairs at distance $2$ contribute $3\cdot2/3=2$; $2$ pairs at distance $3$ contribute $2\cdot1/2=1$; one pair at distance $4$ contributes $2/5=0.4$; total $7.4$. [](#fig-pair-heatmap) shows these entries.
 
-**Reservoir for $n=5$, $k=2$.** After two items both are included with probability $1$. Item $3$ is included with probability $2/3$, item $4$ with $2/4=1/2$, item $5$ with $2/5=0.4$. After the stream, every item has probability $2/5$.
+**Reservoir for $n=5$, $k=2$.** After two items both are included with probability $1$. Item $3$ is included with probability $2/3$, item $4$ with $2/4=1/2$, item $5$ with $2/5=0.4$. After the stream, every item has probability $2/5$. [](#fig-reservoir) shows the same invariant over a longer stream.
 
-**Universal family for $p=7$.** For $x=0,y=1$, collision requires $a=0$, so $7$ of the $49$ pairs collide, probability $1/7$. The bound is attained exactly.
-
-**Monte Carlo.** Miller–Rabin with $k$ independent uniform bases accepts a composite with probability at most $4^{-k}$ by the cited theorem of [Number-Theoretic Algorithms](number-theoretic-algorithms.qmd); a prime is never rejected. A Las Vegas alternative would repeat until a certificate is found, with random running time.
-
-:::: {.diagram #fig-reservoir module="dsa/advanced/reservoir" title="Reservoir sampling and inclusion frequencies" height="640"}
-The left panel steps through one seeded run for $n=6$, $k=2$; the right panel shows the inclusion count over 2000 seeded runs against the exact expectation $k/n=1/3$. Randomness is deterministic from the selected seed; the frequencies are a simulation, not a proof.
-
-::: {.fallback}
-Default seed 7, $n=6$, $k=2$: the trace's final reservoir is $(3,1)$ with two replacements. Over 2000 trials the inclusion counts are $680,667,645,704,671,633$, i.e. frequencies $0.340,0.334,0.323,0.352,0.336,0.317$, all near $k/n=1/3$.
-:::
-::::
-
-:::: {.diagram #fig-quicksort module="dsa/advanced/quicksort-plot" title="Randomised quicksort comparisons against the derived expectation" height="560"}
-The array is a seeded permutation; each partition step reports its pivot and the cumulative comparison count. The dashed curve is $2(n+1)H_n-4n$, and the marker is the current run's count at its $n$.
-
-::: {.fallback}
-Default $n=8$, seed 3: the permutation is $(4,8,6,2,5,1,7,3)$ and the run uses 25 comparisons; the derived expectation is $2\cdot9\cdot H_8-32=16.9214$, so this run is above the mean.
-:::
-::::
+**Universal family for $p=7$.** For $x=0,y=1$, collision requires $a=0$, so $7$ of the $49$ pairs collide, probability $1/7$. The bound is attained exactly; [](#fig-universal) enumerates the 49 cells.
 
 ## Implementation {#implementation}
 
@@ -315,32 +427,22 @@ assert 4 ** -40 < 1e-24
 | Miller–Rabin | Monte Carlo, one-sided | $O(k\log^3 n)$ bit operations | same | accepts composite with probability $\le4^{-k}$ |
 | Deterministic quicksort, first pivot | deterministic | $\Theta(n\log n)$ on random input | $\Theta(n^2)$ on sorted input | none |
 
-The quicksort expectation is over pivots. The worst case remains quadratic, but the probability of a bad pivot sequence is small; a deterministic median-of-three or median-of-medians pivot gives different guarantees, at a different cost.
-
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Unseeded randomness in a test.** A test that calls `random.random()` without a seed can pass or fail between runs. Every simulation on the page uses `random.Random(seed)` with a fixed seed; the assertion is about that run, and the distributional claim is proved separately.
+**Unseeded randomness in a test.** A test that calls `random.random()` without a seed can pass or fail between runs. Every simulation on the page uses `random.Random(seed)` with a fixed seed; the assertion is about that run, and the distributional claim is proved separately. [](#fig-pivot-dist) makes the distinction visible: one seed gives one count, the histogram is the distribution.
 :::
 
 ::: {.pitfall}
-**Reservoir off-by-one.** For item $i$ (0-based), the draw is uniform over $0,\dots,i$ inclusive, i.e. $i+1$ values. Drawing from $0,\dots,i-1$ never allows the last slot to be replaced and biases the sample; drawing from $0,\dots,i+1$ gives too much weight to replacements.
+**Reservoir off-by-one.** For item $i$ (0-based), the draw is uniform over $0,\dots,i$ inclusive, i.e. $i+1$ values. Drawing from $0,\dots,i-1$ never allows the last slot to be replaced and biases the sample; drawing from $0,\dots,i+1$ gives too much weight to replacements. The trace of [](#fig-reservoir) prints every draw, so the range can be checked at each step.
 :::
 
 ::: {.pitfall}
-**Quicksort with duplicates.** The pairwise argument assumes distinct keys. With many equal keys, a two-way partition can degenerate; a three-way partition into $<$, $=$, $>$ restores the expected bound on the distinct-key structure.
+**Quicksort with duplicates.** The pairwise argument assumes distinct keys. With many equal keys, a two-way partition can degenerate; a three-way partition into $<$, $=$, $>$ restores the expected bound on the distinct-key structure. [](#fig-pivot-dist) uses distinct sorted keys; duplicates are outside its model.
 :::
 
 ::: {.pitfall}
-**Treating Monte Carlo as Las Vegas.** Miller–Rabin can accept a composite; repeating it reduces the probability but never turns it into a proof for a fixed composite unless the base set is certified. The error bound is conditional on independent uniform bases.
-:::
-
-::: {.pitfall}
-**Universal hashing with a composite modulus.** The one-line proof uses that $x-y$ is invertible modulo a prime. With a composite modulus, nonzero differences can be zero divisors and the collision probability can exceed $1/m$; the prime-field family does not transfer unchanged.
-:::
-
-::: {.pitfall}
-**Simulation as proof.** A seeded run with frequencies near $k/n$ is evidence about that seed, not a proof of uniformity. The induction of [](#thm-reservoir) is the proof; the simulation checks the implementation.
+**Treating Monte Carlo as Las Vegas.** Miller–Rabin can accept a composite; repeating it reduces the probability but never turns it into a proof for a fixed composite unless the base set is certified. The error bound is conditional on independent uniform bases, and [](#fig-monte-carlo) plots the bound rather than measuring a particular composite.
 :::
 
 ## Practice {#practice}
@@ -363,12 +465,6 @@ Each item is included with probability $3/4$. Item $4$ is included with probabil
 $h(x)=h(y)$ iff $a(3-8)\equiv0\pmod{11}$, i.e. $-5a\equiv0$, i.e. $a=0$. For $a=0$ all $11$ values of $b$ collide, so $11$ pairs out of $121$, probability $1/11$.
 :::
 
-**Problem 4 — Las Vegas versus Monte Carlo.** Classify randomised quicksort, reservoir sampling and Miller–Rabin.
-
-::: {.solution title="Solution"}
-Randomised quicksort and reservoir sampling are Las Vegas: the output is always correct (sorted array, uniform sample) and only the running time or the random choices vary. Miller–Rabin is Monte Carlo with one-sided error: it always runs in bounded time and never rejects a prime, but may accept a composite with probability at most $4^{-k}$.
-:::
-
 ## Quick revision {#quick-revision}
 
 | Item | Statement |
@@ -380,7 +476,6 @@ Randomised quicksort and reservoir sampling are Las Vegas: the output is always 
 | Reservoir | after $i$ items each is included with probability $k/i$; final $k/n$. |
 | Universal family | $h_{a,b}(x)=(ax+b)\bmod p$ over prime $p$; collision probability $1/p$. |
 | Miller–Rabin | one-sided; composite acceptance $\le4^{-k}$ for $k$ uniform bases. |
-| Simulation | a seeded run checks an implementation; it does not prove a distribution. |
 
 ::: {.quiz title="Check: quicksort pairs"}
 ```json
@@ -415,14 +510,17 @@ Randomised quicksort and reservoir sampling are Las Vegas: the output is always 
 {
   "cards": [
     {"front": "Las Vegas vs Monte Carlo?", "back": "Las Vegas: always correct, random time. Monte Carlo: bounded time, possible error."},
-    {"front": "Linearity of expectation?", "back": "The expectation of a sum is the sum of expectations; no independence required."},
+    {"front": "Linearity of expectation?", "back": "Expectation of a sum = sum of expectations."},
     {"front": "Quicksort pair probability?", "back": "2/(j−i+1): the first pivot in the interval must be one of its endpoints."},
     {"front": "Quicksort expectation?", "back": "2(n+1)H_n − 4n, which is 2n ln n + O(n)."},
     {"front": "Reservoir update?", "back": "For item i > k, draw j uniform in 0..i; if j < k replace slot j."},
     {"front": "Reservoir invariant?", "back": "After i items each is in the reservoir with probability k/i."},
     {"front": "Universal family collision bound?", "back": "1/p for h_{a,b}(x) = (ax+b) mod p over prime p."},
-    {"front": "Miller–Rabin error?", "back": "At most 4^(−k) for k independent uniform bases; primes always pass."}
+    {"front": "Monte Carlo repetition?", "back": "One-sided error ε repeated k times gives ε^k."},
+    {"front": "Reservoir space?", "back": "O(k): one draw per item, single pass, no stored stream."}
   ]
 }
 ```
 :::
+
+

@@ -33,26 +33,30 @@
         ]);
         function render() {
           const selected = mode === 'greedy' ? ['A', 'C'] : mode === 'optimal' ? ['B', 'D'] : ['A', 'D'];
-          const width = 620;
+          // The panel is about 420px wide at 1366; a 620-unit viewBox shrank the
+          // 10–12px labels to 6.8–8.1px. A 440-unit box with 12–13px labels
+          // renders them at 11.4–12.4px without moving the timeline into a
+          // second row.
+          const width = 440;
           const height = 34 + data.intervals.length * 38;
           const svg = Lab.svg('svg', {viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-label': 'Interval timeline'});
-          const x0 = 80;
-          const span = 500;
+          const x0 = 34;
+          const span = 360;
           const xOf = function (t) { return x0 + ((t - 1) / 6) * span; };
           for (let t = 1; t <= 7; t += 1) {
             const x = xOf(t);
             svg.append(Lab.svg('line', {x1: x, x2: x, y1: 18, y2: height - 6, stroke: 'var(--lab-border)', 'stroke-dasharray': '3 4'}));
-            svg.append(Lab.svg('text', {x: x, y: 12, 'text-anchor': 'middle', fill: 'var(--lab-muted)', 'font-size': '10', text: String(t)}));
+            svg.append(Lab.svg('text', {x: x, y: 12, 'text-anchor': 'middle', fill: 'var(--lab-muted)', 'font-size': '12', text: String(t)}));
           }
           data.intervals.forEach(function (it, i) {
             const y = 24 + i * 38;
             const on = selected.indexOf(it.id) >= 0;
             const swapped = mode === 'swap' && it.id === 'A';
             const g = Lab.svg('g', {class: swapped ? 'role-candidate' : on ? 'role-success' : 'role-inactive'});
-            g.append(Lab.svg('text', {x: 8, y: y + 15, fill: 'var(--lab-fg)', 'font-size': '12', 'font-weight': '700', text: it.id}));
+            g.append(Lab.svg('text', {x: 8, y: y + 15, fill: 'var(--lab-fg)', 'font-size': '13', 'font-weight': '700', text: it.id}));
             g.append(Lab.svg('rect', {x: xOf(it.lo), y: y, width: xOf(it.hi) - xOf(it.lo), height: 20, rx: 4,
               fill: 'var(--role-fill)', stroke: 'var(--role-color)', 'stroke-width': 1}));
-            g.append(Lab.svg('text', {x: xOf(it.hi) + 6, y: y + 14, fill: 'var(--lab-muted)', 'font-size': '11', text: '[' + it.lo + ', ' + it.hi + ')'}));
+            g.append(Lab.svg('text', {x: xOf(it.hi) + 6, y: y + 14, fill: 'var(--lab-muted)', 'font-size': '12', text: '[' + it.lo + ', ' + it.hi + ')'}));
             svg.append(g);
           });
           host.replaceChildren(svg);

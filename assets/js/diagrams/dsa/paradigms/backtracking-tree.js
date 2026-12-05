@@ -47,8 +47,52 @@
         sizeSelect.value = String(size);
       }
 
+      /**
+       * A "conflict" badge on every pruned node is 45px wide while four-queens
+       * siblings are about 27px apart, so the words cover each other and the
+       * node labels. Draw the same state as the legend's glyph instead, lift it
+       * above the circle so it cannot sit on a sibling label, and keep the full
+       * words in the legend, the tooltip and the accessible name.
+       */
+      function shortenConflictBadges() {
+        for (const group of treeHost.querySelectorAll('.lab-tree-node.role-error')) {
+          const badge = group.querySelector('.lab-tree-badge');
+          if (!badge) continue;
+          badge.setAttribute('transform', 'translate(0,-24)');
+          badge.setAttribute('aria-label', 'pruned conflict');
+          let title = badge.querySelector('title');
+          if (!title) {
+            title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+            badge.insertBefore(title, badge.firstChild);
+          }
+          title.textContent = 'pruned conflict';
+        }
+        // "solution" is wider than the leaf's circle; lift it above the leaf so
+        // it cannot cover the ✓ that marks the same node.
+        for (const group of treeHost.querySelectorAll('.lab-tree-node.role-success')) {
+          const badge = group.querySelector('.lab-tree-badge');
+          if (badge) badge.setAttribute('transform', 'translate(0,-24)');
+        }
+      }
+
       function render(frame) {
-        tree.update({nodes: frame.nodes, caption: frame.status});
+        const nodes = frame.nodes.map(function (node) {
+          // On this dense tree the five-character "r1c0×" labels of four
+          // siblings are wider than the 27px node pitch. The level is the row
+          // and the badge carries Q(row) or ✗, so the label needs only the
+          // column; the stepper sentence below still quotes the full r/c pair.
+          if (kind === 'queens') {
+            const match = /^r\d+c(\d+)(×?)$/.exec(node.label);
+            if (match) {
+              const copy = Object.assign({}, node, {label: 'c' + match[1]});
+              if (node.badge === 'conflict') copy.badge = '✗';
+              return copy;
+            }
+          }
+          return node.badge === 'conflict' ? Object.assign({}, node, {badge: '✗'}) : node;
+        });
+        tree.update({nodes: nodes, caption: frame.status});
+        shortenConflictBadges();
         const found = frame.solutions !== undefined ? frame.solutions : frame.leaves;
         countsOut.textContent = 'Nodes visited ' + frame.visited + '; pruned ' + (frame.pruned || 0) + '; ' + (kind === 'queens' ? 'solutions' : 'leaves') + ' ' + found + '.';
       }

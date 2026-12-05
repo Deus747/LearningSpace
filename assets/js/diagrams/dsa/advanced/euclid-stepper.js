@@ -16,10 +16,10 @@
       let a = 240, b = 46;
       let frames = N.extendedGcdTrace(a, b);
       const table = el('table', {class: 'dsa-adv-table'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const gOut = Lab.readout({label: 'gcd', value: '', tone: 'success'});
-      const xOut = Lab.readout({label: 'x', value: '', tone: 'active'});
-      const yOut = Lab.readout({label: 'y', value: '', tone: 'candidate'});
+      const status = el('p', {class: 'dsa-adv-note', role: 'status', 'aria-live': 'polite'});
+      const gOut = Lab.readout({label: 'current r', value: '', tone: 'success'});
+      const xOut = Lab.readout({label: 'current x', value: '', tone: 'active'});
+      const yOut = Lab.readout({label: 'current y', value: '', tone: 'candidate'});
       const formula = el('p', {class: 'dsa-adv-formula'});
       let stepper = null;
 
@@ -79,7 +79,7 @@
         el('div', {class: 'ui-controls'}, el('label', {class: 'ui-check'}, 'a ', aInput),
           el('label', {class: 'ui-check'}, 'b ', bInput), presets),
         el('div', {class: 'dsa-adv-panel'}, el('h4', {text: 'Euclidean divisions and coefficients'}), table,
-          el('div', {class: 'dsa-adv-row'}, gOut.root, xOut.root, yOut.root), formula),
+          el('div', {class: 'dsa-adv-readouts'}, gOut.root, xOut.root, yOut.root), formula),
         stepHost, status,
         Lab.legend([
           {role: 'active', label: 'current row', glyph: '\u25cf'},

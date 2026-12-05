@@ -16,6 +16,67 @@
       const view = (ctx.props && ctx.props.view) || 'conservation';
       stage.classList.add('dsa-graphs-proofs-managed-legend');
 
+      /**
+       * Edge weights sit at the segment midpoint, so the two arcs of an
+       * antiparallel pair (1→2 and 2→1) print their flow/capacity labels on top
+       * of each other. Put both labels a third of the way towards their own
+       * source instead: same arcs, two readable positions.
+       */
+      function spreadCoincidentLabels(graphView, edges) {
+        if (!graphView || !graphView.parts || !graphView.parts.svg) return;
+        const svg = graphView.parts.svg;
+        const texts = Array.from(svg.querySelectorAll('text.lab-graph-weight'));
+        const boxes = Array.from(svg.querySelectorAll('rect.lab-graph-weight-bg'));
+        const weighted = edges.filter(function (e) { return e.weight !== undefined && e.weight !== null && String(e.weight) !== ''; });
+        const positions = {};
+        for (const group of svg.querySelectorAll('.lab-graph-node')) {
+          const match = /translate\(\s*(-?[\d.]+)[,\s]+(-?[\d.]+)\s*\)/.exec(group.getAttribute('transform') || '');
+          if (match) positions[group.getAttribute('data-id')] = {x: Number(match[1]), y: Number(match[2])};
+        }
+        function place(index, t) {
+          const e = weighted[index];
+          const a = positions[String(e.from)];
+          const b = positions[String(e.to)];
+          const text = texts[index];
+          const box = boxes[index];
+          if (!a || !b || !text || !box) return;
+          const x = a.x + (b.x - a.x) * t;
+          const y = a.y + (b.y - a.y) * t;
+          text.setAttribute('x', String(x));
+          text.setAttribute('y', String(y));
+          const width = Number(box.getAttribute('width')) || 18;
+          box.setAttribute('x', String(x - width / 2));
+          box.setAttribute('y', String(y - 10));
+        }
+        const handled = new Set();
+        weighted.forEach(function (e, i) {
+          const reverse = weighted.findIndex(function (f) { return f.from === e.to && f.to === e.from; });
+          if (reverse <= i) return;
+          place(i, 0.37);
+          place(reverse, 0.37);
+          handled.add(i);
+          handled.add(reverse);
+        });
+        // Crossing arcs can share an exact midpoint (0→4 and 1→3 in the
+        // matching figure); fan those labels apart along their own segments.
+        const groups = new Map();
+        weighted.forEach(function (e, i) {
+          if (handled.has(i)) return;
+          const a = positions[String(e.from)];
+          const b = positions[String(e.to)];
+          if (!a || !b) return;
+          const key = Math.round((a.x + b.x) / 2) + ',' + Math.round((a.y + b.y) / 2);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(i);
+        });
+        groups.forEach(function (items) {
+          if (items.length < 2) return;
+          items.forEach(function (i, k) {
+            place(i, 0.5 + (k - (items.length - 1) / 2) * 0.28);
+          });
+        });
+      }
+
       if (view === 'conservation') {
         const flow = G.PRESETS.flow;
         const data = M.flowConservation(flow.n, flow.edges, 0, 5);
@@ -23,6 +84,11 @@
         const side = el('div', {class: 'dsa-graphs-proofs-panel'});
         const panels = el('div', {class: 'dsa-graphs-proofs-panels'}, el('div', {}, graphHost), side);
         const graphView = new Lab.GraphView(graphHost, {width: 520, height: 270, directed: true, nodeRadius: 17});
+        const updateGraph = graphView.update.bind(graphView);
+        graphView.update = function (state) {
+          updateGraph(state);
+          spreadCoincidentLabels(graphView, (state && state.edges) || []);
+        };
         const legend = Lab.legend([
           {role: 'active', label: 'source or sink', glyph: '●'},
           {role: 'success', label: 'internal vertex, in = out', glyph: '✓'},
@@ -59,6 +125,11 @@
         const side = el('div', {class: 'dsa-graphs-proofs-panel'});
         const panels = el('div', {class: 'dsa-graphs-proofs-panels'}, el('div', {}, graphHost), side);
         const graphView = new Lab.GraphView(graphHost, {width: 500, height: 280, directed: true, nodeRadius: 17});
+        const updateGraph = graphView.update.bind(graphView);
+        graphView.update = function (state) {
+          updateGraph(state);
+          spreadCoincidentLabels(graphView, (state && state.edges) || []);
+        };
         const legend = Lab.legend([
           {role: 'active', label: 'source 6 / sink 7', glyph: '●'},
           {role: 'success', label: 'matched pair (unit flow)', glyph: '✓'},

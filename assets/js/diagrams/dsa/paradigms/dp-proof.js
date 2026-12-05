@@ -20,6 +20,7 @@
         const controls = el('div', {class: 'lab-controls'});
         const plotHost = el('div');
         const readouts = el('div', {class: 'dsa-paradigms-proofs-readouts'});
+        const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
         const plot = new Lab.LinePlot(plotHost, {width: 620, height: 300});
         const slider = Lab.slider({
           id: 'dsa-dp-fib-n', label: 'n', min: 2, max: 14, step: 1, value: n,
@@ -41,10 +42,11 @@
             Lab.readout({label: 'Memo calls', value: String(at.memo)}).root,
             Lab.readout({label: 'Cache hits', value: String(at.hits)}).root
           );
+          status.textContent = 'At n = ' + n + ': naive ' + at.naive + ' calls, memoised ' + at.memo + ' calls, ' + at.hits + ' cache hits.';
         }
         slider.input.addEventListener('input', function () { n = Number(slider.input.value); render(); });
         controls.append(slider.root);
-        stage.append(controls, readouts, plotHost, el('p', {class: 'dsa-paradigms-proofs-note', text: 'The naive count obeys C(n) = C(n−1) + C(n−2) + 1; the memoised count is 2n−1 calls because each n from 2 upward is solved once after its two children.'}));
+        stage.append(controls, readouts, status, plotHost, el('p', {class: 'dsa-paradigms-proofs-note', text: 'The naive count obeys C(n) = C(n−1) + C(n−2) + 1; the memoised count is 2n−1 calls because each n from 2 upward is solved once after its two children.'}));
         render();
         return {update: render, destroy: function () { plot.destroy(); }};
       }

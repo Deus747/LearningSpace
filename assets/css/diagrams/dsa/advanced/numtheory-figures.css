@@ -1,0 +1,226 @@
+/* Number-theory figures. Layout only; colours come from --lab-* and role-*. */
+
+.dsa-numtheory-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 640px;
+  margin: 0.2rem auto 0;
+}
+.dsa-numtheory-square {
+  stroke: var(--lab-border);
+  stroke-width: 1;
+  fill: var(--lab-surface);
+}
+.dsa-numtheory-square.role-active { fill: var(--lab-active-fill); stroke: var(--lab-active); }
+.dsa-numtheory-square.role-success { fill: var(--lab-success-fill); stroke: var(--lab-success); }
+.dsa-numtheory-square.role-extra { fill: var(--lab-extra-fill); stroke: var(--lab-extra); }
+.dsa-numtheory-outline {
+  fill: none;
+  stroke: var(--lab-fg);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+}
+.dsa-numtheory-square-label {
+  fill: var(--lab-fg);
+  font-family: var(--ls-mono);
+  font-size: 11px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.dsa-numtheory-scale {
+  fill: var(--lab-muted);
+  font-family: var(--ls-mono);
+  font-size: 15px;
+}
+
+.dsa-numtheory-bits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: flex-end;
+}
+.dsa-numtheory-bit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.5rem;
+  padding: 0.25rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-variant-numeric: tabular-nums;
+}
+.dsa-numtheory-bit b { font-size: 1rem; }
+.dsa-numtheory-bit small { color: var(--lab-muted); font-size: 0.62rem; }
+.dsa-numtheory-bit.role-active { border-color: var(--lab-active); background: var(--lab-active-fill); }
+.dsa-numtheory-bit.role-success { border-color: var(--lab-success); background: var(--lab-success-fill); }
+.dsa-numtheory-bit.role-inactive { border-color: var(--lab-border); background: var(--lab-surface); color: var(--lab-muted); }
+.dsa-numtheory-bit-glyph {
+  font-size: 0.66rem;
+  line-height: 1.1;
+  color: var(--lab-candidate);
+}
+
+.dsa-numtheory-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+}
+.dsa-numtheory-units {
+  border-collapse: collapse;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-numtheory-units th,
+.dsa-numtheory-units td {
+  min-width: 1.55rem;
+  height: 1.55rem;
+  padding: 0.12rem;
+  text-align: center;
+  border: 1px solid var(--lab-border);
+  background: var(--lab-surface);
+}
+.dsa-numtheory-units th {
+  color: var(--lab-muted);
+  font-weight: 600;
+  background: var(--lab-bg);
+}
+.dsa-numtheory-units th.dsa-numtheory-unit-row { color: var(--lab-success); }
+.dsa-numtheory-units td.dsa-numtheory-cell-one {
+  outline: 2px solid var(--lab-success);
+  outline-offset: -2px;
+  font-weight: 700;
+  color: var(--lab-success);
+}
+.dsa-numtheory-units tr.dsa-numtheory-selected td,
+.dsa-numtheory-units tr.dsa-numtheory-selected th {
+  background: var(--lab-candidate-fill);
+  border-color: var(--lab-candidate);
+}
+.dsa-numtheory-units tr.dsa-numtheory-selected th { color: var(--lab-candidate); }
+.dsa-numtheory-units td.dsa-numtheory-rejected { color: var(--lab-muted); }
+
+.dsa-numtheory-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.dsa-numtheory-strip-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0.85rem;
+  height: 1.5rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 3px;
+  background: var(--lab-surface);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lab-muted);
+}
+.dsa-numtheory-strip-cell.dsa-numtheory-match {
+  border-color: var(--lab-success);
+  background: var(--lab-success-fill);
+  color: var(--lab-success);
+  font-weight: 700;
+}
+.dsa-numtheory-strip-cell.dsa-numtheory-partial {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+  color: var(--lab-active);
+  font-weight: 700;
+}
+.dsa-numtheory-strip-cell.dsa-numtheory-excluded {
+  border-style: dashed;
+  opacity: 0.55;
+}
+.dsa-numtheory-strip-note {
+  margin: 0.3rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+}
+
+.dsa-numtheory-bases {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.28rem;
+}
+.dsa-numtheory-base {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.1rem;
+  padding: 0.15rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dsa-numtheory-base small { font-size: 0.6rem; line-height: 1.1; }
+.dsa-numtheory-base.role-candidate { border-color: var(--lab-candidate); background: var(--lab-candidate-fill); }
+.dsa-numtheory-base.role-error { border-color: var(--lab-error); background: var(--lab-error-fill); }
+.dsa-numtheory-base.role-active { outline: 2px solid var(--lab-active); outline-offset: 1px; }
+.dsa-numtheory-base:focus-visible { outline: 2px solid var(--lab-active); outline-offset: 1px; }
+
+.dsa-numtheory-term {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.55rem;
+  align-items: center;
+  margin: 0.25rem 0;
+  font-family: var(--ls-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-numtheory-term.dsa-numtheory-hit { color: var(--lab-success); font-weight: 700; }
+.dsa-numtheory-term.dsa-numtheory-miss { color: var(--lab-muted); }
+.dsa-numtheory-pill {
+  display: inline-block;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 999px;
+  font-size: 0.66rem;
+  color: var(--lab-muted);
+}
+
+.dsa-numtheory-chart { min-width: 0; }
+.dsa-numtheory-single { grid-template-columns: 1fr; }
+.dsa-numtheory-term-list {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+}
+.dsa-numtheory-seq {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+.dsa-numtheory-rowbutton {
+  min-width: 2rem;
+  min-height: 1.5rem;
+  padding: 0.05rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--lab-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.dsa-numtheory-rowbutton:hover { border-color: var(--lab-border); }
+.dsa-numtheory-rowbutton:focus-visible { outline: 2px solid var(--lab-active); outline-offset: 1px; }
+.dsa-numtheory-base-selected {
+  outline: 2px solid var(--lab-active);
+  outline-offset: 1px;
+}
+
+@media (max-width: 520px) {
+  .dsa-numtheory-square-label { font-size: 28px; }
+  .dsa-numtheory-scale { font-size: 26px; }
+  .dsa-numtheory-bases { gap: 0.5rem; }
+  .dsa-numtheory-strip-cell { min-width: 0.75rem; }
+}

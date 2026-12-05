@@ -170,8 +170,10 @@
         }
         primes.push(p);
         frames.push({p: p, states: states(p), primes: primes.slice(), marked: marked, action: 'mark',
-          message: 'Prime ' + p + ': mark ' + count + ' multiple' + (count === 1 ? '' : 's') + ' from ' + (p * p) + ' to ' +
-            (Math.floor(limit / p) * p) + '; ' + marked + ' composites marked so far.'});
+          message: count > 0
+            ? 'Prime ' + p + ': mark ' + count + ' multiple' + (count === 1 ? '' : 's') + ' from ' + (p * p) + ' to ' +
+              (Math.floor(limit / p) * p) + '; ' + marked + ' composites marked so far.'
+            : 'Prime ' + p + ': ' + (p * p) + ' exceeds ' + limit + ', so it marks no multiple; ' + marked + ' composites marked so far.'});
       }
     }
     frames.push({p: null, states: states(limit), primes: primes.slice(), marked: marked, action: 'done',

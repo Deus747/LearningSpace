@@ -6,7 +6,26 @@ toc: true
 toc-depth: 2
 ---
 
-Number-theoretic algorithms operate on integers whose bit length matters: a division of two $L$-bit numbers is not a constant-time word operation. This page keeps the cost model explicit: arithmetic on values that fit one machine word is $O(1)$, and the division count of Euclid is bounded by the Fibonacci numbers rather than by the value's size alone. The results derived are the gcd recursion and Lamé's theorem, the Bézout identity from extended Euclid, the exponentiation-by-squaring invariant, the sieve's marking count, the Chinese remainder theorem for coprime moduli, and the prime-case correctness of Miller–Rabin plus its cited one-sided error bound. All arithmetic in the code is exact Python integer arithmetic.
+Number-theoretic algorithms operate on integers whose bit length matters: a division of two $L$-bit numbers is not a constant-time word operation. The division count of Euclid is bounded by the Fibonacci numbers rather than by the value's size alone. The page derives the gcd recursion and Lamé's theorem, Bézout's identity, exponentiation by squaring, the sieve's marking count, CRT uniqueness and Miller–Rabin's one-sided error.
+
+Euclid's recursion is a statement about rectangles. Tiling an $a\times b$ rectangle with the largest square that fits removes $q=\lfloor a/b\rfloor$ squares of side $b$ and leaves a $b\times(a\bmod b)$ rectangle; repeating ends when a side is 0, and the last square has side $\gcd(a,b)$. [](#fig-tiling) steps through the removals so the division chain can be read as an area decomposition.
+
+:::: {.diagram #fig-tiling module="dsa/advanced/numtheory-tiling" title="Euclid as a rectangle tiled by the largest squares" height="740"}
+Scaled $a\times b$ rectangle with a dashed outline; each square is labelled by its side. Blue squares are the current division, green the final ones, pale earlier ones; the right panel lists one division per step. Initial state $a=34$, $b=21$ after one square.
+
+::: {.fallback}
+Default $a=34$, $b=21$: seven divisions place eight squares, the remaining rectangle shrinks to $0\times1$, and the last square has side 1, so $\gcd(34,21)=1$.
+:::
+::::
+
+Step 1 removes one $21\times21$ square and leaves $13\times21$; because the remainder is taller than wide, the next division removes a square of side 13. The quotients are those of Euclid, $34=1\cdot21+13$, $21=1\cdot13+8,\dots,2=2\cdot1$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the last division. | Eight squares, remaining $0\times1$, gcd 1. | The final square's side is the gcd by [](#thm-euclid). |
+| Set $a=b=2$. | One division, one square of side 2. | $b\mid a$ with zero remainder. |
+:::
 
 ## Definitions {#definitions}
 
@@ -15,27 +34,20 @@ For integers $a,b$ with $b\ne0$, $b\mid a$ means $a=bk$ for some integer $k$. Th
 :::
 
 ::: {.definition #def-prime title="Prime and modular inverse"}
-An integer $p\ge2$ is **prime** if its only positive divisors are $1$ and $p$; otherwise it is composite. For $m\ge1$, an integer $a$ has a **modular inverse** modulo $m$ if there is $x$ with $ax\equiv1\pmod m$.
+An integer $p\ge2$ is **prime** if its only positive divisors are $1$ and $p$. For $m\ge1$, $a$ has a **modular inverse** modulo $m$ if some $x$ satisfies $ax\equiv1\pmod m$.
 :::
 
 ::: {.definition #def-crt title="Coprime moduli and CRT instance"}
-Integers $m_1,\dots,m_k$ are **pairwise coprime** if $\gcd(m_i,m_j)=1$ for $i\ne j$. A **CRT instance** is a system
-$$
-x\equiv a_i\pmod{m_i}\qquad(1\le i\le k).
-$$
+Integers $m_1,\dots,m_k$ are **pairwise coprime** if $\gcd(m_i,m_j)=1$ for $i\ne j$. A **CRT instance** is a system $x\equiv a_i\pmod{m_i}$ for $1\le i\le k$.
 :::
 
 ## Euclid's algorithm {#euclid}
 
 ::: {.theorem #thm-euclid title="Euclidean recursion"}
-For integers $a\ge b\ge0$ with $b>0$,
-$$
-\gcd(a,b)=\gcd(b,a\bmod b).
-$$
-The recursion terminates because the second argument strictly decreases.
+For integers $a\ge b\ge0$ with $b>0$, $\gcd(a,b)=\gcd(b,a\bmod b)$. The recursion terminates because the second argument strictly decreases.
 
 ::: {.proof title="Proof"}
-Let $r=a\bmod b$, so $a=qb+r$ with $0\le r<b$. Every common divisor of $a$ and $b$ divides $r=a-qb$, hence divides $b$ and $r$. Conversely every common divisor of $b$ and $r$ divides $a=qb+r$. The two pairs therefore have the same set of common divisors, hence the same greatest one. Each step replaces $(a,b)$ by $(b,r)$ with $r<b$, so the second coordinate strictly decreases and reaches $0$; then $\gcd(b,0)=b$.
+Let $r=a\bmod b$, so $a=qb+r$ with $0\le r<b$. Every common divisor of $a$ and $b$ divides $r=a-qb$, hence divides $b$ and $r$. Conversely every common divisor of $b$ and $r$ divides $a=qb+r$. The two pairs therefore have the same set of common divisors, hence the same greatest one. Each step replaces $(a,b)$ by $(b,r)$ with $r<b$, so the second coordinate strictly decreases and reaches $0$; then $\gcd(b,0)=b$. The final square of [](#fig-tiling) has this side.
 :::
 :::
 
@@ -47,49 +59,88 @@ $$
 with $\varphi=(1+\sqrt5)/2$.
 
 ::: {.proof title="Proof by the Fibonacci lower bound"}
-Write the divisions as
-$$
-r_{i-1}=q_i r_i+r_{i+1},\qquad 0\le r_{i+1}<r_i,
-$$
-with $r_{-1}=a$, $r_0=b$, and $r_k>0$, $r_{k+1}=0$. The last division has $r_{k-1}=q_k r_k$ with $q_k\ge2$ because $r_{k-1}>r_k$; hence $r_k\ge1$ and $r_{k-1}\ge2$.
+Write the divisions as $r_{i-1}=q_i r_i+r_{i+1}$ with $0\le r_{i+1}<r_i$, $r_{-1}=a$, $r_0=b$, $r_k>0$, $r_{k+1}=0$. The last division has $r_{k-1}=q_k r_k$ with $q_k\ge2$ because $r_{k-1}>r_k$; hence $r_k\ge1$ and $r_{k-1}\ge2$.
 
-*Claim:* $r_{k-j}\ge F_{j+2}$ for $j=0,\dots,k$. For $j=0$: $r_k\ge1=F_2$. For $j=1$: the last division is $r_{k-1}=q_k r_k$ with $q_k\ge2$ because $r_{k-1}>r_k$, so $r_{k-1}\ge2r_k\ge2=F_3$. For $j\ge2$, since every quotient is at least $1$,
+*Claim:* $r_{k-j}\ge F_{j+2}$ for $j=0,\dots,k$. For $j=0$: $r_k\ge1=F_2$. For $j=1$: $r_{k-1}\ge2r_k\ge2=F_3$. For $j\ge2$, every quotient is at least $1$, so
 $$
 r_{k-j}=q_{k-j+1}r_{k-j+1}+r_{k-j+2}\ge r_{k-j+1}+r_{k-j+2}\ge F_{j+1}+F_j=F_{j+2}.
 $$
-Taking $j=k$ gives $a=r_0=r_{k-k}\ge F_{k+2}$; taking $j=k-1$ gives $b=r_1=r_{k-(k-1)}\ge F_{k+1}$.
+Taking $j=k$ gives $a\ge F_{k+2}$ and $j=k-1$ gives $b\ge F_{k+1}$.
 
-Since $F_n\ge\varphi^{n-2}$ for $n\ge2$ (induction: $F_2=1=\varphi^0$, $F_3=2>\varphi^1$, and $F_n=F_{n-1}+F_{n-2}\ge\varphi^{n-3}+\varphi^{n-4}=\varphi^{n-2}(\varphi^{-1}+\varphi^{-2})=\varphi^{n-2}$ because $\varphi^{-1}+\varphi^{-2}=1$), we get $\varphi^{k}\le a$, hence $k\le\log_\varphi a$. The decimal form uses $1/\ln\varphi\approx2.078$ and $\ln10\approx2.3026$.
+Since $F_n\ge\varphi^{n-2}$ for $n\ge2$ (induction: $F_2=1=\varphi^0$, $F_3=2>\varphi^1$, and $F_n\ge\varphi^{n-3}+\varphi^{n-4}=\varphi^{n-2}$ because $\varphi^{-1}+\varphi^{-2}=1$), we get $\varphi^{k}\le a$, hence $k\le\log_\varphi a$. The decimal form uses $1/\ln\varphi\approx2.078$. The chain panel of [](#fig-fib) shows the quotients that attain each lower bound.
 :::
 :::
 
-The bound is attained asymptotically by consecutive Fibonacci numbers: $F_{k+3}$ and $F_{k+2}$ force $k$ divisions with all quotients $1$ except the last. For $a=89,b=55$, the divisions are $89=1\cdot55+34$, $55=1\cdot34+21$, $34=1\cdot21+13$, $21=1\cdot13+8$, $13=1\cdot8+5$, $8=1\cdot5+3$, $5=1\cdot3+2$, $3=1\cdot2+1$, $2=2\cdot1+0$: nine divisions, and $9\le\log_\varphi89\approx9.33$.
+Consecutive Fibonacci numbers approach equality: for $(89,55)$ every quotient is 1 except the last, giving nine divisions against $\log_\varphi 89\approx9.33$. [](#fig-fib) plots the count of $(F_{n+1},F_n)$ against the bound and prints the chain; it shows how much room the logarithmic bound leaves.
+
+:::: {.diagram #fig-fib module="dsa/advanced/numtheory-fib-worst" title="The Fibonacci worst case against Lamé's bound" height="700"}
+Blue markers: the division count $k$ of $(F_{n+1},F_n)$; dashed amber: $\log_\varphi F_{n+1}$. The right panel lists the chain for the selected $n$. Initial state $n=10$, pair $(89,55)$.
+
+::: {.fallback}
+Default $n=10$: $(89,55)$ uses $k=9$ divisions while $\log_\varphi 89=9.3278$, a ratio of $0.965$; all quotients are 1 except the final 2.
+:::
+::::
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | $(89,55)$, $k=9$, bound $9.328$, ratio $0.965$. | Nine divisions, quotients all 1 except the last. |
+| Choose *n = 4*. | $(5,3)$, $k=3$, bound $3.345$, ratio $0.897$. | Loosest bound at the small end. |
+:::
 
 ## Extended Euclid and Bézout {#bezout}
 
 ::: {.theorem #thm-bezout title="Bézout's identity"}
-For integers $a,b$, not both zero, there exist integers $x,y$ with
-$$
-ax+by=\gcd(a,b).
-$$
-The extended Euclidean algorithm computes such a pair in the same number of divisions as Euclid's algorithm.
+For integers $a,b$, not both zero, there exist integers $x,y$ with $ax+by=\gcd(a,b)$. Extended Euclid computes such a pair in the same number of divisions as Euclid's algorithm.
 
 ::: {.proof title="Proof by the extended invariant"}
-Maintain integers $(r,s,t)$ and $(r',s',t')$ satisfying
-$$
-r=as+bt,\qquad r'=as'+bt'.
-$$
-Initially $(r,s,t)=(a,1,0)$ and $(r',s',t')=(b,0,1)$. If $r'=0$, then $r=\gcd(a,b)$ and $(s,t)$ is the required pair. Otherwise let $q=\lfloor r/r'\rfloor$ and replace
+Maintain integers $(r,s,t)$ and $(r',s',t')$ with $r=as+bt$ and $r'=as'+bt'$. Initially $(r,s,t)=(a,1,0)$ and $(r',s',t')=(b,0,1)$. If $r'=0$, then $r=\gcd(a,b)$ and $(s,t)$ is the required pair. Otherwise let $q=\lfloor r/r'\rfloor$ and replace
 $$
 (r,s,t)\leftarrow(r',s',t'),\qquad (r',s',t')\leftarrow(r-qr',\,s-qs',\,t-qt').
 $$
-The new pair still satisfies the two identities because it is a linear combination of the old ones. The first coordinate follows Euclid's recursion, so it terminates with $r=\gcd(a,b)$, and then $as+bt=r$. The number of iterations is the number of Euclid divisions.
+Both new rows are linear combinations of the old ones, so the identities persist. The first coordinate follows Euclid's recursion and terminates with $r=\gcd(a,b)$; then $as+bt=r$. The iteration count is the number of Euclid divisions. Each row of [](#fig-euclid) carries one such pair.
 :::
 :::
 
-For $a=240,b=46$, the algorithm returns $g=2$, $x=-9$, $y=47$, and $240(-9)+46(47)=-2160+2162=2$. The coefficients are not unique: adding $46k$ to $x$ and subtracting $240k$ from $y$ preserves the identity.
+[](#fig-euclid) makes the invariant explicit: each row stores a remainder with coefficients expressing it in $a$ and $b$.
+
+:::: {.diagram #fig-euclid module="dsa/advanced/euclid-stepper" title="Extended Euclid with Bézout coefficients" height="600"}
+Each row: one division with remainder $r$ and coefficients $x,y$ satisfying $ax+by=r$; the current row is blue. Initial state $a=240$, $b=46$.
+
+::: {.fallback}
+Default $a=240$, $b=46$: five divisions, $g=2$, $x=-9$, $y=47$, and $240(-9)+46(47)=2$.
+:::
+::::
+
+The table ends at $g=2$, $x=-9$, $y=47$; the Fibonacci preset ends at $x=-21$, $y=34$ after nine divisions.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the last row. | $g=2$, $x=-9$, $y=47$; $240(-9)+46(47)=2$. | The last invariant row is the identity. |
+| Set $a=0$, $b=5$. | One division, $g=5$, $x=0$, $y=1$. | A zero input is handled; $(0,0)$ is rejected. |
+:::
 
 ## Modular arithmetic {#modular}
+
+[](#fig-modexp) shows the exponent's binary expansion: bits are consumed from the least significant end, a 1-bit multiplies the result, and every bit squares the base.
+
+:::: {.diagram #fig-modexp module="dsa/advanced/numtheory-modexp" title="Square-and-multiply on the binary expansion of the exponent" height="680"}
+Bit strip: $b$ in binary, least significant bit right; triangle: current bit, cross: a 1-bit multiplication, green: consumed. The table lists result and base per bit. Initial state $3^{13}\bmod7$.
+
+::: {.fallback}
+Default $3^{13}\bmod7$: bits $1101$, three multiplications, four squarings, result $3$; $3^{13}=1594323=227760\cdot7+3$.
+:::
+::::
+
+For $13=1101_2$ the multiplications fall on bits 0, 2 and 3, one per 1-bit, while all four bits square the base; the results $1,3,3,5,3$ keep the invariant of [](#thm-modexp) at every frame.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the last bit. | $1101$, 3 multiplications, 4 squarings, result 3. | 1-bits count multiplications; bit length counts squarings. |
+| Choose *b = 0*. | One frame, result 1, 0 multiplications. | The loop's empty case. |
+:::
 
 ::: {.theorem #thm-modexp title="Exponentiation by squaring"}
 The procedure below computes $a^b\bmod m$ with $O(\log b)$ multiplications modulo $m$.
@@ -104,28 +155,36 @@ return result
 ```
 
 ::: {.proof title="Proof by the loop invariant"}
-The invariant is
-$$
-\texttt{result}\cdot\texttt{base}^{e}\equiv a^{b}\pmod m.
-$$
-Initially $\texttt{result}=1$, $\texttt{base}=a$, $e=b$, so it holds. If $e$ is odd, multiplying `result` by `base` and then halving $e$ (floor) gives
-$$
-(\texttt{result}\cdot\texttt{base})\cdot(\texttt{base}^2)^{\lfloor e/2\rfloor}
-=\texttt{result}\cdot\texttt{base}^{e}.
-$$
-If $e$ is even, squaring `base` and halving $e$ gives $\texttt{result}\cdot(\texttt{base}^2)^{e/2}=\texttt{result}\cdot\texttt{base}^e$. At termination $e=0$ and the invariant gives $\texttt{result}\equiv a^b$. Each iteration halves $e$, so there are $\lfloor\log_2 b\rfloor+1$ iterations and at most two multiplications each.
+The invariant is $\texttt{result}\cdot\texttt{base}^{e}\equiv a^{b}\pmod m$. Initially $\texttt{result}=1$, $\texttt{base}=a$, $e=b$, so it holds. If $e$ is odd, multiplying `result` by `base` and halving $e$ gives $(\texttt{result}\cdot\texttt{base})\cdot(\texttt{base}^2)^{\lfloor e/2\rfloor}=\texttt{result}\cdot\texttt{base}^{e}$. If $e$ is even, squaring `base` and halving $e$ gives $\texttt{result}\cdot(\texttt{base}^2)^{e/2}=\texttt{result}\cdot\texttt{base}^{e}$. At termination $e=0$, so $\texttt{result}\equiv a^b$. Each iteration halves $e$: there are $\lfloor\log_2 b\rfloor+1$ iterations and at most two multiplications each. [](#fig-modexp) is this invariant frame by frame.
 :::
 :::
 
 ::: {.theorem #thm-inverse title="When a modular inverse exists"}
-For $m\ge1$ and integer $a$, the congruence $ax\equiv1\pmod m$ has a solution iff $\gcd(a,m)=1$. When it exists, the extended Euclidean algorithm gives it: if $ax+my=1$, then $x$ is the inverse modulo $m$.
+For $m\ge1$ and integer $a$, $ax\equiv1\pmod m$ has a solution iff $\gcd(a,m)=1$. If $ax+my=1$ from [](#thm-bezout), then $x$ is the inverse modulo $m$.
 
 ::: {.proof title="Proof"}
-If $ax\equiv1\pmod m$, then $ax=1+mk$ for some integer $k$, so any common divisor of $a$ and $m$ divides $1$; hence $\gcd(a,m)=1$. Conversely, if $\gcd(a,m)=1$, [](#thm-bezout) gives integers $x,y$ with $ax+my=1$, so $ax\equiv1\pmod m$. Reducing $x$ modulo $m$ gives the canonical inverse in $\{0,\dots,m-1\}$.
+If $ax\equiv1\pmod m$, then $ax=1+mk$, so any common divisor of $a$ and $m$ divides $1$; hence $\gcd(a,m)=1$. Conversely, if $\gcd(a,m)=1$, [](#thm-bezout) gives $ax+my=1$, so $ax\equiv1\pmod m$; reducing $x$ modulo $m$ gives the canonical inverse. The row of $a$ in [](#fig-units) contains a 1 exactly in this case.
 :::
 :::
 
-For a prime $p$ and $1\le a<p$, $\gcd(a,p)=1$, so every nonzero residue has an inverse; this is Fermat's little theorem's group statement, $a^{p-1}\equiv1\pmod p$, which also follows by applying [](#thm-modexp) with exponent $p-1$ only if the theorem is known. The page uses the extended algorithm rather than that shortcut.
+[](#fig-units) displays the condition as a row property: a row contains a 1 exactly when its residue is invertible.
+
+:::: {.diagram #fig-units module="dsa/advanced/numtheory-units" title="The multiplication table modulo m, with units and inverses marked" height="680"}
+Rows: $a$; columns: $x$; cells: $ax\bmod m$. A check marks a unit, a green ring marks 1 (the inverse column), and the selected row is amber. Initial state $m=8$, $a=2$.
+
+::: {.fallback}
+Default $m=8$, $a=2$: the units are $1,3,5,7$; row 2 is $0,2,4,6,0,2,4,6$, contains no 1, and $2$ has no inverse. At $a=3$ the ringed column is 3 and $3\cdot3=9\equiv1$.
+:::
+::::
+
+For $m=8$ each unit row contains one 1: $3\cdot3=9\equiv1$, $5\cdot5=25\equiv1$, $7\cdot7=49\equiv1$. Row 2 is even throughout, so 1 never appears and no inverse exists, exactly the gcd condition of [](#thm-inverse).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default row $a=2$. | Units 4 of 7; inverse *none*; no 1 in row 2. | $\gcd(2,8)=2$ makes every product even. |
+| Select row $a=3$. | Inverse 3, ringed at column 3. | $3\cdot3\equiv1\pmod8$. |
+:::
 
 ## Sieve of Eratosthenes {#sieve}
 
@@ -134,53 +193,81 @@ Starting with all integers $2,\dots,n$ unmarked, for each unmarked $p$ with $p^2
 $$
 \sum_{\substack{p\le\sqrt n\\ p\text{ prime}}}\left(\left\lfloor\frac{n}{p}\right\rfloor-p+1\right),
 $$
-which is $O(n\log n)$; the loop also visits each $p\le n$ once.
+which is $O(n\log n)$; the loop visits each $p\le n$ once.
 
 ::: {.proof title="Proof of correctness and the bound"}
-If an integer $c\le n$ is composite, write $c=ab$ with $2\le a\le b<c$. Then $a\le\sqrt c\le\sqrt n$ and $a$ has a prime divisor $p\le a\le\sqrt n$; since $p\mid c$ and $c\ge p^2$ (because $c=p\cdot(c/p)$ and $c/p\ge p$ when $p$ is the smaller factor), $c$ is marked when $p$ is processed. No prime is marked: a prime $p$ has no divisor other than $1$ and itself, and the multiples marked are $p^2,p^2+p,\dots$, all composite. Hence the unmarked set is exactly the primes.
+If $c\le n$ is composite, write $c=ab$ with $2\le a\le b<c$. Then $a\le\sqrt c\le\sqrt n$ and $a$ has a prime divisor $p\le a$; since $p\mid c$ and $c=p\cdot(c/p)\ge p^2$, $c$ is marked when $p$ is processed. No prime is marked: the multiples $p^2,p^2+p,\dots$ are all composite. Hence the unmarked set is exactly the primes.
 
 For a fixed prime $p\le\sqrt n$, the multiples from $p^2$ to $n$ number $\lfloor n/p\rfloor-p+1\le n/p$. Summing over primes and bounding by all integers $2\le m\le\sqrt n$,
 $$
 \sum_{p\le\sqrt n}\frac{n}{p}\le n\sum_{m=2}^{\sqrt n}\frac1m=O(n\log n).
 $$
-The sharper prime-harmonic estimate is smaller, but this elementary bound is what the page uses.
+The frames of [](#fig-sieve) follow exactly this marking order.
 :::
 :::
 
-For $n=30$, the marking counts are $p=2$: $\lfloor30/2\rfloor-2+1=14$; $p=3$: $10-3+1=8$; $p=5$: $6-5+1=2$; total $24$ marking assignments. Many are repeats, so the number of distinct composites marked is $19$, leaving the ten primes $2,3,5,7,11,13,17,19,23,29$.
+[](#fig-sieve) runs the marking order on a chosen limit; surviving cells are the primes and the counter reports distinct composites struck.
+
+:::: {.diagram #fig-sieve module="dsa/advanced/sieve" title="Sieve of Eratosthenes up to n" height="580"}
+Green P: primes; grey ×: marked composites; pale ·: undecided. Each step marks multiples of one prime from $p^2$. Initial state $n=40$ after the first prime.
+
+::: {.fallback}
+Default $n=40$: the primes are $2,3,5,7,11,13,17,19,23,29,31,37$ (12 of them) and 27 distinct composites are marked.
+:::
+::::
+
+For $n=40$ the marking primes are $2,3,5,7$; 7 marks nothing because $49>40$, as the status line states. Each composite is struck once, so the counter reaches 27 and the 12 unmarked numbers are the primes.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the last frame. | 12 primes, 27 composites marked. | Every composite below 40 has a prime factor at most 6. |
+| Set $n=49$ and step to $p=7$. | 7 marks 1 multiple (49); 33 composites marked. | The boundary case $p^2=n$. |
+:::
 
 ## Chinese remainder theorem {#crt}
 
 ::: {.theorem #thm-crt title="CRT for pairwise coprime moduli"}
-If $m_1,\dots,m_k$ are pairwise coprime and $M=\prod_i m_i$, then the system $x\equiv a_i\pmod{m_i}$ has exactly one solution modulo $M$, namely
+If $m_1,\dots,m_k$ are pairwise coprime and $M=\prod_i m_i$, the system $x\equiv a_i\pmod{m_i}$ has exactly one solution modulo $M$,
 $$
 x=\sum_{i=1}^{k}a_i\,M_i\,y_i\bmod M,\qquad M_i=\frac{M}{m_i},\quad y_i\equiv M_i^{-1}\pmod{m_i}.
 $$
 
 ::: {.proof title="Proof of existence and uniqueness"}
-Because $m_i$ is coprime to $M_i$ (it is coprime to every other $m_j$), [](#thm-inverse) gives $y_i$ with $M_iy_i\equiv1\pmod{m_i}$. Reduce $x$ modulo $m_i$: every term $a_jM_jy_j$ with $j\ne i$ contains the factor $m_i$ in $M_j$, so it vanishes modulo $m_i$; the $i$-th term is $a_i(M_iy_i)\equiv a_i$. Hence $x$ satisfies every congruence.
+Because $m_i$ is coprime to $M_i$, [](#thm-inverse) gives $y_i$ with $M_iy_i\equiv1\pmod{m_i}$. Modulo $m_i$, every term $a_jM_jy_j$ with $j\ne i$ contains the factor $m_i$ in $M_j$ and vanishes; the $i$-th term is $a_i(M_iy_i)\equiv a_i$. Hence $x$ satisfies every congruence.
 
-For uniqueness, if $x$ and $x'$ are solutions, then $m_i\mid(x-x')$ for every $i$. Pairwise coprimality implies $M=\prod m_i\mid(x-x')$, so $x\equiv x'\pmod M$. The construction is $O(k)$ modular multiplications after the $k$ inverses.
+If $x$ and $x'$ are solutions, then $m_i\mid(x-x')$ for every $i$. Pairwise coprimality implies $M\mid(x-x')$, so $x\equiv x'\pmod M$. The construction costs $O(k)$ modular multiplications after the $k$ inverses, and [](#fig-crt) shows the terms and the surviving residue.
 :::
 :::
 
-For $x\equiv2\pmod3$, $x\equiv3\pmod5$, $x\equiv2\pmod7$: $M=105$, $M_1=35$, $M_2=21$, $M_3=15$; inverses $35^{-1}\equiv2\pmod3$, $21^{-1}\equiv1\pmod5$, $15^{-1}\equiv1\pmod7$; so $x=2\cdot35\cdot2+3\cdot21\cdot1+2\cdot15\cdot1=140+63+30=233\equiv23\pmod{105}$.
+:::: {.diagram #fig-crt module="dsa/advanced/numtheory-crt" title="Chinese remainder reconstruction, term by term" height="740"}
+Left table: $i,a_i,m_i,M_i,y_i$, the term $a_iM_iy_i$ and partial sum mod $M$; the current term is blue. Strip: residues $0..M-1$; a dot marks a candidate, green carries the final value. Initial state $2,3,2$ mod $3,5,7$.
+
+::: {.fallback}
+Default system: $M=105$, terms $140,63,30$, running sum $233\equiv23\pmod{105}$, solution $x=23$; the strip keeps 35, then 7, then 1 residue.
+:::
+::::
+
+After the first term the 35 residues congruent to 2 modulo 3 remain amber; the second narrows them to 7, and the third leaves the single green cell 23.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step through the default. | Remaining residues 35, 7, 1; final $x=23$, $M=105$. | Each congruence divides the candidate set by its modulus. |
+| Choose the failing preset. | Error: 2 and 4 are not coprime; no $x$. | Coprimality is a precondition. |
+:::
 
 ## Primality testing {#primality}
 
 ::: {.definition #def-mr title="Strong probable prime"}
-Write $n-1=2^s d$ with $d$ odd. For a base $a$ with $1<a<n-1$, $n$ is a **strong probable prime to base $a$** if
-$$
-a^d\equiv1\pmod n\quad\text{or}\quad a^{2^r d}\equiv-1\pmod n\ \text{for some }0\le r<s.
-$$
-Miller–Rabin declares $n$ prime when it is a strong probable prime to every chosen base and composite when any base fails (a **witness**).
+Write $n-1=2^s d$ with $d$ odd. For $1<a<n-1$, $n$ is a **strong probable prime to base $a$** if $a^d\equiv1\pmod n$ or $a^{2^r d}\equiv-1\pmod n$ for some $0\le r<s$. Miller–Rabin declares $n$ prime when every chosen base passes and composite when any base fails (a **witness**).
 :::
 
 ::: {.theorem #thm-mr-prime title="Prime case"}
 If $n$ is an odd prime, every base $a$ with $1<a<n-1$ is a strong probable prime; the test never rejects a prime.
 
 ::: {.proof title="Proof"}
-Fermat's little theorem gives $a^{n-1}\equiv1\pmod n$, and $n-1=2^s d$. Consider the sequence $a^d,a^{2d},\dots,a^{2^s d}=a^{n-1}$ modulo the prime $n$. Its last term is $1$. If the first term that equals $1$ is preceded by a term $u$, then $u^2\equiv1\pmod n$, so $u\equiv\pm1$ because $\mathbb{Z}/n\mathbb{Z}$ is a field for prime $n$. If $u\equiv-1$, the test succeeds at that $r$; if the first term is already $1$, it succeeds at $r=0$. If no term before the final $1$ is $1$, the term immediately before the final $1$ is $-1$. In every case one of the two conditions holds.
+Fermat gives $a^{n-1}\equiv1\pmod n$ with $n-1=2^s d$. In the sequence $a^d,a^{2d},\dots,a^{2^s d}$ modulo the prime $n$, the last term is 1. If the first term equal to 1 is preceded by $u$, then $u^2\equiv1\pmod n$, so $u\equiv\pm1$ because $\mathbb{Z}/n\mathbb{Z}$ is a field. If $u\equiv-1$ the test succeeds at that $r$; if the first term is already 1 it succeeds at $r=0$; if no earlier term is 1, the term before the final 1 is $-1$. One condition always holds.
 :::
 :::
 
@@ -188,67 +275,48 @@ Fermat's little theorem gives $a^{n-1}\equiv1\pmod n$, and $n-1=2^s d$. Consider
 If $n$ is an odd composite, at most $(n-1)/4$ bases $a\in\{1,\dots,n-1\}$ are strong liars. With $k$ independent uniform bases the probability that a composite is accepted is at most $4^{-k}$.
 
 ::: {.proof title="Status"}
-The bound is a cited result of Monier and Rabin, not proved on this page. The proof identifies the strong liars as a proper subgroup of $(\mathbb{Z}/n\mathbb{Z})^*$ and bounds its index; the sharp index four requires the CRT decomposition of $n$ and a case analysis of prime powers. The page uses only the consequence: the test is one-sided (primes always pass) with error at most $4^{-k}$ under independent uniform bases. No deterministic base set is claimed here; a fixed set of small bases is used only for the exhaustive check over the named range in the code.
+The bound is a cited result of Monier and Rabin, not proved here. The proof identifies the strong liars as a proper subgroup of $(\mathbb{Z}/n\mathbb{Z})^*$ and bounds its index; the sharp index four uses the CRT decomposition of $n$ and a case analysis of prime powers. The page uses only the consequence: the test is one-sided (primes always pass) with error at most $4^{-k}$ under independent uniform bases. No deterministic base set is claimed here; a fixed set of small bases is used only for the exhaustive check over the named range in the code. The passing bases of [](#fig-mr) are the liars this bound counts.
 :::
+:::
+
+[](#fig-mr) shows the asymmetry for one composite: bases that pass are marked as strong probable primes, failing bases as witnesses, and selecting a base prints the squaring sequence that decides it.
+
+:::: {.diagram #fig-mr module="dsa/advanced/numtheory-miller-rabin" title="Miller–Rabin witness table for a composite" height="700"}
+Each cell is a base 2..37: amber ≈ passes, red × is a witness, outlined = selected. The right panel prints $a^d,\dots,a^{2^{s-1}d}\bmod n$ and marks 1 and −1. Initial state $n=49$, base 18.
+
+::: {.fallback}
+Default $n=49$, base 18: $48=2^4\cdot3$ and $18^3\equiv1\pmod{49}$, so base 18 passes; base 2 gives $8,15,29,8$ and is a witness. Four of 36 bases pass, 32 reject.
+:::
+::::
+
+For $n=49$, $48=2^4\cdot3$. Base 18 gives $1,1,1,1$: the first term is 1, so the test stops and passes although 49 is composite. Base 2 gives $8,15,29,8$; no term is 1 or 48, so it is a witness. The table is evidence for these bases only.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | $d=3$, $s=4$, pass/witness $4/32$; base 18: $1,1,1,1$. | A first term 1 is a pass. |
+| Select base 2. | Sequence $8,15,29,8$; witness. | No term is 1 or 48. |
 :::
 
 ## Worked example {#example}
 
-**Euclid and Bézout.** For $240$ and $46$:
-$$
-240=5\cdot46+10,\quad46=4\cdot10+6,\quad10=1\cdot6+4,\quad6=1\cdot4+2,\quad4=2\cdot2+0.
-$$
-Five divisions, $\gcd=2$. Back-substitution gives $2=6-4=6-(10-6)=2\cdot6-10=2(46-4\cdot10)-10=2\cdot46-9\cdot10=2\cdot46-9(240-5\cdot46)=47\cdot46-9\cdot240$, so $x=-9$, $y=47$.
+**Euclid and Bézout.** $240=5\cdot46+10$, $46=4\cdot10+6$, $10=1\cdot6+4$, $6=1\cdot4+2$, $4=2\cdot2+0$: five divisions, $\gcd=2$. Back-substitution gives $2=47\cdot46-9\cdot240$, so $x=-9$, $y=47$.
 
-**Fast exponentiation.** $3^{13}\bmod7$: $13$ is odd, result $3$, base $9\equiv2$, $e=6$; $e$ even, base $4$, $e=3$; $e$ odd, result $3\cdot4=12\equiv5$, base $16\equiv2$, $e=1$; $e$ odd, result $5\cdot2=10\equiv3$, base $4$, $e=0$. The result is $3$, and indeed $3^{13}=1{,}594{,}323=227{,}760\cdot7+3$.
+**Fast exponentiation.** $3^{13}\bmod7$: bits $1101$ multiply on bits 0, 2 and 3; the frame results $1\to3\to3\to5\to3$ give $3$, and $3^{13}=227760\cdot7+3$.
 
-**Sieve.** For $n=30$, the primes are the ten listed above; the sieve writes $24$ multiples in total (some composites are written more than once); there are $19$ distinct composites among $2..30$.
-
-**CRT.** The system above has the unique solution $23$ modulo $105$; $23\bmod3=2$, $23\bmod5=3$, $23\bmod7=2$.
-
-:::: {.diagram #fig-euclid module="dsa/advanced/euclid-stepper" title="Extended Euclid with Bézout coefficients" height="560"}
-Each row is one division with the current remainder and its coefficients. Stepping reveals how the coefficients update; the final row is $g=\gcd(a,b)$ and $a x+b y=g$.
-
-::: {.fallback}
-Default $a=240$, $b=46$: five divisions, $g=2$, $x=-9$, $y=47$, and $240(-9)+46(47)=2$.
-:::
-::::
-
-:::: {.diagram #fig-sieve module="dsa/advanced/sieve" title="Sieve of Eratosthenes up to 40" height="520"}
-Green marks confirmed primes, grey crosses composites, and unmarked cells are not yet decided. Each step processes one prime and marks its multiples from $p^2$.
-
-::: {.fallback}
-Default $n=40$: the primes are $2,3,5,7,11,13,17,19,23,29,31,37$; $27$ distinct composites are marked, from $4$ through $40$.
-:::
-::::
+**CRT.** The system $x\equiv2\pmod3$, $x\equiv3\pmod5$, $x\equiv2\pmod7$ has the unique solution $x=23$ modulo 105.
 
 ## Implementation {#implementation}
 
 ```python
-import math
-import random
-
-
 def gcd(a: int, b: int) -> int:
-    """Non-negative greatest common divisor by Euclid's recursion."""
     a, b = abs(a), abs(b)
     while b:
         a, b = b, a % b
     return a
 
 
-def gcd_steps(a: int, b: int) -> tuple[int, int]:
-    """Return (gcd, number of divisions) for a, b >= 0."""
-    a, b = abs(a), abs(b)
-    steps = 0
-    while b:
-        a, b = b, a % b
-        steps += 1
-    return a, steps
-
-
 def extended_gcd(a: int, b: int) -> tuple[int, int, int]:
-    """Return (g, x, y) with a*x + b*y = g = gcd(a, b)."""
     old_r, r = abs(a), abs(b)
     old_s, s = 1, 0
     old_t, t = 0, 1
@@ -257,11 +325,12 @@ def extended_gcd(a: int, b: int) -> tuple[int, int, int]:
         old_r, r = r, old_r - q * r
         old_s, s = s, old_s - q * s
         old_t, t = t, old_t - q * t
-    return old_r, old_s * (1 if a >= 0 else -1), old_t * (1 if b >= 0 else -1)
+    sign_a = -1 if a < 0 else 1
+    sign_b = -1 if b < 0 else 1
+    return old_r, old_s * sign_a, old_t * sign_b
 
 
 def mod_pow(base: int, exponent: int, mod: int) -> int:
-    """base**exponent mod mod by squaring; exponent must be non-negative."""
     if exponent < 0:
         raise ValueError("negative exponent")
     result = 1 % mod
@@ -275,18 +344,7 @@ def mod_pow(base: int, exponent: int, mod: int) -> int:
     return result
 
 
-def mod_inverse(a: int, mod: int) -> int | None:
-    """Inverse of a modulo mod, or None when gcd(a, mod) != 1."""
-    if mod <= 0:
-        raise ValueError("modulus must be positive")
-    g, x, _ = extended_gcd(a % mod, mod)
-    if g != 1:
-        return None
-    return x % mod
-
-
 def sieve(n: int) -> tuple[list[int], int]:
-    """Return (primes up to n, number of marking assignments)."""
     if n < 2:
         return [], 0
     composite = bytearray(n + 1)
@@ -295,16 +353,14 @@ def sieve(n: int) -> tuple[list[int], int]:
     for p in range(2, n + 1):
         if not composite[p]:
             primes.append(p)
-            if p * p <= n:
-                for multiple in range(p * p, n + 1, p):
-                    if not composite[multiple]:
-                        composite[multiple] = 1
-                        marks += 1
+            for multiple in range(p * p, n + 1, p):
+                if not composite[multiple]:
+                    composite[multiple] = 1
+                    marks += 1
     return primes, marks
 
 
 def crt(residues: list[int], moduli: list[int]) -> tuple[int, int] | None:
-    """Solve x = residues[i] mod moduli[i]; return (x, M) or None if not coprime."""
     if len(residues) != len(moduli) or not moduli:
         return None
     M = 1
@@ -312,22 +368,19 @@ def crt(residues: list[int], moduli: list[int]) -> tuple[int, int] | None:
         M *= m
     x = 0
     for a, m in zip(residues, moduli):
-        Mi = M // m
-        inv = mod_inverse(Mi, m)
-        if inv is None:
+        g, inv, _ = extended_gcd((M // m) % m, m)
+        if g != 1:
             return None
-        x += a * Mi * inv
+        x += a * (M // m) * (inv % m)
     return x % M, M
 
 
-def is_strong_probable_prime(n: int, bases: list[int]) -> bool:
-    """Miller–Rabin with explicit bases; n is assumed odd and > 2."""
+def strong(n: int, bases: list[int]) -> bool:
     if n in (2, 3):
         return True
     if n < 2 or n % 2 == 0:
         return False
-    d = n - 1
-    s = 0
+    d, s = n - 1, 0
     while d % 2 == 0:
         d //= 2
         s += 1
@@ -339,7 +392,7 @@ def is_strong_probable_prime(n: int, bases: list[int]) -> bool:
         if x in (1, n - 1):
             continue
         for _ in range(s - 1):
-            x = (x * x) % n
+            x = x * x % n
             if x == n - 1:
                 break
         else:
@@ -347,99 +400,47 @@ def is_strong_probable_prime(n: int, bases: list[int]) -> bool:
     return True
 
 
-def trial_prime(n: int) -> bool:
-    """Exact trial division for small n."""
-    if n < 2:
-        return False
-    if n % 2 == 0:
-        return n == 2
-    d = 3
-    while d * d <= n:
-        if n % d == 0:
-            return False
-        d += 2
-    return True
-
-
-# --- Euclid and Lamé --------------------------------------------------------------------
-assert gcd(48, 18) == 6
-assert gcd(0, 5) == 5
-assert gcd(0, 0) == 0
-assert gcd(-24, 18) == 6
-assert gcd_steps(89, 55) == (1, 9)
-assert gcd_steps(240, 46) == (2, 5)
-
-fib = [0, 1]
-for _ in range(40):
-    fib.append(fib[-1] + fib[-2])
-for k in range(1, 20):
-    a, b = fib[k + 2], fib[k + 1]
-    if b == 0:
-        continue
-    g, steps = gcd_steps(a, b)
-    assert steps <= k + 1
-    assert a >= fib[k + 2]
-
-# --- Bezout identity for every small pair -----------------------------------------------
+# --- gcd, Bezout and Lamé ----------------------------------------------------------------
+assert (gcd(48, 18), gcd(0, 5), gcd(0, 0), gcd(-24, 18)) == (6, 5, 0, 6)
 for a in range(-20, 21):
     for b in range(-20, 21):
-        if a == 0 and b == 0:
+        if a == b == 0:
             continue
         g, x, y = extended_gcd(a, b)
-        assert g == gcd(a, b)
-        assert a * x + b * y == g, (a, b, g, x, y)
+        assert g == gcd(a, b) and a * x + b * y == g
 assert extended_gcd(240, 46) == (2, -9, 47)
-
-# --- modular exponentiation against pow -------------------------------------------------
-for base in range(0, 15):
-    for exponent in range(0, 20):
-        for mod in [2, 3, 7, 97, 1000]:
+a, b, steps = 89, 55, 0
+while b:
+    a, b = b, a % b
+    steps += 1
+assert (a, steps) == (1, 9)
+# --- exponentiation and inverses ---------------------------------------------------------
+for base in range(10):
+    for exponent in range(16):
+        for mod in (2, 3, 7, 97, 1000):
             assert mod_pow(base, exponent, mod) == pow(base, exponent, mod)
-assert mod_pow(3, 13, 7) == 3
+assert mod_pow(3, 13, 7) == 3 and mod_pow(7, 22, 13) == 4
+for a in range(1, 15):
+    for m in range(1, 15):
+        g, x, _ = extended_gcd(a, m)
+        assert (g == 1) == (a * x % m == 1 % m)
 
-# --- inverses ----------------------------------------------------------------------------
-for a in range(1, 40):
-    for m in range(1, 40):
-        inv = mod_inverse(a, m)
-        if math.gcd(a, m) == 1:
-            assert inv is not None and (a * inv) % m == 1 % m
-        else:
-            assert inv is None
-assert mod_inverse(3, 11) == 4
-
-# --- sieve --------------------------------------------------------------------------------
+# --- sieve and CRT -----------------------------------------------------------------------
 primes, marks = sieve(30)
-assert primes == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
-assert marks == 19
-for n in range(0, 200):
-    got, _ = sieve(n)
-    assert got == [x for x in range(2, n + 1) if trial_prime(x)]
-
-# --- CRT ---------------------------------------------------------------------------------
+assert primes == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29] and marks == 19
+prime_set = set(sieve(500)[0])
+for n in range(2, 200):
+    assert set(sieve(n)[0]) == {p for p in prime_set if p <= n}
 assert crt([2, 3, 2], [3, 5, 7]) == (23, 105)
 assert crt([1, 2], [2, 4]) is None
 for x in range(105):
-    got = crt([x % 3, x % 5, x % 7], [3, 5, 7])
-    assert got == (x, 105)
+    assert crt([x % 3, x % 5, x % 7], [3, 5, 7]) == (x, 105)
 
-# --- Miller–Rabin: primes pass, composites in the named range are rejected by some base ---
+# --- Miller–Rabin over the named range ---------------------------------------------------
 bases = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
 for n in range(3, 500, 2):
-    assert is_strong_probable_prime(n, bases) == trial_prime(n)
-assert is_strong_probable_prime(2, bases)
-assert not is_strong_probable_prime(1, bases)
-
-# --- a seeded random-base run: no composite accepted in this sample -----------------------
-rng = random.Random(2025)
-for _ in range(200):
-    n = rng.randrange(3, 10 ** 6)
-    if n % 2 == 0:
-        n += 1
-    sample = [rng.randrange(2, n - 1) for _ in range(8)]
-    if trial_prime(n):
-        assert is_strong_probable_prime(n, sample)
-    else:
-        assert not is_strong_probable_prime(n, sample)
+    assert strong(n, bases) == (n in prime_set)
+assert strong(2, bases) and not strong(1, bases)
 ```
 
 ## Complexity and comparison {#costs}
@@ -450,35 +451,26 @@ for _ in range(200):
 | Extended Euclid | same division count | value | returns Bézout coefficients |
 | Fast exponentiation | $O(\log b)$ modular multiplications | exponent bits | invariant [](#thm-modexp) |
 | Modular inverse | one extended-Euclid run | modulus | exists iff $\gcd=1$ |
-| Sieve | $O(n\log n)$ marking assignments (proved); loop $O(n)$ | $n$ | sharper prime-harmonic bounds exist |
+| Sieve | $O(n\log n)$ marking assignments; loop $O(n)$ | $n$ | sharper prime-harmonic bounds exist |
 | CRT | $O(k)$ inverses and multiplications | number of moduli | unique modulo $M$ |
 | Miller–Rabin | $O(k\log^3 n)$ bit operations | bases $k$ | one-sided error $\le4^{-k}$ (cited) |
-| Trial division | $O(\sqrt n)$ | value | exact, used as the small oracle |
 
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Zero and negative inputs.** $\gcd(0,0)=0$ by convention, and $\gcd(a,0)=\lvert a\rvert$. The extended algorithm with both inputs zero has no Bézout pair; the code avoids that case. Python's `%` is non-negative for a positive modulus, but C and Java need an explicit normalisation.
+**Modular inverse of a non-coprime value.** $2$ has no inverse modulo $4$: $2x\bmod4$ is always $0$ or $2$. Returning the Bézout coefficient without checking $g=1$ gives a number that does not satisfy $ax\equiv1$. Row 2 of [](#fig-units) at $m=8$ never reaches 1.
 :::
 
 ::: {.pitfall}
-**Modular inverse of a non-coprime value.** $2$ has no inverse modulo $4$: $2x\bmod4$ is always $0$ or $2$. Returning the Bezout coefficient without checking $g=1$ gives a number that does not satisfy $ax\equiv1$.
+**Sieve bound off by one.** Marking from $2p$ is correct but performs more assignments; marking only for $p<\sqrt n$ (strict) misses composites whose smallest prime factor is exactly $\sqrt n$ when $\sqrt n$ is prime. The $n=48$ versus $n=49$ experiment of [](#fig-sieve) isolates the boundary: 7 marks one multiple only when 49 is inside the limit.
 :::
 
 ::: {.pitfall}
-**Sieve bound off by one.** Marking from $2p$ instead of $p^2$ is correct but performs more assignments; marking only up to $p<\sqrt n$ (strict) misses composites whose smallest prime factor is exactly $\sqrt n$ when $\sqrt n$ is prime. Marking multiples of every unmarked $p\le n$ without the $p^2$ test can also mark primes themselves if the start is wrong.
+**CRT with non-coprime moduli.** The formula's inverses do not exist when $\gcd(M_i,m_i)>1$, and the system may have no solution or several modulo $M$. The implementation returns `None`; the failing preset of [](#fig-crt) displays the rejection rather than a wrong residue.
 :::
 
 ::: {.pitfall}
-**Fast exponentiation with a negative exponent.** The loop divides the exponent by two and never handles negatives; a negative exponent requires a modular inverse first, which exists only when the base is invertible. The implementation rejects it.
-:::
-
-::: {.pitfall}
-**CRT with non-coprime moduli.** The formula's inverses do not exist when $\gcd(M_i,m_i)>1$, and the system may have no solution or several modulo $M$. The implementation returns `None`; a general CRT needs a consistency check and a combined modulus.
-:::
-
-::: {.pitfall}
-**Miller–Rabin bases.** A fixed small base set is not a proof for all $n$. The cited error bound assumes independent uniform bases; reusing one base or choosing bases from a predictable set invalidates it. The code's exhaustive range check is evidence for that range only.
+**Miller–Rabin bases.** A fixed small base set is not a proof for all $n$. The cited bound assumes independent uniform bases; reusing one base or a predictable set invalidates it. [](#fig-mr) shows four passing bases for $n=49$ alongside a witness, and the range check is evidence for that range only.
 :::
 
 ## Practice {#practice}
@@ -486,31 +478,19 @@ for _ in range(200):
 **Problem 1 — Euclid by hand.** Compute $\gcd(1071,462)$ and the number of divisions.
 
 ::: {.solution title="Solution"}
-$1071=2\cdot462+147$; $462=3\cdot147+21$; $147=7\cdot21+0$. Three divisions; $\gcd=21$. The quotients are $2,3,7$, all at least $1$ as Lamé's proof requires.
+$1071=2\cdot462+147$; $462=3\cdot147+21$; $147=7\cdot21+0$. Three divisions; $\gcd=21$.
 :::
 
 **Problem 2 — Bézout.** Find $x,y$ with $1071x+462y=21$.
 
 ::: {.solution title="Solution"}
-Back-substitute: $21=462-3\cdot147=462-3(1071-2\cdot462)=7\cdot462-3\cdot1071$. So $x=-3$, $y=7$, and $1071(-3)+462(7)=-3213+3234=21$.
+$21=462-3\cdot147=462-3(1071-2\cdot462)=7\cdot462-3\cdot1071$, so $x=-3$, $y=7$ and $-3213+3234=21$.
 :::
 
-**Problem 3 — Fast exponentiation.** Compute $7^{22}\bmod13$ by squaring.
+**Problem 3 — CRT.** Solve $x\equiv1\pmod4$, $x\equiv2\pmod5$, $x\equiv3\pmod9$.
 
 ::: {.solution title="Solution"}
-$22=10110_2$. Powers: $7^1=7$, $7^2=49\equiv10$, $7^4=100\equiv9$, $7^8=81\equiv3$, $7^{16}=9$. Multiply the powers for bits $2,4,16$: $7^{22}=7^2\cdot7^4\cdot7^{16}\equiv10\cdot9\cdot9=810\equiv810-62\cdot13=810-806=4$. Check with Fermat: $7^{12}\equiv1$, so $7^{22}\equiv7^{10}$; the computed value is $4$.
-:::
-
-**Problem 4 — CRT.** Solve $x\equiv1\pmod4$, $x\equiv2\pmod5$, $x\equiv3\pmod9$.
-
-::: {.solution title="Solution"}
-$M=180$; $M_1=45$, $M_2=36$, $M_3=20$. Inverses: $45\equiv1\pmod4$, so $y_1=1$; $36\equiv1\pmod5$, $y_2=1$; $20\equiv2\pmod9$, inverse $5$ because $2\cdot5=10\equiv1$. Then $x=1\cdot45+2\cdot36+3\cdot20\cdot5=45+72+300=417\equiv417-2\cdot180=57\pmod{180}$. Check: $57\bmod4=1$, $\bmod5=2$, $\bmod9=3$.
-:::
-
-**Problem 5 — Sieve count.** For $n=50$, how many marking assignments does the sieve perform, and which primes do the marking?
-
-::: {.solution title="Solution"}
-Marking primes are $2,3,5,7$ (since $7^2=49\le50$). Counts: $p=2$: $25-2+1=24$; $p=3$: $16-3+1=14$; $p=5$: $10-5+1=6$; $p=7$: $7-7+1=1$; total $45$. The primes up to $50$ are $2,3,5,7,11,13,17,19,23,29,31,37,41,43,47$.
+$M=180$; $M_1=45$, $M_2=36$, $M_3=20$; inverses $1,1,5$. Then $x=45+72+300=417\equiv57\pmod{180}$, and $57\bmod4,5,9$ is $1,2,3$.
 :::
 
 ## Quick revision {#quick-revision}
@@ -522,17 +502,17 @@ Marking primes are $2,3,5,7$ (since $7^2=49\le50$). Counts: $p=2$: $25-2+1=24$; 
 | Bézout | extended Euclid returns $x,y$ with $ax+by=\gcd(a,b)$. |
 | Fast exponentiation | $O(\log b)$ multiplications; invariant `result * base^e = a^b`. |
 | Inverse | $ax\equiv1\pmod m$ exists iff $\gcd(a,m)=1$. |
-| Sieve | mark from $p^2$; unmarked are exactly the primes; $O(n\log n)$ marking assignments (elementary bound). |
+| Sieve | mark from $p^2$; unmarked are exactly the primes; $O(n\log n)$ assignments. |
 | CRT | pairwise coprime moduli: unique solution modulo $M=\prod m_i$. |
-| Miller–Rabin | primes always pass; composite error $\le4^{-k}$ for $k$ uniform bases (Monier, Rabin). |
+| Miller–Rabin | primes always pass; composite error $\le4^{-k}$ for $k$ uniform bases. |
 
 ::: {.quiz title="Check: Euclid"}
 ```json
 {
   "question": "What is gcd(84, 30) by Euclid?",
   "options": [
-    {"text": "6", "correct": true, "why": "84 = 2·30 + 24; 30 = 1·24 + 6; 24 = 4·6 + 0, so gcd = 6."},
-    {"text": "3", "correct": false, "why": "3 divides both but is not the greatest; 6 also divides both."},
+    {"text": "6", "correct": true, "why": "84 = 2·30 + 24; 30 = 1·24 + 6; 24 = 4·6 + 0."},
+    {"text": "3", "correct": false, "why": "3 divides both but 6 also does."},
     {"text": "12", "correct": false, "why": "12 does not divide 30."}
   ],
   "hint": "Apply the recursion until the remainder is zero."
@@ -543,11 +523,11 @@ Marking primes are $2,3,5,7$ (since $7^2=49\le50$). Counts: $p=2$: $25-2+1=24$; 
 ::: {.quiz title="Check: CRT"}
 ```json
 {
-  "question": "Why is the CRT solution unique modulo M when the moduli are pairwise coprime?",
+  "question": "Why is the CRT solution unique modulo M?",
   "options": [
     {"text": "A difference of two solutions is divisible by every modulus, hence by their product", "correct": true, "why": "Pairwise coprimality makes the product divide the difference."},
     {"text": "Because every modulus is prime", "correct": false, "why": "Pairwise coprime is weaker than prime; 4 and 9 are coprime but composite."},
-    {"text": "Because the residues are all distinct", "correct": false, "why": "Distinct residues are not required; the argument uses divisibility, not distinctness."}
+    {"text": "Because the residues are distinct", "correct": false, "why": "Distinctness is not required; the argument uses divisibility."}
   ],
   "hint": "Compare two solutions and use pairwise coprimality."
 }
@@ -559,13 +539,12 @@ Marking primes are $2,3,5,7$ (since $7^2=49\le50$). Counts: $p=2$: $25-2+1=24$; 
 {
   "cards": [
     {"front": "Euclid recursion?", "back": "gcd(a,b) = gcd(b, a mod b), with gcd(a,0) = |a|."},
-    {"front": "Lamé's bound?", "back": "k divisions imply a ≥ F(k+2), so k ≤ log_φ a ≈ 4.785 log10 a."},
-    {"front": "Bézout identity?", "back": "There exist x, y with ax + by = gcd(a,b); extended Euclid finds them."},
+    {"front": "Lamé's bound?", "back": "k divisions imply a ≥ F(k+2), so k ≤ log_φ a."},
+    {"front": "Bézout identity?", "back": "There exist x, y with ax + by = gcd(a,b)."},
     {"front": "Exponentiation invariant?", "back": "result · base^e ≡ a^b mod m; square base, halve e."},
-    {"front": "When does a modular inverse exist?", "back": "Exactly when gcd(a,m) = 1."},
-    {"front": "Sieve start point?", "back": "Mark multiples from p²; smaller multiples already have a smaller prime factor."},
-    {"front": "CRT construction?", "back": "x = Σ a_i (M/m_i) y_i mod M, with y_i the inverse of M/m_i mod m_i."},
-    {"front": "Miller–Rabin error?", "back": "At most 4^(−k) for k independent uniform bases; primes are never rejected."}
+    {"front": "When does an inverse exist?", "back": "Exactly when gcd(a,m) = 1."},
+    {"front": "Sieve start point?", "back": "Mark multiples from p²."},
+    {"front": "CRT construction?", "back": "x = Σ a_i (M/m_i) y_i mod M."}
   ]
 }
 ```

@@ -1,0 +1,148 @@
+/* Randomised-algorithms figures. Layout only; colours come from tokens and roles. */
+
+.dsa-expect-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.2rem;
+}
+.dsa-expect-heat {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.dsa-expect-heat-head,
+.dsa-expect-heat-rowhead,
+.dsa-expect-heat-cell,
+.dsa-expect-heat-sum {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.08rem 0.1rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 3px;
+  background: var(--lab-surface);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dsa-expect-heat-head,
+.dsa-expect-heat-rowhead {
+  color: var(--lab-muted);
+  background: var(--lab-bg);
+  font-size: 0.62rem;
+}
+.dsa-expect-heat-cell {
+  cursor: pointer;
+  border-width: 1px;
+  font-family: inherit;
+  color: inherit;
+}
+.dsa-expect-heat-cell:hover { border-color: var(--lab-active); }
+.dsa-expect-heat-cell:focus-visible { outline: 2px solid var(--lab-active); outline-offset: 1px; }
+.dsa-expect-heat-cell.dsa-expect-selected {
+  outline: 2px solid var(--lab-active);
+  outline-offset: -1px;
+  border-color: var(--lab-active);
+}
+.dsa-expect-heat-cell.dsa-expect-empty {
+  color: var(--lab-muted);
+  opacity: 0.4;
+  cursor: default;
+}
+.dsa-expect-heat-cell i {
+  display: block;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--lab-active);
+}
+.dsa-expect-heat-sum {
+  color: var(--lab-fg);
+  background: var(--lab-bg);
+  font-weight: 600;
+}
+.dsa-expect-heat-note {
+  margin: 0.3rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+}
+.dsa-expect-interval {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+.dsa-expect-key {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 2rem;
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-expect-key small { color: var(--lab-muted); font-size: 0.58rem; }
+.dsa-expect-key.dsa-expect-endpoint {
+  border-color: var(--lab-success);
+  background: var(--lab-success-fill);
+}
+.dsa-expect-key.dsa-expect-endpoint small { color: var(--lab-success); }
+.dsa-expect-family {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.dsa-expect-family-cell,
+.dsa-expect-family-head,
+.dsa-expect-family-rowhead {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.45rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 3px;
+  background: var(--lab-surface);
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-expect-family-head,
+.dsa-expect-family-rowhead {
+  color: var(--lab-muted);
+  background: var(--lab-bg);
+  font-size: 0.6rem;
+}
+.dsa-expect-family-cell.dsa-expect-collide {
+  border-color: var(--lab-candidate);
+  background: var(--lab-candidate-fill);
+  color: var(--lab-candidate);
+  font-weight: 700;
+}
+.dsa-expect-family-cell.dsa-expect-nocollide { color: var(--lab-muted); }
+.dsa-expect-formula {
+  margin: 0.35rem 0 0;
+  font-family: var(--ls-mono);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .dsa-expect-heat-cell, .dsa-expect-heat-sum { font-size: 0.62rem; }
+  .dsa-expect-heat-head, .dsa-expect-heat-rowhead { font-size: 0.6rem; }
+  .dsa-expect-family-cell { font-size: 0.62rem; }
+  .dsa-expect-family-head, .dsa-expect-family-rowhead { font-size: 0.6rem; }
+}
+
+@media (max-width: 520px) {
+  /* Values stay available in the readout; the matrix shows the bars and headers. */
+  .dsa-expect-heat-cell span { display: none; }
+}
+
+@media (max-width: 520px) {
+  .dsa-expect-heat-cell.dsa-expect-selected span { display: inline; }
+}
