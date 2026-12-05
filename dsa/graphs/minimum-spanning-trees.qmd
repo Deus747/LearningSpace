@@ -28,6 +28,27 @@ If $w(e)<w(f)$ for every other crossing edge, the inequality is strict, contradi
 :::
 :::
 
+The exchange argument is a picture of one cut. [](#fig-mst-cut) draws the six-town graph with the settled side of a cut in green, the crossing edges amber and the light crossing edge selected.
+
+:::: {.diagram #fig-mst-cut module="dsa/graphs/mst-proof" view="cut" title="A cut, its crossing edges, and the light safe edge" height="390"}
+The six-vertex weighted graph. Green vertices are $S$, grey vertices are $T=V\setminus S$; amber edges cross the cut and the highlighted edge is the minimum-weight crossing edge. The table lists every crossing edge and its weight. The initial cut is $S=\{0,1,2\}$; the selector switches to $S=\{0,4,5\}$.
+
+::: {.fallback}
+For $S=\{0,1,2\}$ the crossing edges are $1\text{–}3(2)$, $2\text{–}3(4)$, $2\text{–}4(5)$; the light edge is $1\text{–}3$ of weight 2. For $S=\{0,4,5\}$ the light crossing edge is $3\text{–}4$ of weight 2.
+:::
+::::
+
+With $S=\{0,1,2\}$, the cut separates the triangle from the rest; the three crossing edges have weights 2, 4 and 5, and $1\text{–}3$ is the light one. The exchange proof replaces whichever crossing edge an MST uses by this edge; because 2 is the minimum, the replacement cannot increase the total. Switching to $S=\{0,4,5\}$ changes the cut but not the conclusion: the light edge $3\text{–}4$ is again safe, which is why Kruskal's and Prim's different orders can still agree on the final tree.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default cut. | Crossing: `1–3 (2)`, `2–3 (4)`, `2–4 (5)`; light edge 1–3 highlighted. | The cut property selects the minimum crossing weight, not the first edge in the list. |
+| Switch to $S=\{0,4,5\}$. | Crossing set changes; light edge is 3–4 of weight 2. | A different cut gives a different safe edge; both are in some MST. |
+| Compare with [](#fig-mst). | Kruskal accepts 1–3 at step 2 and 3–4 at step 3; both are light for the corresponding cut at that moment. | The algorithms maintain the cut property incrementally. |
+| Read the note below the table. | $\lvert S\rvert=3$, $\lvert T\rvert=3$, crossing total 11. | The cut is a partition; only crossing edges are candidates. |
+:::
+
 ::: {.theorem #thm-cycle title="Cycle property"}
 For any cycle $C$, if $f$ is the unique heaviest edge of $C$, then no MST contains $f$.
 
@@ -42,6 +63,27 @@ If all edge weights are distinct, the MST is unique.
 ::: {.proof title="Proof"}
 Suppose $T_1\ne T_2$ are both MSTs. Let $e$ be an edge of $T_1\setminus T_2$ of minimum weight among all edges in the symmetric difference. Adding $e$ to $T_2$ creates a cycle containing some $f\in T_2\setminus T_1$. By the choice of $e$, $w(e)\le w(f)$; distinctness gives $w(e)<w(f)$. Then $T_2+e-f$ is a spanning tree of weight $w(T_2)-w(f)+w(e)<w(T_2)$, contradicting the minimality of $T_2$.
 :::
+:::
+
+Distinctness is necessary, not cosmetic. [](#fig-equal-msts) gives four edges of equal weight and two spanning trees that share three edges but differ in the fourth; both have weight 3.
+
+:::: {.diagram #fig-equal-msts module="dsa/graphs/mst-proof" view="equal" title="Two minimum spanning trees of equal total weight" height="340"}
+A four-cycle with every edge of weight 1. Green edges belong to the displayed spanning tree, grey edges are omitted. The selector switches between tree A (omits 2–3) and tree B (omits 3–0); both connect all four vertices with three edges. The initial state is tree A, total weight 3.
+
+::: {.fallback}
+Tree A uses 0–1, 1–2, 2–3; tree B uses 0–1, 1–2, 3–0. Both span all four vertices, have three edges and total weight 3, so the MST is not unique.
+:::
+::::
+
+Tree A is the path $0\to1\to2\to3$; tree B uses 0–1, 1–2 and 3–0, the path $2\to1\to0\to3$. The two trees differ only in whether the fourth side is 2–3 or 3–0, and both omit one edge of the same 4-cycle. The cycle property explains the tie: neither omitted edge is the unique heaviest edge, because all four weights are equal, so the uniqueness argument cannot choose between them.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Stay on tree A. | Green 0–1, 1–2, 2–3; omitted 3–0; total weight 3. | Three edges connect four vertices without a cycle. |
+| Switch to tree B. | Green 0–1, 1–2, 3–0; omitted 2–3; total weight 3. | A different spanning tree with the same total. |
+| Compare the two weights. | Both read 3; the edge sets differ. | Equal weights defeat the strict inequality in [](#cor-unique). |
+| Compare with [](#fig-mst). | The six-town graph has distinct weights and both algorithms return the same tree. | Uniqueness holds there because all nine weights are distinct. |
 :::
 
 ## Kruskal's algorithm {#kruskal}
@@ -73,6 +115,27 @@ The accepted edges form a forest, because an edge is accepted only when it joins
 :::
 
 Sorting dominates the cost: $O(m\log m)$ with a comparison sort, plus $O(m\,\alpha(n))$ for the union-find operations. Since $m\le n^2$, $\log m\le 2\log n$, so the bound is often written $O(m\log n)$.
+
+The scan is easier to audit than the proof suggests: the sorted list fixes the order, and each decision depends only on whether the two endpoints are already connected. [](#fig-kruskal-list) exposes that list for the six-town graph.
+
+:::: {.diagram #fig-kruskal-list module="dsa/graphs/mst-proof" view="kruskal-list" title="Kruskal's sorted edge list, decision by decision" height="420"}
+Nine edges are listed in nondecreasing weight with their decision: green ✓ accepted, red ✗ rejected because it closes a cycle, grey · not reached. The readouts show the accumulated total weight, the number of components and the number of accepted edges. The initial state is the sorted list before any decision.
+
+::: {.fallback}
+The sorted order is $1\text{–}2(1),1\text{–}3(2),3\text{–}4(2),0\text{–}2(3),0\text{–}1(4),2\text{–}3(4),4\text{–}5(4),2\text{–}4(5),3\text{–}5(6)$. Accepted: 1, 2, 2, 3 and 4, total 12; four edges are rejected and one component remains.
+:::
+::::
+
+The first two accepted edges cost 1 and 2, so after two steps the total is 3 and there are four components; four acceptances bring the total to 8 with two components. The first rejection is 0–1 at weight 4: by then 0, 1, 2, 3 and 4 are already in one component, so the edge would complete a cycle. The four rejections are exactly the edges the cycle property forbids for the cycle they close, and the five accepted edges are the MST.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* twice. | Total weight 3; components 4; accepted 1–2 and 1–3. | The two lightest edges join distinct components. |
+| Press *Next* twice more. | Total weight 8; components 2; accepted 3–4 and 0–2. | Each acceptance merges two components. |
+| Press *Next* once more. | 0–1 (4) marked ✗; weight stays 8. | 0 and 1 already connect through 2, so the edge closes a cycle. |
+| Run to the end. | Total 12; accepted 5; rejected 4; components 1. | A connected graph's MST has $n-1=5$ edges. |
+:::
 
 ## Union-find {#union-find}
 
@@ -106,6 +169,16 @@ After the five unions every vertex has parent 1, the rank array is $[0,1,0,0,0,0
 :::
 ::::
 
+The forest starts as six singletons. The first union links 2 under 1 because the ranks tie; the second links 3 under 1 because rank 1 is now higher; the third links 4 under 3, and so on. The rank array therefore grows only at 1, and the parent pointers never exceed depth two in this sequence. [](#thm-rank) predicts height at most $\lfloor\log_2 6floor=2$, which the figure attains.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial frame. | Six roots, parent `0 1 2 3 4 5`, rank all 0, six components. | Every vertex is its own set before any union. |
+| Press *Next* once. | Union 1–2; parent[2]=1, rank[1]=1; five components. | Equal ranks link one root under the other and raise its rank. |
+| Press *Next* once more. | Union 1–3; parent[3]=1; rank[1] stays 1; four components. | A lower-rank root links under the higher-rank root without a rank increase. |
+| Run to the end. | Parent all 1 except root 1; rank `[0,1,0,0,0,0]`; one component. | Five unions reduce six components to one. |
+:::
 
 ## Prim's algorithm {#prim}
 
@@ -159,6 +232,17 @@ Kruskal shows the parent and rank arrays after every accepted or rejected edge; 
 Default graph: both algorithms return total weight 12 on the edges 1–2(1), 1–3(2), 3–4(2), 0–2(3), 4–5(4). Kruskal rejects 0–1, 2–3, 2–4 and 3–5; Prim's accepted order is 0–2, 2–1, 1–3, 3–4, 4–5.
 :::
 ::::
+
+In Kruskal mode the accepted set grows by the sorted list while the union-find table tracks components; in Prim mode the frontier heap shows every edge from the tree to the outside, and the extracted minimum is the safe edge of the current cut. The two modes choose different edge orders — Kruskal starts with 1–2, Prim with 0–2 — but both totals are 12, which is the uniqueness corollary in action on distinct weights.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| In Kruskal mode press *Next* once. | Edge 1–2 (weight 1) accepted; total 1; five components. | The lightest edge joins two different components. |
+| Run Kruskal to the end. | Total 12; five accepted; four rejected; one component. | The final forest is a spanning tree. |
+| Switch to Prim and run from 0. | Accepted order `0–2, 2–1, 1–3, 3–4, 4–5`; total 12. | Each extraction is the lightest edge crossing the current tree cut. |
+| Set Prim's start to 5 and run. | First edge 4–5 (4); total still 12; edge set unchanged. | The MST is unique, so the start vertex changes the order, not the tree. |
+:::
 
 ## Implementation {#implementation}
 
@@ -430,3 +514,5 @@ $\log_2 m=\log_2 5000\approx 12.29$; $\log_2 n=\log_2 1000\approx 9.97$. Kruskal
 }
 ```
 :::
+
+

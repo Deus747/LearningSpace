@@ -34,6 +34,28 @@ The bound is only as good as the state: if the argument tuple does not determine
 
 CPython's recursion limit is a guard against exhausting the C stack; `sys.getrecursionlimit()` returns the current value, typically 1000. A recursive DFS or a memoised recurrence on an input of depth $10^5$ raises `RecursionError` long before the mathematical recursion ends. Raising the limit with `sys.setrecursionlimit` moves the failure into the interpreter's C stack, where it can crash the process instead of raising; it is not a design for untrusted input sizes.
 
+[](#fig-limit) models the failure: a call chain of depth 12 against an adjustable limit. The model is deliberately small so the boundary is visible; the real limit is queried, not assumed.
+
+:::: {.diagram #fig-limit module="dsa/paradigms/py-proof" view="limit" title="Call depth against the recursion limit" height="340"}
+A chain of 12 call frames, one chip per depth. Green chips are below the limit, red chips are at or beyond it. The slider sets the model limit from 3 to 12; the readouts give the limit, the error depth and the number of frames pushed before the error. The initial state is a limit of 8.
+
+::: {.fallback}
+With limit 8 and depth 12, frames 0–7 are pushed and the call at depth 8 raises `RecursionError`; the explicit-stack version can hold all 12 frames because they live on the heap.
+:::
+::::
+
+The red boundary moves with the slider but the chain does not. At limit 8 the recursive version fails after eight frames, while the iterative version would continue to 12; the page's `dfs_iterative` is that conversion. The figure is a model of the *limit*, not a measurement of CPython's C stack; the implementation queries `sys.getrecursionlimit()` and tests a deliberately low limit set with `sys.setrecursionlimit`, restoring it afterwards.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the limit at 8. | Error depth 8; eight green chips, then red. | A frame at depth equal to the limit raises. |
+| Drag the limit to 12. | No red chip; error depth 12. | The 12-frame chain fits exactly. |
+| Drag the limit to 4. | Error depth 4; only four green chips. | A lower limit fails earlier. |
+| Compare with the iterative figure on the graph page. | The explicit stack holds 7 frames without a limit. | Heap frames are not bounded by the C-stack guard. |
+:::
+
+
 ::: {.proposition #prop-convert title="Converting memoised recursion to a table"}
 If the memoised recurrence depends on states with a partial order and every predecessor is smaller in that order, then enumerating the states in a topological order and filling a table computes the same values without recursion. The table may be reduced to the last row or a bounded window when a state depends only on a fixed number of earlier rows.
 
@@ -58,6 +80,28 @@ Decreasing order ensures `dp[c-w]` still belongs to the previous item, so item $
 
 For LCS and edit distance, the full table is needed for traceback; a rolling row computes the length but loses the path. Hirschberg's algorithm recovers an LCS in linear space by recomputing halves, but the ordinary rolling array does not.
 
+[](#fig-rolling) shows the two rows that the rolling version keeps for edit distance on `kitten` / `sitting`.
+
+:::: {.diagram #fig-rolling module="dsa/paradigms/py-proof" view="rolling" title="Two rolling rows replace the full edit-distance table" height="420"}
+The full $7\times8$ table is drawn; the stepper keeps only row $i-1$ (amber) and row $i$ (blue), marking all older rows inactive. The readouts give the full cell count 56, the two-row count 16 and the final distance 3. The initial state is row 0 of the table.
+
+::: {.fallback}
+The full table has $7\cdot8=56$ cells; two rows hold $2\cdot8=16$. The edit distance from `kitten` to `sitting` is 3.
+:::
+::::
+
+At row $i$, every cell reads three neighbours from row $i-1$ and row $i$ itself; no older row is ever touched. The amber row is the previous one, the blue row is being written, and everything above is dead. The two-row count is $2(m+1)$, linear in the shorter string, against $(m+1)(n+1)$ for the full table.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the counts. | Full 56; two-row 16; distance 3. | $7\cdot8$ against $2\cdot8$. |
+| Press *Next* to row 1. | Rows 0 and 1 highlighted; older rows inactive. | Only the previous row is needed. |
+| Press *Next* to row 3. | Row 2 amber, row 3 blue; row 0 inactive. | Row 0 has been discarded. |
+| Run to the end. | Final distance 3; no row above 6 is read. | The rolling array is sufficient for the value. |
+:::
+
+
 ## Generators for backtracking {#generators}
 
 A backtracking generator yields each solution instead of appending it to a list. The caller consumes solutions lazily, so the memory is the recursion depth plus one solution, not the number of solutions. The generator's state is suspended at each `yield`; the `finally` block, if any, runs when the generator is closed, which makes it the place to undo a choice that must be undone even on early exit.
@@ -71,6 +115,28 @@ The generator executes the same loop and the same recursive calls; the only chan
 :::
 
 A generator is single-use: once exhausted, it yields nothing more. Calling `list(gen)` twice gives the full list and then the empty list. A caller that needs two passes must materialise the solutions or create a new generator.
+
+[](#fig-generator) steps the subset generator: each frame is one `next()` and the subsets already yielded.
+
+:::: {.diagram #fig-generator module="dsa/paradigms/py-proof" view="generator" title="Subset generator yielding lazily" height="330"}
+The subsets of $\{1,2,3\}$ are yielded in include/exclude order. Green chips are subsets already yielded; the dark green chip is the one produced by this `next()`. The readouts count yields so far and the total 8. The initial state is before the first `next()`.
+
+::: {.fallback}
+Eight subsets in the order `[]`, `[1]`, `[2]`, `[1,2]`, `[3]`, `[1,3]`, `[2,3]`, `[1,2,3]`; after eight yields the generator is exhausted and the ninth `next()` raises `StopIteration`.
+:::
+::::
+
+Each `next()` resumes the suspended generator at its `yield`, performs the unchoose and the next branch, and suspends again at the following leaf. The chips already yielded stay in the caller's list; the generator itself holds only the current path of three decisions. The final frame is the exhaustion frame: the ninth `next()` raises `StopIteration`, which is why a `for` loop terminates without an explicit check.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once. | Yield 1/8: `[]`; yields 1. | The first leaf is the empty subset. |
+| Press *Next* twice more. | `[1]`, then `[2]`; yields 3. | The generator resumes after the previous yield. |
+| Press *Next* to the last subset. | `[1,2,3]`; yields 8. | The include-all leaf is last. |
+| Press *Next* once more. | No new chip; total subset 8; `StopIteration`. | Exhaustion is a normal termination condition. |
+:::
+
 
 ## Worked example {#example}
 
@@ -87,6 +153,17 @@ The call-tree view marks base cases, cache hits and computed states; the table v
 For $n=6$: $F(6)=8$; the memoised recursion makes 11 calls, 7 misses and 4 hits; the table makes 5 additions. The values in order are $0,1,1,2,3,5,8$.
 :::
 ::::
+
+The tree view shows the cache's effect structurally: a hit is a node with no children below it, because the stored value is returned immediately. The table view shows the evaluation order: each value is written to the right of the two it adds. Both views compute the same sequence, which is [](#thm-cache-equivalence) at $n=6$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Stay on the call-tree view. | 11 calls; 4 hits; $F(6)=8$. | Hits are calls that return a cached value. |
+| Switch to the table view. | Values `0 1 1 2 3 5 8`; 5 additions. | Tabulation computes each state once. |
+| Change $n$ to 10. | Calls 19; hits 7; $F(10)=55$. | The memo call count is $2n-1$. |
+| Compare the two counts. | 11 calls against 7 table entries for $n=6$. | The table has one entry per state; the tree has one node per call. |
+:::
 
 ## Implementation {#implementation}
 

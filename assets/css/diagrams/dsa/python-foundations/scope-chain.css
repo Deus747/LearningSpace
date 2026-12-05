@@ -1,0 +1,9 @@
+.dsa-scope-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem; align-items: stretch; }
+.dsa-scope-card { border: 1px solid var(--lab-line); border-radius: 8px; padding: 0.55rem 0.65rem; display: grid; align-content: start; gap: 0.3rem; }
+.dsa-scope-card.role-success { border-color: var(--lab-success); }
+.dsa-scope-card.role-candidate { border-color: var(--lab-candidate); }
+.dsa-scope-card.role-inactive { opacity: 0.72; }
+.dsa-scope-card strong { font-size: 0.82rem; }
+.dsa-scope-card > div { font-size: 0.78rem; line-height: 1.4; }
+.dsa-scope-code { font-size: 0.82rem; line-height: 1.5; background: var(--lab-surface-2); border-radius: 6px; padding: 0.6rem 0.7rem; }
+@media (max-width: 720px) { .dsa-scope-row { grid-template-columns: 1fr 1fr; } }

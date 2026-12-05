@@ -8,10 +8,10 @@
   const Lab = root.Lab;
 
   Lab.diagram.define('dsa/linear-structures/two-stack-queue', {
-    requires: ['core', 'ui', 'dsa-linear-stacks'],
+    requires: ['core', 'ui', 'dsa-linear-stacks', 'dsa-linear-queues-models'],
     styles: ['dsa/linear-structures/linear'],
     mount: function (host) {
-      const S = Lab.dsa.stacks;
+      const Q = Lab.dsa.queueModels;
       const el = Lab.el;
       let frames = [];
       const panels = el('div', {class: 'dsa-lin-stage'});
@@ -20,6 +20,8 @@
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
       const transfersOut = Lab.readout({label: 'Transfers', value: '0', tone: 'extra'});
       const dequeuedOut = Lab.readout({label: 'Dequeued', value: '0', tone: 'success'});
+      const opsOut = Lab.readout({label: 'Stack ops', value: '0', tone: 'candidate'});
+      const boundOut = Lab.readout({label: '3m bound', value: '0', tone: 'inactive'});
       const formula = el('p', {class: 'dsa-lin-formula'});
       let stepper = null;
 
@@ -60,16 +62,18 @@
         outPanel.replaceChildren(stackView(frame.outStack.slice(), 'Output stack (dequeue here)', true));
         transfersOut.set(String(frame.transfers));
         dequeuedOut.set(String(frame.dequeued));
-        formula.textContent = 'Each item is pushed once and transferred at most once, so m operations cost O(m) stack operations.';
+        opsOut.set(String(frame.stackOps));
+        boundOut.set(String(frame.bound));
+        formula.textContent = 'Stack operations = ' + frame.enqueues + ' enqueue pushes + 2 \u00d7 ' +
+          frame.transfers + ' transfers + ' + frame.dequeued + ' dequeue pops = ' + frame.stackOps +
+          ' \u2264 3m = ' + frame.bound + ' for m = ' + frame.processed + ' queue operations.';
       }
 
       function rebuild() {
         const parsed = parseOps(input.value);
         if (!parsed.ok) { status.textContent = parsed.error; return; }
-        frames = S.twoStackQueueTrace(parsed.ops);
+        frames = Q.twoStackBudgetTrace(parsed.ops);
         stepper.setFrames(frames);
-        const last = frames[frames.length - 1];
-        status.textContent = 'Queue drained: ' + last.dequeued + ' dequeues, ' + last.transfers + ' item transfers.';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Queue presets'},
@@ -88,14 +92,16 @@
       const stepHost = el('div');
       panels.append(inPanel, outPanel);
       host.append(
-        el('div', {class: 'ui-controls'}, el('label', {class: 'ui-check'}, 'Operations ', input), presets),
+        el('div', {class: 'ui-controls'}, el('label', {class: 'ui-check dsa-lin-ops'}, 'Operations ', input)),
+        el('div', {class: 'ui-controls'}, presets),
         panels,
-        el('div', {class: 'dsa-lin-row'}, transfersOut.root, dequeuedOut.root),
+        el('div', {class: 'dsa-lin-row dsa-lin-readouts'}, transfersOut.root, dequeuedOut.root, opsOut.root, boundOut.root),
         formula, stepHost, status,
         Lab.legend([
           {role: 'active', label: 'top of a stack', glyph: '\u25b2'},
           {role: 'success', label: 'dequeued item', glyph: '\u2713'},
-          {role: 'extra', label: 'transfer counter', glyph: '\u21c4'}
+          {role: 'extra', label: 'item transfer', glyph: '\u21c4'},
+          {role: 'candidate', label: 'stack-operation counter', glyph: '#'}
         ])
       );
 

@@ -9,7 +9,9 @@
 
   Lab.diagram.define('dsa/graphs/shortest-paths', {
     requires: ['ui', 'tree-viz', 'dsa-graphs'],
+    styles: ['dsa/graphs/proofs'],
     mount: function (stage, ctx) {
+      stage.classList.add('dsa-graphs-proofs-managed-legend');
       const G = Lab.dsa.graphs;
       const el = Lab.el;
       const presets = {
@@ -36,7 +38,7 @@
       const graphHost = el('div');
       const distHost = el('div', {class: 'ui-scroll'});
       const heapHost = el('div');
-      const table = el('table', {class: 'lab-table'});
+      const table = el('table', {class: 'dsa-graphs-proofs-table'});
       const heapList = el('ol', {class: 'dsa-graphs-heap-list'});
       const lower = el('div', {class: 'lab-grid'}, el('div', {}, el('h3', {text: 'Distance table'}), distHost), el('div', {}, el('h3', {text: 'Heap / rounds'}), heapHost));
       const legend = Lab.legend([
@@ -90,7 +92,7 @@
       }
 
       function render(frame) {
-        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: true, caption: frame.status});
+        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: true});
         table.replaceChildren(distTable(frame));
         distHost.replaceChildren(table);
         heapRows(frame);

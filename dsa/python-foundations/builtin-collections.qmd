@@ -8,6 +8,26 @@ toc-depth: 2
 
 Every implementation in this track is built on `list`, `tuple`, `dict`, `set` or `collections.deque`. Choosing between them requires more than knowing that one is "fast": it requires the cost of each operation under a stated model, and the distinction between a worst-case bound, an average-case bound over hash values, and an amortised bound over a sequence of operations. This page states those costs, derives the amortised bound for `list.append`, proves why `insert(0, x)` and `pop(0)` are linear, and explains why dictionaries and sets require hashable keys. The object and aliasing model is assumed from [Objects, References and the Data Model](data-model.qmd); the general amortised method is developed in [Amortised Analysis](../analysis/amortized-analysis.qmd).
 
+Container choice is a table of operations, not a single speed ranking. [](#fig-ops) shows the documented cost of each operation across the five built-in containers, with the operation under study selected.
+
+:::: {.diagram #fig-ops module="dsa/python-foundations/builtin-collections-panels" view="ops" title="Documented costs of the five built-in containers" height="470"}
+Rows are operations and columns are containers; green cells are constant or amortised constant, grey cells are unsupported, and cells with `O(n)` are left plain. The selected row is highlighted and the note below the table explains why the costs differ. The initial selection is `x in s`, where the list/deque scan and the hash-table probe are farthest apart.
+
+::: {.fallback}
+`x in s`: list `O(n)`, tuple `O(n)`, dict `O(1)` average, set `O(1)` average, deque `O(n)`. `insert at front`: list `O(n)`, deque `O(1)`. `iterate`: all five `O(n)`. `x[i]`: list, tuple and deque at an end `O(1)`; dict and set unsupported.
+:::
+::::
+
+Reading the figure, the green cells are exactly the operations whose cost does not depend on the number of stored elements: indexing a contiguous sequence, hashing to a bucket, and end operations on a deque. The `O(n)` cells are scans or shifts. A row with both kinds is the decision point: `x in s` is constant for `dict` and `set` but linear for the sequences, which is the reason hash tables exist.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `x in s` | List `O(n)`, set `O(1) avg`, dict `O(1) avg`; constant-time readout names `dict, set` | A hash table computes a bucket instead of comparing every element |
+| Select `insert at front` | List `O(n)`, deque `O(1)` | A contiguous array shifts; a deque moves its head index |
+| Select `iterate` | Every container reads `O(n)` | Iteration visits each stored element once |
+:::
+
 ## The containers {#containers}
 
 ::: {.definition #def-list title="List and tuple"}
@@ -46,11 +66,31 @@ The documented costs are summarised below. "Average" for a hash table means aver
 
 Indexing a list is constant time because the reference at offset $i$ is at a fixed address; no traversal is needed. Membership `x in seq` is linear because the only general way to decide equality is to compare candidate elements one by one, and equality can be an arbitrary user-defined method. Slicing `seq[lo:hi]` copies $k=hi-lo$ references, so it is $O(k)$, not $O(1)$: a slice is a new list (or tuple) and the copy is observable through identity.
 
+Membership is the sharpest cost difference in the table. [](#fig-membership) counts the comparisons for a miss on a list and the probes for a miss in a set as `n` grows.
+
+:::: {.diagram #fig-membership module="dsa/python-foundations/builtin-collections-panels" view="membership" title="List comparisons against set probes for a membership miss" height="470"}
+The red line is the number of element comparisons a list performs to reject a key; the green line is one hash probe, independent of `n`. The slider sets the number of stored elements; readouts give the two counts and their ratio. The initial state is `n = 32`, where the ratio is `32`.
+
+::: {.fallback}
+At `n = 32`, a list miss costs `32` comparisons, a set miss costs `1` probe, and the ratio is `32`. At `n = 1` both cost `1`, so the advantage appears only as the collection grows.
+:::
+::::
+
+Reading the figure, the red line has slope one and passes through the origin; the green line is horizontal at one. The ratio readout is therefore the number of stored elements, which is the linear factor that the average `O(1)` bound removes. The comparison count models the equality tests, not the hash computation; the set still computes one hash, which is why its line is one rather than zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set `n = 1` | List comparisons `1`, set probes `1`, ratio `1` | With one element the scan and the probe coincide |
+| Set `n = 32` | List comparisons `32`, set probes `1`, ratio `32` | A miss compares every stored element; the set probes one bucket |
+| Set `n = 64` | List comparisons `64`, set probes `1`, ratio `64` | The scan doubles with `n`; the probe does not |
+:::
+
 ::: {.proposition #prop-front title="Front operations are linear"}
 For a list of length $n$, `pop(0)` moves $n-1$ references, and `insert(0, x)` moves $n$ references when the list has spare capacity and $n$ plus a reallocation copy otherwise. Any implementation that keeps the elements contiguous must move every element after the insertion or removal point, so the operation is $\Omega(n)$ in the worst case.
 
 ::: {.proof}
-The array stores references at offsets $0,\dots,n-1$. Removing offset $0$ leaves a hole that must be filled by shifting the reference at offset $i+1$ to offset $i$ for every $i=0,\dots,n-2$; that is $n-1$ writes. Inserting at offset $0$ shifts every existing reference one position to the right, $n$ writes, and may first copy the whole array to a larger allocation. The information-theoretic argument is the same: the new array differs in all $n$ positions from the old one, and a contiguous representation has no way to record a rotation without touching them.
+The array stores references at offsets $0,\dots,n-1$. Removing offset $0$ leaves a hole that must be filled by shifting the reference at offset $i+1$ to offset $i$ for every $i=0,\dots,n-2$; that is $n-1$ writes. Inserting at offset $0$ shifts every existing reference one position to the right, $n$ writes, and may first copy the whole array to a larger allocation. The information-theoretic argument is the same: the new array differs in all $n$ positions from the old one, and a contiguous representation has no way to record a rotation without touching them. The quadratic removal phase in [](#fig-cost) is the sum of these per-operation shifts.
 :::
 :::
 
@@ -58,8 +98,29 @@ The array stores references at offsets $0,\dots,n-1$. Removing offset $0$ leaves
 `append`, `appendleft`, `pop` and `popleft` on a `deque` perform $O(1)$ element moves. Indexed access at offset $i$ costs $O(1)$ when $i$ is within the first or last block and $O(n)$ in the worst case, because the deque must walk its block table.
 
 ::: {.proof}
-The deque stores the logical sequence as a circular array of blocks plus a head index and a length. Appending at the right writes at position `(head + len) mod capacity`; appending at the left decrements the head modulo capacity. Neither operation shifts an existing element. When the block table is full, a new table of blocks is allocated and the block pointers are copied, which is $O(\text{number of blocks})$ and occurs only after $\Theta(\text{block size})$ operations; the element moves at the ends remain constant. Indexing offset $i$ must locate the block containing $i$ by walking the block table, which is $O(n/\text{block size})$ in the worst case.
+The deque stores the logical sequence as a circular array of blocks plus a head index and a length. Appending at the right writes at position `(head + len) mod capacity`; appending at the left decrements the head modulo capacity. Neither operation shifts an existing element. When the block table is full, a new table of blocks is allocated and the block pointers are copied, which is $O(\text{number of blocks})$ and occurs only after $\Theta(\text{block size})$ operations; the element moves at the ends remain constant. Indexing offset $i$ must locate the block containing $i$ by walking the block table, which is $O(n/\text{block size})$ in the worst case. The head index and slot arithmetic are drawn in [](#fig-deque).
 :::
+:::
+
+The cost at the ends comes from index arithmetic, not from moving elements. [](#fig-deque) steps a capacity-8 ring buffer through appends and pops at both ends, showing the head index and the logical sequence after every operation.
+
+:::: {.diagram #fig-deque module="dsa/python-foundations/builtin-collections-panels" view="deque" title="Ring-buffer slots, head index and logical order across end operations" height="520"}
+Eight slots are drawn in storage order, each with its index; blue slots hold the logical sequence, grey slots are unused, and the amber outline marks the head. The readouts give the head index and the length, and the line below them gives the logical order. The figure opens after the final operation; Reset returns to the empty ring, and Next replays the sequence.
+
+::: {.fallback}
+After `append(a)`, `append(b)` and `appendleft(z)`, head is `7` and the logical values are `[z, a, b]`. After `popleft()` head returns to `0` and the values are `[a, b]`. The capacity-8 ring rejects a ninth element while full; after the final `pop()` the length is `7` and the values are `[a, b, c, d, e, f, g]`.
+:::
+::::
+
+Reading the figure, `append` writes at `(head + length) mod 8`, `appendleft` decrements `head mod 8`, and `popleft` reads the head slot then increments the index. None of those operations touches the other slots, which is the constant-time claim of [](#prop-deque). The rejected ninth insertion shows the other half of the model: a bounded ring must grow or refuse, and growing is the block-table reallocation described in the proposition.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press Reset, then Next three times | After the third operation (`appendleft(z)`) head is `7`, length `3`, values `[z, a, b]` | The left end is the slot before the current head, taken modulo 8 |
+| Step to the `popleft()` event | Head becomes `0`, length `2`, values `[a, b]` | Removing at the left increments the head; no other slot moves |
+| Step to `append(i)` while the ring is full | The status line reports `full: the model rejects the operation`; length stays `8` | The model has fixed capacity 8; a real deque allocates another block |
+| Step to the end | Length `7`, values `[a, b, c, d, e, f, g]`, head `0` | The final `pop()` removes the last logical element |
 :::
 
 ## Amortised append {#append}
@@ -72,8 +133,28 @@ Reallocations occur only when the size is a power of two (including size $0$). I
 $$
 0+1+2+\cdots+2^{k-1}=2^k-1\le 2m-1.
 $$
-The $m$ appends themselves write one reference each, so the total is at most $m+(2m-1)=3m-1$. Dividing by $m$ gives the amortised bound. After $r$ reallocations the capacity is at least $2^{r-1}$ (the first allocation has capacity $1$), and capacity must reach $m$, so $2^{r-1}\le m$ and $r\le 1+\log_2 m$; since $r$ is an integer, $r\le 1+\lceil\log_2 m\rceil$.
+The $m$ appends themselves write one reference each, so the total is at most $m+(2m-1)=3m-1$; [](#fig-capacity) lists both components per append for $m=8$ and shows the credit balance that pays for each copy. Dividing by $m$ gives the amortised bound. After $r$ reallocations the capacity is at least $2^{r-1}$ (the first allocation has capacity $1$), and capacity must reach $m$, so $2^{r-1}\le m$ and $r\le 1+\log_2 m$; since $r$ is an integer, $r\le 1+\lceil\log_2 m\rceil$.
 :::
+:::
+
+The amortised bound is a ledger, not an average of isolated operations. [](#fig-capacity) lists each append of the doubling model with its cost, the references copied by a resize, the capacity after it, and the credit balance.
+
+:::: {.diagram #fig-capacity module="dsa/python-foundations/builtin-collections-panels" view="capacity" title="Per-append cost and credit balance of the doubling model" height="600"}
+The bar chart shows the reference writes of each append; amber bars are resizes that also copy the stored references. The table beneath repeats the numbers and adds the capacity and the credit balance, which is `3` per append minus the actual cost. The slider sets the number of appends; the initial state is `m = 8`, with costs `1,2,3,1,5,1,1,1`.
+
+::: {.fallback}
+For `m = 8`: costs `1,2,3,1,5,1,1,1`; total `15`; copied references `7`; final credit balance `9`. For `m = 4`: costs `1,2,3,1`; total `7`; copied `3`; balance `5`.
+:::
+::::
+
+Reading the figure, the tall amber bars are exactly the appends whose capacity doubles, and the copied count on those rows equals the previous capacity. The credit balance rises by `3 - cost` on every row and never falls below zero, which is the accounting proof of [](#thm-append) in miniature: each append pays for its own write and contributes to the copies of later resizes. The total `15` is below the theorem's bound `3m - 1 = 23` for `m = 8`.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `m = 8` | Costs read `1, 2, 3, 1, 5, 1, 1, 1`; total `15`; copied `7`; balance `9` | Resizes copy `0, 1, 2, 4` references before appends `1, 2, 3, 5` |
+| Set `m = 4` | Total `7`; copied `3`; balance `5`; the last bar is `1` | Capacity reaches 4 after three copies, and the fourth append does not resize |
+| Set `m = 16` | The amber bars stay at powers of two; the balance never becomes negative | The credit rule covers every resize with the surplus from earlier appends |
 :::
 
 The bound is tight up to constants: at $m=2^k$ the copied total is $m-1$ and the actual total is $2m-1$, so the average is slightly below $2$, not $1$. A single append can still cost $\Theta(m)$ when it triggers the last copy; the amortised bound is a statement about the sequence, not about every operation. The potential-function proof and the credit interpretation are in [Amortised Analysis](../analysis/amortized-analysis.qmd).
@@ -86,13 +167,26 @@ The bound is tight up to constants: at $m=2^k$ the copied total is $m-1$ and the
 For the doubling model of [](#thm-append), eight appends have actual costs $1,2,3,1,5,1,1,1$: the resizes occur before appends $1,2,3,5$ and copy $0,1,2,4$ references. The total is $15$, the copied total is $7$, and the largest single append costs $5$. If the same eight elements are then removed from the front with `pop(0)`, the shifts are $7+6+\cdots+1+0=28$, so the list workload costs $15+28=43$ element moves. A deque performs eight appends and eight `popleft`s for $16$ moves. The sequence $1,2,3,1,5,1,1,1$ also shows why a per-operation worst-case bound is loose: the fifth append is five times the first.
 :::
 
+The two workloads are counted on the same axes. [](#fig-cost) plots element moves for a `list` and a `deque` as `n` grows, with the workload selectable and the fitted exponent reported.
+
 :::: {.diagram #fig-cost module="dsa/python-foundations/collection-costs" title="Element moves for list and deque workloads" height="640"}
-Choose a container and a workload, and move the $n$ slider or use the preset buttons. The plot compares the list model and the deque model on linear or log-log axes; the readouts give the moves at the current $n$ and the fitted exponents. The strip below the plot lists the reallocations of the list append model, with the capacity after each resize and the number of copied references.
+Choose a container and a workload, and move the `n` slider or use the preset buttons. The plot compares the list model and the deque model on linear or log-log axes; the readouts give the moves at the current `n` and the fitted exponents. The strip below the plot lists the reallocations of the list append model, with the capacity after each resize and the number of copied references. The initial state is the list queue workload at `n = 256`, where the list curve is quadratic and the deque curve is linear.
 
 ::: {.fallback}
-Default list, queue workload, $n=256$: the list performs $511$ append writes (including $255$ copied references) and $256\cdot255/2=32640$ shifts during the `popleft` phase, for $33151$ element moves; the deque performs $512$ moves. The fitted list exponent is $1.860$ over the displayed range $1$ to $256$, and the deque exponent is $1$. For $n=8$ appends, the list costs $15$ moves and a deque costs $8$; the queue workload at $n=8$ costs $43$ on the list and $16$ on the deque.
+Default list, queue workload, `n=256`: the list records `32896` reference writes, of which `255` are copies, plus `32640` shifts during the `popleft` phase, for `33151` element moves; the deque performs `512` moves. The fitted list exponent is `1.860` over the displayed range `1` to `256`, and the deque exponent is `1`. For the append-only workload at `n=8`, the list costs `15` moves and a deque `8`; the queue workload at `n=8` costs `43` on the list and `16` on the deque.
 :::
 ::::
+
+Reading the figure, the list queue curve is the sum of two costs: the append phase is linear (amortised) and the removal phase contributes $n(n-1)/2$ shifts, so the total is quadratic and its log-log slope approaches `2`. The deque curve is $2n$, with slope `1`. The fitted exponent on a finite range is below the limiting slope, which is the subject of [](../analysis/empirical-cost-in-python.qmd); the exact slopes here are `1.860` for the list and `1` for the deque.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `list`, `queue`, `n = 256` | Moves reads `33151`; fitted list exponent `1.860` | `32896` append-phase writes plus `32640` removal shifts |
+| Set `n = 64` | List moves `2143`; deque moves `128` | The list shifts `64·63/2 = 2016` references in the removal phase; the deque moves two per element |
+| Switch to `deque` at `n = 256` | Deque moves `512`; fitted deque exponent `1` | Eight operations become 512 constant-time end operations |
+| Select `append` workload, `n = 256` | List moves `511`; deque moves `256` | The append-only list phase is linear, not quadratic |
+:::
 
 ## Hash-based collections {#hash}
 
@@ -102,8 +196,29 @@ A dictionary or set stores an entry in the bucket selected by `hash(key)`. Under
 A `dict` key or `set` element must be hashable: its hash must be stable for the time it is stored, and equal keys must have equal hashes. Lists, dictionaries and sets are unhashable because they are mutable; tuples and frozensets are hashable exactly when all their elements are hashable.
 
 ::: {.proof}
-If the hash changes after insertion, a later chained lookup starts at a different bucket and cannot find the entry; open addressing starts its probe sequence there instead, so it has no guarantee either. If equal keys have different hashes, a chained lookup for one examines the wrong bucket and cannot find the other by [](data-model.qmd#thm-eq-hash). A mutable container cannot guarantee a stable hash because its contents can change, so Python marks it unhashable. A tuple's hash combines the hashes of its elements in a fixed order; if an element is unhashable, the combination is undefined, so the tuple is unhashable too.
+If the hash changes after insertion, a later chained lookup starts at a different bucket and cannot find the entry; open addressing starts its probe sequence there instead, so it has no guarantee either. If equal keys have different hashes, a chained lookup for one examines the wrong bucket and cannot find the other by [the equality/hash theorem](data-model.qmd#thm-eq-hash); [](#fig-keyreq) applies the same admission test to concrete candidates. A mutable container cannot guarantee a stable hash because its contents can change, so Python marks it unhashable. A tuple's hash combines the hashes of its elements in a fixed order; if an element is unhashable, the combination is undefined, so the tuple is unhashable too.
 :::
+:::
+
+Hashability is an admission test at the table boundary. [](#fig-keyreq) selects a candidate key and shows whether `hash` is defined, whether a `dict` accepts it, and which bucket an accepted key would occupy.
+
+:::: {.diagram #fig-keyreq module="dsa/python-foundations/builtin-collections-panels" view="keyreq" title="Hashability of candidate dictionary keys" height="420"}
+The verdict box is green with `✓` for an admitted key and red with `✗` for a rejected one, and names the reason. A four-bucket strip shows the accepted key in a green bucket, or the rejected candidate in a red bucket with the label `rejected`. The readouts state `hash(key)`, `dict key` and `set member`. The initial candidate is the integer `1`, which is accepted.
+
+::: {.fallback}
+`(1, 2)` and `frozenset({1, 2})` are accepted: `hash` is defined, dict key and set member read `accepted`. `[1, 2]` is rejected because it is mutable; `(1, [2])` is rejected because the inner list is unhashable; `{"a": 1}` is rejected because it is a mutable mapping.
+:::
+::::
+
+Reading the figure, the green verdict is exactly the condition of [](#thm-hashable): a stable hash and equality that agrees with it. A mutable candidate fails before any bucket is chosen, which is why the red bucket is labelled `rejected` rather than showing a hash. The tuple candidate passes only because every element passes: replace `2` with `[2]` and the same test fails, which is the recursive part of the definition.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `1` | Verdict `✓`; `hash(key)` `defined`; dict and set `accepted`; bucket 1 holds `1` | An integer is immutable, so its hash is stable |
+| Choose `(1, 2)` | Verdict `✓`; bucket 1 holds `(1, 2)` | Both elements are immutable, so the tuple hash is defined |
+| Choose `[1, 2]` | Verdict `✗`; readouts `TypeError`, `rejected`, `rejected` | A list is mutable, so no stable hash exists |
+| Choose `(1, [2])` | Verdict `✗`; reason names the inner list | A tuple is hashable only when every element is hashable |
 :::
 
 CPython's `dict` preserves insertion order as a language guarantee since Python 3.7. Iteration follows that order, and deleting and reinserting a key moves it to the end. A `set` has no order guarantee; iteration order can change with insertions and is not a specification. `Counter` and `defaultdict` inherit the average costs of `dict` and add work proportional to the number of keys touched.

@@ -18,11 +18,31 @@ $$
 where $L$ is the frame's local scope, $E_1,\dots,E_k$ are the local scopes of the enclosing function definitions from innermost to outermost, $G$ is the module global scope, and $B$ is the builtins scope. A name declared `global` in a function skips $L$ and the enclosing scopes for that name; a name declared `nonlocal` skips $L$ and resolves in the nearest enclosing function scope that binds it.
 :::
 
+The chain is a lookup procedure, not a picture of memory. [](#fig-scope) runs it for a chosen snippet and name, checking one scope per step and stopping at the first binding.
+
+:::: {.diagram #fig-scope module="dsa/python-foundations/scope-chain" title="Scope-chain resolver for nested-function snippets" height="560"}
+Scopes are cards ordered from the innermost local scope to the builtins; the card being checked is outlined. A `✓` marks the binding that stops the search, `∅` marks a checked scope with no binding, and the readouts name the resolving scope and its kind. The initial state is the closure snippet looking up `x`, which resolves in `outer()` after two checks.
+
+::: {.fallback}
+For the closure snippet and the name `x`, the chain checks `inner()` (miss) then `outer()` (hit, local `x = "enclosing"`): two checks, resolved in the enclosing function. For `len`, all four scopes are checked and the binding is the builtin. For the late-binding snippet, `i` resolves in the closure cell and its value is `2`.
+:::
+::::
+
+Reading the figure, the order of the cards is the order of the chain in [](#def-scope), and the first `✓` is the first-binding rule of [](#thm-legb). A lookup that reaches the builtins card has examined every scope; a lookup that stops at `outer()` has not looked at the module or builtins at all. The number of checks is therefore the position of the resolving scope in the chain, which the readout reports directly.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the closure snippet and name `x` | Two checks; resolves in `outer()` with kind `local` and value `"enclosing"` | `inner` has no `x`, `outer` binds it, so the scan stops before the module |
+| Choose name `len` | Four checks; resolves in `builtins` | No user scope binds `len`, so every scope is checked |
+| Choose the late-binding snippet and name `i` | Resolves in the closure cell; value reads `2` | The cell is owned by the enclosing function and holds the final loop value |
+:::
+
 ::: {.theorem #thm-legb title="Resolution order"}
 For a name reference that is not declared `global` or `nonlocal`, evaluation returns the binding in the first scope of the chain that contains the name. If no scope contains it, evaluation raises `NameError`. Assignments in a function bind in the local scope unless a `global` or `nonlocal` declaration redirects them.
 
 ::: {.proof}
-The compiler records each name as local, free (enclosing), global or builtin, and emits a lookup instruction for the appropriate scope. At run time the frame's local map is consulted first; a free variable is read from its cell, which is owned by the enclosing frame; a global is read from the module dictionary; a builtin is read from the builtins dictionary. The first map in that order that has an entry supplies the object, which is exactly the first-binding rule. Assignment writes to the map selected by the same declaration, so the binding rule and the lookup rule agree.
+The compiler records each name as local, free (enclosing), global or builtin, and emits a lookup instruction for the appropriate scope. At run time the frame's local map is consulted first; a free variable is read from its cell, which is owned by the enclosing frame; a global is read from the module dictionary; a builtin is read from the builtins dictionary. The first map in that order that has an entry supplies the object, which is exactly the first-binding rule; [](#fig-scope) draws the chain in this order and marks the stopping scope. Assignment writes to the map selected by the same declaration, so the binding rule and the lookup rule agree.
 :::
 :::
 
@@ -41,14 +61,6 @@ def outer():
 The scope chain of `inner` is `inner → outer → module → builtins`. For `x`, `inner` has no binding, `outer` binds `"enclosing"`, so the lookup stops there and returns `"enclosing"`. For `len`, `inner`, `outer` and `module` have no binding and `builtins` does, so the lookup performs four checks and returns the built-in function. If `outer` did not bind `x`, the same lookup would return `"module"`.
 :::
 
-:::: {.diagram #fig-scope module="dsa/python-foundations/scope-chain" title="Scope-chain resolver for nested-function snippets" height="560"}
-Choose a snippet and a name; each step checks one scope in the chain. The highlighted card is the scope being checked, `✓` marks the binding that stops the search, and `∅` marks a scope that was checked and missed. The readouts name the resolving scope and the kind of binding.
-
-::: {.fallback}
-For the closure snippet and the name `x`, the chain checks `inner()` (miss) then `outer()` (hit, local `x = "enclosing"`): two checks, resolved in the enclosing function. For `len`, all four scopes are checked and the binding is the builtin. For the late-binding snippet, `i` resolves in the closure cell and its value is `2`.
-:::
-::::
-
 ## Closures and late binding {#closures}
 
 ::: {.definition #def-closure title="Closure and cell"}
@@ -59,11 +71,31 @@ A **closure** is a function object together with the cells of the free variables
 Let a loop create functions that reference the loop variable `i` without binding it as a parameter or default. Every function refers to the same cell, and after the loop terminates the cell holds the final value. Calling any of the functions therefore returns that final value, not the value of `i` at the iteration in which the function was created. Binding `i` as a default argument creates a new binding in each function's defaults and returns the value at definition time.
 
 ::: {.proof}
-The loop body creates a function object whose code reads `i` from the scope that owns it: a cell when the loop is inside a function, and the global name table when the loop is at module level. That scope has one binding for `i`, and the loop updates it on each iteration. All function objects created in the loop read the same binding, so after the loop every call reads the last stored value. A default argument is evaluated when the function object is created and stored in that function's defaults tuple; each iteration creates a distinct function object with its own defaults, so the default path has one value per function.
+The loop body creates a function object whose code reads `i` from the scope that owns it: a cell when the loop is inside a function, and the global name table when the loop is at module level. That scope has one binding for `i`, and the loop updates it on each iteration. All function objects created in the loop read the same binding, so after the loop every call reads the last stored value; the three cards in [](#fig-latebind) share one `cell i = 2` value. A default argument is evaluated when the function object is created and stored in that function's defaults tuple; each iteration creates a distinct function object with its own defaults, so the default path has one value per function.
 :::
 :::
 
 The standard failure is `funcs = [lambda: i for i in range(3)]`; every call returns `2`. The fix is `funcs = [lambda i=i: i for i in range(3)]`, which binds each value at definition time, or `functools.partial(lambda i: i, i)`, which stores the argument in the partial object. The same mechanism explains why a closure over a mutable list sees later mutations: the cell holds the list identifier, not a snapshot of the list.
+
+Late binding is observable as a change of result, not as a change of code. [](#fig-latebind) builds three functions under one capture model and calls them in order; the selector switches between the shared cell and the two per-value fixes.
+
+:::: {.diagram #fig-latebind module="dsa/python-foundations/control-flow-panels" view="latebind" title="Three functions capturing a shared cell, a default value, or a partial argument" height="420"}
+Three function cards show the captured value for `funcs[0..2]` and the result of each call; the results readout prints all three in order. A red `↺` card marks the shared cell, green `◆` cards mark per-function values. The initial state is the shared-cell model after the loop, before any call; Next calls the functions in sequence.
+
+::: {.fallback}
+Cell model: results `[2, 2, 2]`. Default model: results `[0, 1, 2]`. Partial model: results `[0, 1, 2]`; every card shows its own value.
+:::
+::::
+
+Reading the figure, the cell model has one captured value, `cell i = 2`, repeated on all three cards; the call results therefore agree even though the functions were created in different iterations. The default and partial models show `own value 0`, `1`, `2` on the three cards, so the results follow the card index. The difference is exactly the distinction in [](#thm-late-binding): a cell is shared, a default is stored per function object.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `closure over the loop cell` and press Next three times | Every card shows `cell i = 2`; results read `[2, 2, 2]` | All three functions read the one cell after the loop finished |
+| Choose `default argument` and press Next three times | Cards show `own value 0`, `own value 1`, `own value 2`; results read `[0, 1, 2]` | Each default was evaluated when its function object was created |
+| Choose `functools.partial` | The same three own values and results `[0, 1, 2]` | The partial stored each argument at construction time |
+:::
 
 ## Argument binding {#arguments}
 
@@ -71,7 +103,27 @@ The standard failure is `funcs = [lambda: i for i in range(3)]`; every call retu
 A call evaluates the callable and the argument expressions, then binds parameters in the order: positional parameters, keyword parameters, `*args` (a tuple of extra positional arguments), keyword-only parameters, and `**kwargs` (a dictionary of extra keyword arguments). Defaults fill omitted parameters. The default expressions were evaluated once, when the `def` statement executed, and the resulting objects are stored in the function object's defaults.
 :::
 
-Two consequences follow. First, a default is not re-evaluated per call, so a mutable default is shared; this is the same aliasing result as [](data-model.qmd#thm-default). Second, `*args` is a tuple and `**kwargs` is a dictionary created at the call, so their costs are proportional to the number of extra arguments, and mutating `kwargs` inside the function does not affect the caller's variables. Keyword-only parameters (after `*`) prevent positional misuse; positional-only parameters (before `/`) keep the parameter name out of the keyword interface.
+The timing is easier to see on an axis than in the signature. [](#fig-defaulttime) places the `def` statement and three calls on one timeline, with the contents of the one default list after each event.
+
+:::: {.diagram #fig-defaulttime module="dsa/python-foundations/control-flow-panels" view="defaulttime" title="Definition-time creation of a default and three later calls" height="360"}
+Four cards run left to right: an amber definition event followed by three blue call events. Each card shows the statement, what happens to the defaults object, and the list contents after the event. The initial state is the whole timeline; there is no stepper because the order is the point.
+
+::: {.fallback}
+Definition: one list `#D` created with contents `[]`. Call 1 appends `1` → `[1]`; call 2 appends `2` → `[1, 2]`; call 3 appends `3` → `[1, 2, 3]`. All four events refer to the same `#D`.
+:::
+::::
+
+Reading the figure, only the amber card is at definition time; the three blue cards are calls. The list contents grow across the blue cards while the object identifier stays `#D`, which is the stored-default rule in [the mutable-default theorem](data-model.qmd#thm-default). Replacing the default with `None` would move allocation into each blue card, producing three different lists instead of one.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the definition card | `acc contents: []`; detail says one list object `#D` stored in `f.__defaults__` | The default expression runs once, when `def` executes |
+| Read calls 1, 2 and 3 in order | Contents `[1]`, `[1, 2]`, `[1, 2, 3]`; every detail says the same `#D` | Each call binds the stored identifier, not a fresh list |
+| Compare the definition and call cards | One amber card and three blue cards | Creation and use are separated in time, which is why later calls observe earlier mutations |
+:::
+
+Two consequences follow. First, a default is not re-evaluated per call, so a mutable default is shared; this is the same aliasing result as [the mutable-default theorem](data-model.qmd#thm-default). Second, `*args` is a tuple and `**kwargs` is a dictionary created at the call, so their costs are proportional to the number of extra arguments, and mutating `kwargs` inside the function does not affect the caller's variables. Keyword-only parameters (after `*`) prevent positional misuse; positional-only parameters (before `/`) keep the parameter name out of the keyword interface.
 
 ::: {.example #ex-args title="Defaults and extra arguments"}
 ```text
@@ -81,6 +133,27 @@ f(1, 3, 4, 5, scale=10, tag="x")
                      -> a=1, b=3, rest=(4, 5), scale=10, options={"tag": "x"}
 ```
 The default `2` is one object stored in `f.__defaults__`; every call that omits `b` binds that same object. The tuple `(4, 5)` and the dictionary `{"tag": "x"}` are fresh objects for this call.
+:::
+
+The binding order is a table, and the errors are part of it. [](#fig-binder) selects a call to `f(a, b=2, *rest, scale=1, **options)` and fills or rejects each parameter.
+
+:::: {.diagram #fig-binder module="dsa/python-foundations/control-flow-panels" view="binder" title="Parameter binding for four calls of one signature" height="420"}
+The signature is printed above a two-column table of parameters and bound values. The selected call is shown as written; a green verdict lists the complete binding, a red verdict states the `TypeError`. The initial call is `f(1)`, which uses the default for `b` and leaves `rest`, `scale` and `options` empty or default.
+
+::: {.fallback}
+`f(1)` → `a=1, b=2, rest=(), scale=1, options={}`. `f(1, 3, 4, 5, scale=10, tag="x")` → `a=1, b=3, rest=(4, 5), scale=10, options={"tag": "x"}`. `f(1, a=2)` → `TypeError: got multiple values for argument 'a'`. `f(b=3)` → `TypeError: missing required positional argument 'a'`.
+:::
+::::
+
+Reading the figure, the table has one row per parameter in declaration order, so `rest` is between `b` and `scale` and `options` is last. Supplied positional arguments fill `a` and `b` first; the remainder enters `rest`; `scale` is keyword-only and is taken from the keyword arguments; every other keyword lands in `options`. The duplicate and missing rows show that binding is a total procedure that can fail before the body runs.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `f(1)` | `a=1`, `b=2`, `rest=()`, `scale=1`, `options={}` | One positional argument fills `a`; `b` and `scale` take defaults; no extra arguments |
+| Choose `f(1, 3, 4, 5, scale=10, tag="x")` | `a=1`, `b=3`, `rest=(4, 5)`, `scale=10`, `options={"tag": "x"}` | Positional overflow enters `rest`, the keyword-only parameter takes `10`, the unknown keyword enters `options` |
+| Choose `f(1, a=2)` | Red verdict `TypeError: got multiple values for argument 'a'` | `a` is bound positionally and by keyword in the same call |
+| Choose `f(b=3)` | Red verdict `TypeError: missing required positional argument 'a'` | `b` has a default but `a` does not, and no positional argument supplies it |
 :::
 
 ## The call stack {#call-stack}
@@ -100,17 +173,29 @@ def sum_to(n):
 the maximum call-stack depth during `sum_to(n)` is $n+1$ frames, and the number of calls is $n+1$. The returned value is $n(n+1)/2$.
 
 ::: {.proof}
-By induction on $n$. For $n=0$ the call pushes one frame and returns without another call, so depth $1=0+1$ and calls $1$. For $n>0$, the call pushes one frame, then calls `sum_to(n-1)`; by the induction hypothesis that call reaches depth $n$ above the current frame, so the total maximum is $n+1$. It makes $n$ further calls, so the total is $n+1$. The returned value satisfies $S(n)=n+S(n-1)$ with $S(0)=0$, whose solution is $n(n+1)/2$ by the same induction.
+By induction on $n$. For $n=0$ the call pushes one frame and returns without another call, so depth $1=0+1$ and calls $1$. For $n>0$, the call pushes one frame, then calls `sum_to(n-1)`; by the induction hypothesis that call reaches depth $n$ above the current frame, so the total maximum is $n+1$; [](#fig-stack) shows the frame count rising by one per call to that peak. It makes $n$ further calls, so the total is $n+1$. The returned value satisfies $S(n)=n+S(n-1)$ with $S(0)=0$, whose solution is $n(n+1)/2$ by the same induction.
 :::
 :::
 
+The depth result is visible frame by frame. [](#fig-stack) runs a recursive `sum_to` call, drawing the stack after every push and return.
+
 :::: {.diagram #fig-stack module="dsa/python-foundations/call-stack" title="Call stack of a recursive function, frame by frame" height="600"}
-Each step is one event: a call pushes a frame, a base case returns, or a suspended frame combines a returned value. The stack is drawn with the innermost frame first; the readouts give the current depth, the maximum depth reached, the number of calls and the most recent returned value.
+Each step is one event: a call pushes a frame, a base case returns, or a suspended frame combines a returned value. The stack is drawn with the innermost frame first; the readouts give the current depth, the maximum depth reached, the number of calls and the most recent returned value. The initial state is the empty stack before the first call.
 
 ::: {.fallback}
 Default `sum_to(4)`: calls are `sum_to(4)`, `sum_to(3)`, `sum_to(2)`, `sum_to(1)`, `sum_to(0)`; the maximum depth is $5$ and the number of calls is $5$. The base case returns `0`, then the frames return `1`, `3`, `6` and `10`; the final result is `10 = 4·5/2`.
 :::
 ::::
+
+Reading the figure, the frame count rises by one on every call and falls by one on every return, so the peak is reached at the base case. The peak equals $n+1$ for input $n$, which is the bound in [](#thm-depth); the call counter reaches the same number because each frame is pushed once and popped once. The returned values accumulate from the bottom frame upward, ending at $n(n+1)/2$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `sum_to(4)` and press Next until the base case | Depth reads `5`; calls reads `5`; the top frame is `sum_to(0)` | The input is reduced by one per call until it reaches zero, so five frames are active |
+| Continue to the end | Returned values appear as `0`, then `1`, `3`, `6`, `10`; depth falls to `0` | Each frame adds its local `n` to the value returned by its child |
+| Select the `sum_to(0)` preset | Depth peaks at `1`; result is `0` | The base case returns without another call |
+:::
 
 ## Recursion depth and the limit {#recursion-limit}
 
@@ -122,6 +207,26 @@ CPython does not eliminate tail calls. A call in tail position still pushes a fr
 ::: {.proof}
 The compiler emits a call instruction for a tail call exactly as for any other call; the frame's return address is needed to return the callee's value to the caller. After the callee returns, the caller still executes its return instruction and pops its own frame. No transformation rewrites the caller's frame into the callee's, so the stack grows by one frame per call.
 :::
+:::
+
+The limit is a line on the depth curve. [](#fig-depth) plots the model depth $n+1$ against $n$ and lets the limit be a parameter, so the first failing input is a crossing rather than a special case.
+
+:::: {.diagram #fig-depth module="dsa/python-foundations/control-flow-panels" view="depth" title="Recursion depth against a frame limit" height="460"}
+The green points are depths within the limit, red points exceed it, and the dashed amber line is the limit $L$. Sliders set `n` and `L`; the readouts report the depth at `n` and the first `n` whose depth exceeds the limit. The initial state is `n = 12`, `L = 16`; points are green through `n = 15` and red from `n = 16`.
+
+::: {.fallback}
+For `n = 12` and `L = 16`, depth is `13`; the first failing input is `n = 16` (depth `17`). For `L = 8`, the first failure is `n = 8` (depth `9`). The model is depth `n + 1`; the limit is a parameter, not a claimed default.
+:::
+::::
+
+Reading the figure, the depth line has slope one and intercept one, so it crosses the horizontal limit at $n=L$. The first red point is therefore $n=L$, with depth $L+1$; all points to its left are green. Lowering the limit moves the crossing left without changing the depth line, which separates the algorithmic depth from the runtime parameter.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `n = 12`, `L = 16` | Depth reads `13`; first failing n reads `16` | The point at `n = 16` has depth `17`, one above the limit |
+| Set `L = 8` | The first failing n reads `8`; the status line names depth `9 > 8` | The point at `n = 8` has depth `8 + 1 = 9` |
+| Set `n = 8`, keep `L = 8` | Depth reads `9` in red; the status reports `RecursionError` before the base case | The frame limit counts active frames, and the ninth frame cannot be pushed |
 :::
 
 The practical consequence is that deep recursion must be converted to an explicit stack stored on the heap. The conversion preserves the order of work but moves the frames out of the interpreter's call stack, so the limit no longer applies. The space cost is the same in the worst case, $O(d)$ frames, but the constant and the limit are under program control.

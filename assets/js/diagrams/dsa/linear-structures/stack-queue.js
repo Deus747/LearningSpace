@@ -1,8 +1,8 @@
 /*!
  * Diagram: dsa/linear-structures/stack-queue
- * One operations language for stack, queue and deque, plus the circular buffer
- * with its head and size. The storage order and the end operated on are shown
- * explicitly so the index arithmetic is checkable.
+ * One operations language for stack, queue and deque. The storage order and
+ * the end operated on are shown explicitly so the LIFO/FIFO/deque semantics
+ * are checkable; the circular buffer has its own figure.
  */
 (function (root) {
   'use strict';
@@ -14,13 +14,14 @@
     mount: function (host) {
       const S = Lab.dsa.stacks;
       const el = Lab.el;
-      const state = {mode: 'stack', capacity: 5};
+      const state = {mode: 'stack'};
       let frames = [];
       const viz = el('div', {class: 'dsa-lin-panel'});
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
       const sizeOut = Lab.readout({label: 'Size', value: '0', tone: 'active'});
-      const headOut = Lab.readout({label: 'Head', value: '\u2013', tone: 'candidate'});
-      const capacityOut = Lab.readout({label: 'Capacity', value: '5', tone: 'inactive'});
+      const headOut = Lab.readout({label: 'Front / top', value: '\u2013', tone: 'candidate'});
+      const orderOut = Lab.readout({label: 'Order', value: 'LIFO', tone: 'extra'});
+      const popOut = Lab.readout({label: 'Next pop', value: '\u2013', tone: 'success'});
       const formula = el('p', {class: 'dsa-lin-formula'});
       let stepper = null;
 
@@ -29,27 +30,18 @@
         'aria-label': 'Operations separated by semicolons',
         on: {change: function () { rebuild(); }}
       });
-      const capacityInput = el('input', {
-        type: 'number', min: '2', max: '8', step: '1', value: '5',
-        'aria-label': 'Circular-buffer capacity', on: {input: function () { rebuild(); }}
-      });
-      const capacityWrap = el('span', {class: 'ui-check'}, 'capacity ', capacityInput);
-
       const modeSeg = Lab.ui.seg({
         label: 'Structure', value: 'stack',
         items: [
           {value: 'stack', label: 'Stack'},
           {value: 'queue', label: 'Queue'},
-          {value: 'deque', label: 'Deque'},
-          {value: 'circular', label: 'Circular buffer'}
+          {value: 'deque', label: 'Deque'}
         ],
         onChange: function (value) { state.mode = value; syncControls(); rebuild(); }
       });
 
       function syncControls() {
-        capacityWrap.hidden = state.mode !== 'circular';
         if (state.mode === 'deque') opsInput.value = 'pushleft 1; pushright 2; pushleft 0; popleft; popright';
-        else if (state.mode === 'circular') opsInput.value = 'push 1; push 2; push 3; pop; push 4; push 5; push 6';
         else if (state.mode === 'queue') opsInput.value = 'push 1; push 2; push 3; pop; push 4; pop';
         else opsInput.value = 'push 1; push 2; push 3; pop; push 4';
       }
@@ -80,57 +72,47 @@
       }
 
       function render(frame) {
-        viz.replaceChildren(el('h4', {text: state.mode === 'circular' ? 'Capacity slots' : state.mode + ' storage'}));
-        if (state.mode === 'circular') {
-          const row = el('div', {class: 'dsa-lin-grid'});
-          frame.items.forEach(function (value, index) {
-            const role = index === frame.head && frame.size > 0 ? 'candidate' : value === null ? 'inactive' : 'default';
-            row.append(el('div', {class: 'dsa-lin-slot' + (value === null ? ' role-inactive' : ' role-' + role)},
-              el('small', {text: String(index)}), value === null ? '\u2205' : String(value)));
-          });
-          viz.append(row);
-          sizeOut.set(String(frame.size));
-          headOut.set(String(frame.head));
-          capacityOut.set(String(frame.capacity));
-          formula.textContent = 'head = ' + frame.head + ', size = ' + frame.size + ', capacity = ' + frame.capacity +
-            '; back index = (head + size) mod capacity = ' + ((frame.head + frame.size) % frame.capacity) + '.';
-        } else {
-          const wrap = el('div', {class: state.mode === 'stack' ? 'dsa-lin-stack' : 'dsa-lin-row'});
-          if (state.mode === 'stack') {
-            frame.items.forEach(function (value, index) {
-              wrap.append(el('div', {class: 'dsa-lin-item role-' + (index === frame.items.length - 1 ? 'active' : 'default')}, String(value)));
-            });
-          } else {
-            frame.items.forEach(function (value, index) {
-              wrap.append(el('div', {class: 'dsa-lin-item role-' + (index === 0 ? 'active' : 'default')}, String(value)));
-            });
-          }
-          if (!frame.items.length) wrap.append(el('div', {class: 'dsa-lin-note', text: 'empty'}));
-          viz.append(wrap);
-          sizeOut.set(String(frame.items.length));
-          capacityOut.set('\u2013');
-          headOut.set(frame.items.length ? (state.mode === 'stack' ? 'top = last' : 'front = first') : '\u2013');
-          formula.textContent = state.mode === 'stack'
-            ? 'top is the end of the list: push/pop there, O(1) for a dynamic array.'
-            : state.mode === 'queue'
-              ? 'front is the start: dequeuing with list.pop(0) shifts every remaining item.'
-              : 'left and right ends are both O(1) for collections.deque, not for a plain list.';
-        }
+        viz.replaceChildren(el('h4', {text: state.mode + ' storage'}));
+        const wrap = el('div', {class: state.mode === 'stack' ? 'dsa-lin-stack' : 'dsa-lin-row'});
+        const last = frame.items.length - 1;
+        frame.items.forEach(function (value, index) {
+          let role = 'default';
+          let label = '';
+          if (state.mode === 'stack' && index === last) { role = 'active'; label = 'top'; }
+          else if (state.mode === 'queue' && index === 0) { role = 'active'; label = 'front'; }
+          else if (state.mode === 'queue' && index === last) { role = 'candidate'; label = 'back'; }
+          else if (state.mode === 'deque' && index === 0) { role = 'active'; label = 'left'; }
+          else if (state.mode === 'deque' && index === last) { role = 'candidate'; label = 'right'; }
+          wrap.append(el('div', {class: 'dsa-lin-item role-' + role},
+            el('b', {text: String(value)}),
+            label ? el('small', {text: ' ' + label}) : null));
+        });
+        if (!frame.items.length) wrap.append(el('div', {class: 'dsa-lin-note', text: 'empty'}));
+        viz.append(wrap);
+        sizeOut.set(String(frame.items.length));
+        orderOut.set(state.mode === 'stack' ? 'LIFO' : state.mode === 'queue' ? 'FIFO' : 'both ends');
+        const front = frame.items.length ? frame.items[0] : null;
+        const top = frame.items.length ? frame.items[last] : null;
+        headOut.set(frame.items.length
+          ? (state.mode === 'stack' ? 'top = ' + top
+            : state.mode === 'queue' ? 'front = ' + front + ', back = ' + top
+              : 'left = ' + front + ', right = ' + top)
+          : '\u2013');
+        popOut.set(frame.items.length
+          ? String(state.mode === 'stack' ? top : front)
+          : '\u2013 (underflow)');
+        formula.textContent = state.mode === 'stack'
+          ? 'Push and pop at the top (the array end); pop returns the most recent push.'
+          : state.mode === 'queue'
+            ? 'Enqueue at the back, dequeue at the front; list.pop(0) shifts every remaining item.'
+            : 'Push and pop at either end; collections.deque is O(1) at both, a plain list O(n) at the left.';
       }
 
       function rebuild() {
         const parsed = parseOps(opsInput.value, state.mode);
         if (!parsed.ok) { status.textContent = parsed.error; return; }
-        if (state.mode === 'circular') {
-          const cap = Number(capacityInput.value);
-          if (!Number.isInteger(cap) || cap < 2 || cap > 8) { status.textContent = 'Capacity must be an integer in [2, 8].'; return; }
-          state.capacity = cap;
-          frames = S.circularBufferTrace(cap, parsed.ops);
-        } else {
-          frames = S.linearTrace(state.mode, parsed.ops);
-        }
+        frames = S.linearTrace(state.mode, parsed.ops);
         stepper.setFrames(frames);
-        status.textContent = state.mode + ' with ' + parsed.ops.length + ' operation' + (parsed.ops.length === 1 ? '' : 's') + '.';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Structure presets'},
@@ -138,20 +120,26 @@
         el('button', {type: 'button', text: 'Stack', on: {click: function () { state.mode = 'stack'; modeSeg.set('stack'); syncControls(); rebuild(); }}}),
         el('button', {type: 'button', text: 'Queue', on: {click: function () { state.mode = 'queue'; modeSeg.set('queue'); syncControls(); rebuild(); }}}),
         el('button', {type: 'button', text: 'Deque', on: {click: function () { state.mode = 'deque'; modeSeg.set('deque'); syncControls(); rebuild(); }}}),
-        el('button', {type: 'button', text: 'Wrap buffer', on: {click: function () { state.mode = 'circular'; modeSeg.set('circular'); syncControls(); rebuild(); }}})
+        el('button', {type: 'button', text: 'Underflow', on: {click: function () {
+          if (state.mode === 'deque') { opsInput.value = 'popleft; pushright 8; popright; popleft'; }
+          else { opsInput.value = 'pop; push 8; pop; pop'; }
+          rebuild();
+        }}})
       );
 
       const stepHost = el('div');
       host.append(
-        el('div', {class: 'ui-controls'}, modeSeg.root,
-          el('label', {class: 'ui-check'}, 'Ops ', opsInput), capacityWrap, presets),
+        el('div', {class: 'ui-controls'}, modeSeg.root),
+        el('div', {class: 'ui-controls'},
+          el('label', {class: 'ui-check dsa-lin-ops'}, 'Ops ', opsInput)),
+        el('div', {class: 'ui-controls'}, presets),
         viz,
-        el('div', {class: 'dsa-lin-row'}, sizeOut.root, headOut.root, capacityOut.root),
+        el('div', {class: 'dsa-lin-row dsa-lin-readouts'}, sizeOut.root, headOut.root, orderOut.root, popOut.root),
         formula, stepHost, status,
         Lab.legend([
-          {role: 'active', label: 'end just operated on', glyph: '\u25cf'},
-          {role: 'candidate', label: 'circular-buffer head', glyph: 'H'},
-          {role: 'inactive', label: 'empty slot', glyph: '\u2205'}
+          {role: 'active', label: 'front/top', glyph: '\u25cf'},
+          {role: 'candidate', label: 'back/right', glyph: '\u25cb'},
+          {role: 'default', label: 'item', glyph: '\u00b7'}
         ])
       );
 

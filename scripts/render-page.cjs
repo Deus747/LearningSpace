@@ -24,10 +24,19 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** True when the lock's owner process has exited (so the lock can be taken over). A lock whose owner file is not written yet is treated as held. */
+function ownerGone(dir) {
+  let text;
+  try { text = fs.readFileSync(path.join(dir, 'owner'), 'utf8'); } catch (e) { return false; }
+  const pid = parseInt(text, 10);
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; }
+}
+
 /** Run fn while holding the lock directory `dir`. Throws after `timeoutMs` if the lock cannot be taken. */
 function withLock(dir, fn, options) {
   const timeoutMs = (options && options.timeoutMs) || 20 * 60 * 1000;
-  const staleMs = (options && options.staleMs) || 10 * 60 * 1000;
+  const staleMs = (options && options.staleMs) || 3 * 60 * 1000;
   const pollMs = (options && options.pollMs) || 700;
   const started = Date.now();
   for (;;) {
@@ -38,7 +47,7 @@ function withLock(dir, fn, options) {
       if (error.code !== 'EEXIST') throw error;
       let age = 0;
       try { age = Date.now() - fs.statSync(dir).mtimeMs; } catch (e) { continue; }
-      if (age > staleMs) {
+      if (age > staleMs || (age > 2000 && ownerGone(dir))) {
         fs.rmSync(dir, {recursive: true, force: true});
         continue;
       }

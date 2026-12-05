@@ -8,6 +8,27 @@ toc-depth: 2
 
 A prefix-sum array stores every cumulative total of an input array, so a range sum becomes the difference of two stored values. The same transform read backwards turns a range update into two point changes. This page proves the three identities that make the technique exact (1-D ranges, 2-D rectangles, difference arrays), derives the $O(n)$ preprocessing and $O(1)$ query costs, and proves that counting subarrays with a given sum is counting equal prefix sums in a hash map. The cost model is the word-RAM with unit-cost integer arithmetic; $n$ is the array length and ranges are half-open $[lo,hi)$. Python integers do not overflow, but fixed-width languages need the overflow condition stated in [](#pitfall-overflow).
 
+The prefix array is a running total: each entry adds one input element to the previous entry. [](#fig-running-total) draws that total as a polyline and shows a range sum as the vertical distance between two points on it, which is the identity the rest of the page uses.
+
+:::: {.diagram #fig-running-total module="dsa/arrays-and-hashing/prefix-running-total" title="A range sum as a height difference on the running-total line" height="560"}
+The default array is $(3,1,4,1,5,9,2,6)$; the polyline plots $P_0,\dots,P_8$ against the prefix index. Blue points and the shaded band mark $[2,6)$; the vertical green segment at the right is $P_6-P_2$, labelled 19. Amber marks $P_2=4$, green marks $P_6=23$; grey cells below the chart are array elements outside the query. The initial state is $l=2$, $r=6$.
+
+::: {.fallback}
+Default result: $P=(0,3,4,8,9,14,23,25,31)$ and $P_6-P_2=23-4=19$, which equals $4+1+5+9$.
+:::
+::::
+
+A query is a single subtraction because the two running totals share every term before index $l$: the segment from $P_l$ to $P_r$ adds exactly the cells in $[l,r)$. Descents are negative entries; they change the slope but not the rule. For $l=r$ the points coincide and the distance is zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default frame. | $P_2=4$, $P_6=23$, readout $23-4=19$. | The vertical distance between the two marked points is the range sum. |
+| Move $l$ to 0 and $r$ to 8. | The readout becomes $31-0=31$, the sum of all eight cells. | The full range uses the whole prefix total. |
+| Choose *Negative dip*. | $P=(0,5,-3,0,-2,2)$ for $[0,3)$; the readout is $0-0=0$. | Negative entries make the line descend; subtraction remains exact. |
+| Choose *Empty range*. | $P_4-P_4=0$ and the band has zero width. | The empty range is the zero-height case of the same rule. |
+:::
+
 ## Definitions {#definitions}
 
 ::: {.definition #def-prefix title="Prefix sums"}
@@ -48,8 +69,29 @@ By [](#def-prefix),
 $$
 P_{hi}-P_{lo}=\sum_{i=0}^{hi-1}a_i-\sum_{i=0}^{lo-1}a_i.
 $$
-The second sum cancels the first $lo$ terms of the first, leaving $\sum_{i=lo}^{hi-1}a_i$. Computing $P$ takes one addition per element, so $\Theta(n)$; the query is one subtraction. The empty range $lo=hi$ gives $P_{lo}-P_{lo}=0$.
+The second sum cancels the first $lo$ terms of the first, leaving $\sum_{i=lo}^{hi-1}a_i$. Computing $P$ takes one addition per element, so $\Theta(n)$; the query is one subtraction. The empty range $lo=hi$ gives $P_{lo}-P_{lo}=0$. [](#fig-prefix) draws this cancellation as two built prefixes and the query range between them.
 :::
+:::
+
+[](#fig-prefix) builds the table left to right and then answers the query, so the subtraction is read off the same cells the build produced.
+
+:::: {.diagram #fig-prefix module="dsa/arrays-and-hashing/prefix-query" title="Building P and answering a range query" height="560"}
+The default array is $(3,1,4,1,5,9,2,6)$ and the query is $[2,6)$. Stepping builds $P$ left to right: a blue cell is inside the query range, an unbuilt prefix entry shows `?`, amber marks $P[2]$ (the subtracted prefix), and green marks $P[6]$ (the leading prefix). The two readouts show $P[6]-P[2]$ and the direct sum; the initial state is before the build, with only $P_0=0$.
+
+::: {.fallback}
+Default result: $P=(0,3,4,8,9,14,23,25,31)$, and for $[2,6)$ both readouts show $23-4=19$.
+:::
+::::
+
+The figure separates what the build stores from what the query computes. During the build, each new cell is the previous entry plus one array value; the query itself reads only the two amber-and-green endpoints, not the blue cells between them. The readouts agree at every step after the table is complete, which is the content of [](#thm-prefix).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the last prefix frame. | $P=(0,3,4,8,9,14,23,25,31)$; readouts 19 and 19. | Both methods sum the same four cells. |
+| Move $r$ to 8. | $P[8]=31$, $P[2]=4$, readout 27. | The query grows by the four cells $[6,8)$. |
+| Set $l=r=4$. | Both readouts show 0 and the range has no blue cells. | An empty range is $P[4]-P[4]$. |
+| Choose *Negatives*. | The build still adds one value per cell; $[1,4)$ reads $P[4]-P[1]=-2-5=-7$. | Negative values change signs, not the telescoping. |
 :::
 
 The identity requires that subtraction be exact. In unsigned or fixed-width arithmetic the values $P_{hi}$ and $P_{lo}$ can wrap independently, and their difference need not equal the range sum even when the range sum fits. Using a signed type wide enough for every prefix, or Python's arbitrary-precision integers, avoids this.
@@ -72,8 +114,29 @@ where the last region is the overlap of the two strips and has been subtracted t
 $$
 S_{r+1,c+1}=A_{r,c}+S_{r,c+1}+S_{r+1,c}-S_{r,c},
 $$
-which is inclusion–exclusion on the three already-computed neighbours plus the new cell. Building $S$ takes $\Theta(RC)$ additions; each rectangle query takes four reads and three arithmetic operations.
+which is inclusion–exclusion on the three already-computed neighbours plus the new cell. Building $S$ takes $\Theta(RC)$ additions; each rectangle query takes four reads and three arithmetic operations. [](#fig-rect) labels the four corners of the same decomposition.
 :::
+:::
+
+[](#fig-rect) makes the four terms geometric: $D$ is the whole prefix rectangle, $B$ and $C$ are the two strips removed from it, and $A$ is their overlap, restored once.
+
+:::: {.diagram #fig-rect module="dsa/arrays-and-hashing/prefix-rect" title="The rectangle D - B - C + A with draggable corners" height="560"}
+The grid is $\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix}$; the default query is $[1,3)\times[1,3)$. The solid blue area is the target rectangle $T$; the two hatched strips are $B=[0,r_1)\times[0,c_2)$ and $C=[0,r_2)\times[0,c_1)$; the cross-hatched corner is $A=[0,r_1)\times[0,c_1)$. The handles mark $A$, $B$, $C$, $D$; the table lists their values. The initial state is the $2\times2$ bottom-right rectangle.
+
+::: {.fallback}
+Default result: $D-B-C+A=45-6-12+1=28$, equal to the direct sum $5+6+8+9=28$.
+:::
+::::
+
+The formula is a set identity: cells in $T$ are counted by $D$, removed once by each strip, and restored once by the overlap. Dragging the top-left handle to $(0,0)$ leaves $D=S[r_2][c_2]$; dragging the bottom-right handle to $(1,1)$ makes the four corners equal and the sum zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default state. | $D=45$, $B=6$, $C=12$, $A=1$; rectangle sum 28. | The four prefix corners encode the two strips and their overlap. |
+| Drag the top-left handle to $(0,0)$. | $A=B=C=0$, $D=45$; sum 45. | With no subtracted strip the target is the whole prefix. |
+| Choose *Top row*. | $D=6$, $B=C=A=0$; sum 6, direct sum $1+2+3$. | A rectangle touching the top and left edges has one nonzero corner. |
+| Choose *One cell* at $(1,2)$. | $D=21$, $B=6$, $C=12$, $A=3$; sum 6. | Four corners still differ, but their signed sum isolates $A_{1,2}=6$. |
 :::
 
 For a square $N\times N$ matrix both preprocessing and storage are $\Theta(N^2)$; a query is $O(1)$ regardless of the rectangle size.
@@ -92,8 +155,29 @@ $$
 equals $a$ with $\delta$ added on $[lo,hi)$ and is unchanged elsewhere.
 
 ::: {.proof title="Proof by the effect on running sums"}
-For $i<lo$, the running sum ends before the changed entries, so $a'_i=a_i$. For $lo\le i<hi$, the running sum includes $D'_{lo}=D_{lo}+\delta$ and not $D'_{hi}$ (since $hi>i$), so $a'_i=a_i+\delta$. For $i\ge hi$, both changes are included and cancel, so $a'_i=a_i$. When $hi=n$, the change to $D_n$ is not part of any $a_i$ for $i<n$, and reconstruction still gives the updated array.
+For $i<lo$, the running sum ends before the changed entries, so $a'_i=a_i$. For $lo\le i<hi$, the running sum includes $D'_{lo}=D_{lo}+\delta$ and not $D'_{hi}$ (since $hi>i$), so $a'_i=a_i+\delta$. For $i\ge hi$, both changes are included and cancel, so $a'_i=a_i$. When $hi=n$, the change to $D_n$ is not part of any $a_i$ for $i<n$, and reconstruction still gives the updated array. [](#fig-difference) shows two such pairs of changes composing on one difference array.
 :::
+:::
+
+[](#fig-difference) runs two updates on the same array. The first changes $D_1$ and $D_4$; the second changes $D_0$ and $D_2$. The reconstructed row shows both effects at once, because each reconstruction is a running sum of the current $D$.
+
+:::: {.diagram #fig-difference module="dsa/arrays-and-hashing/difference-update" title="Two range updates composing in one difference array" height="440"}
+The default array is $(4,0,2,7,1)$ with updates $+3$ on $[1,4)$ and $-2$ on $[0,2)$. Amber marks $D[lo]$ of the current update, green marks $D[hi]$, and blue marks the updated range in the reconstructed array below. The initial frame is the original array and its difference array $D=(4,-4,2,5,-6,-1)$.
+
+::: {.fallback}
+Default result: the first update gives $D=(4,-1,2,5,-9,-1)$ and values $(4,3,5,10,1)$; the second gives $D=(2,-1,4,5,-9,-1)$ and values $(2,1,5,10,1)$.
+:::
+::::
+
+The sentinel $D_n=-a_{n-1}$ lets a range ending at $n$ use the same two assignments. Range updates are linear, so the two changes compose entry by entry: $q$ updates cost $q$ point changes plus one $\Theta(n)$ reconstruction, not $q$ full passes.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the first frame. | $D=(4,-4,2,5,-6,-1)$, values $(4,0,2,7,1)$. | The difference array is the inverse of the prefix transform. |
+| Press *Next* once. | $D=(4,-1,2,5,-9,-1)$; only indices 1 to 3 of the values change. | $D_1$ rises and $D_4$ falls by the same 3. |
+| Press *Next* again. | $D=(2,-1,4,5,-9,-1)$; values $(2,1,5,10,1)$. | The new $D_0$ and $D_2$ changes compose with the first pair. |
+| Press *Reset*, then choose *No updates*. | The original $D=(4,-4,2,5,-6,-1)$ returns and the values are $(4,0,2,7,1)$. | With no updates every running sum is the original array. |
 :::
 
 The reconstruction is $\Theta(n)$ for the whole array, but a sequence of $q$ range updates followed by one reconstruction costs $\Theta(n+q)$ instead of $\Theta(nq)$ for applying each update directly. When updates and point queries interleave, a Fenwick tree is the appropriate structure (see [Segment Trees and Fenwick Trees](../trees/segment-and-fenwick-trees.qmd)).
@@ -110,8 +194,29 @@ A left-to-right scan that stores the number of previous occurrences of each pref
 ::: {.proof title="Proof of the bijection and the count"}
 Every subarray is $a[i:j]$ for a unique pair $i<j$, and its sum is $P_j-P_i$ by [](#thm-prefix). So subarrays of sum $k$ correspond bijectively to prefix indices $i<j$ with $P_j-P_i=k$, i.e. $P_i=P_j-k$.
 
-At step $j$ the map contains exactly the multiset $\{P_i:0\le i<j\}$, with multiplicities. The number of subarrays ending at $j-1$ with sum $k$ is therefore the stored count of $P_j-k$. Adding that count over all $j$ counts every pair once, at its right endpoint. Inserting $P_0=0$ before the scan is essential: it represents the empty prefix, so subarrays that start at index $0$ are counted. The map operations are expected $O(1)$ each under the hashing assumptions of [Hash Tables](hash-tables.qmd); the total is $O(n)$ expected and $O(n)$ space for the distinct prefix values.
+At step $j$ the map contains exactly the multiset $\{P_i:0\le i<j\}$, with multiplicities. The number of subarrays ending at $j-1$ with sum $k$ is therefore the stored count of $P_j-k$. Adding that count over all $j$ counts every pair once, at its right endpoint. Inserting $P_0=0$ before the scan is essential: it represents the empty prefix, so subarrays that start at index $0$ are counted. The map operations are expected $O(1)$ each under the hashing assumptions of [Hash Tables](hash-tables.qmd); the total is $O(n)$ expected and $O(n)$ space for the distinct prefix values. [](#fig-count) steps through the map state and shows the undercount when the seed is removed.
 :::
+:::
+
+[](#fig-count) separates the three quantities in the proof: the prefix just inserted, the key $P_j-k$ looked up in the map, and the running total of matches. The final frame's total is the six pairs counted in the worked example.
+
+:::: {.diagram #fig-count module="dsa/arrays-and-hashing/prefix-count" title="Counting subarrays of sum k with a prefix map" height="700"}
+The default array is $(1,2,3,-3,1,1,1)$ with target $k=3$. The left panel builds the array and prefix values; the right panel shows the map as `value × count`, with the looked-up key amber and the current prefix green. The bottom strip lists the subarrays counted, highlighting those ending at the current index. The seed checkbox controls whether $P_0=0$ is inserted; the initial state is before the scan with `{0: 1}`.
+
+::: {.fallback}
+Default result: 6 subarrays of sum 3; the map ends as $\{0:1,1:1,3:2,4:1,5:1,6:2\}$ (values and multiplicities). With the seed removed the count is 4, losing $[0,2)=1+2$ and $[0,4)=1+2+3-3$.
+:::
+::::
+
+At prefix index $j+1$, every earlier prefix equal to $P_{j+1}-k$ ends one subarray at $j$. Multiplicities matter because prefix values repeat: $3$ occurs twice and $6$ twice in the default array. Removing the seed removes the empty prefix, so every subarray starting at index $0$ disappears even though its pair still exists.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the final frame. | Total 6; the map contains $3$ with multiplicity 2 and $6$ with multiplicity 3. | Each stored prefix value contributes once per earlier occurrence. |
+| Untick *seed P0 = 0*, then step to the final frame. | The total is 4 and the missing subarrays are $[0,2)$ and $[0,4)$. | Subarrays starting at index 0 need the empty prefix. |
+| Choose *Zero target*. | The array $(0,0,0)$ counts $1+2+3=6$ subarrays. | Every non-empty subarray has sum 0; equal prefixes are counted in multiplicity. |
+| Change $k$ to 0 on the default array. | Total 2; the pairs are $[2,4)=3-3$ and $[3,7)=-3+1+1+1$. | Equal prefixes are $P_2=P_4=3$ and $P_3=P_7=6$; each pair is a zero-sum subarray. |
 :::
 
 Arbitrary negative values defeat sliding windows (see [Two Pointers and Sliding Window](two-pointers-and-sliding-window.qmd)). The prefix-map method works with negative entries because it makes no monotonicity assumption.
@@ -143,21 +248,6 @@ For the difference array, $a=(4,0,2,7,1)$ gives $D=(4,-4,2,5,-6,-1)$. Adding $3$
 
 For counting, $a=(1,2,3,-3,1,1,1)$ and $k=3$ has six subarrays: $[0,2)=1+2$, $[0,4)=1+2+3-3$, $[1,5)=2+3-3+1$, $[2,3)=3$, $[2,7)=3-3+1+1+1$, and $[4,7)=1+1+1$. The prefix array is $(0,1,3,6,3,4,5,6)$; the six pairs with difference $3$ are $(0,2),(0,4),(1,5),(2,3),(2,7),(4,7)$.
 
-:::: {.diagram #fig-prefix module="dsa/arrays-and-hashing/prefix-query" title="Building P and answering a range query" height="560"}
-The default array is $(3,1,4,1,5,9,2,6)$ and the query is $[2,6)$. Stepping builds $P$ left to right; blue marks the queried array cells, amber marks $P[l]$, green marks $P[r]$, and the two readouts show $P[r]-P[l]$ and the direct sum.
-
-::: {.fallback}
-Default result: $P=(0,3,4,8,9,14,23,25,31)$, and for $[2,6)$ both readouts show $23-4=19$.
-:::
-::::
-
-:::: {.diagram #fig-difference module="dsa/arrays-and-hashing/difference-update" title="Range updates through a difference array" height="520"}
-The default array is $(4,0,2,7,1)$ with the update “add 3 on $[1,4)$”. Amber marks $D[lo]$, green marks $D[hi]$, and the reconstructed array shows that only the update range changes.
-
-::: {.fallback}
-Default result: $D=(4,-4,2,5,-6,-1)$ becomes $(4,-1,2,5,-9,-1)$ and the reconstructed array is $(4,3,5,10,1)$.
-:::
-::::
 
 ## Implementation {#implementation}
 
@@ -317,6 +407,27 @@ for _ in range(150):
 
 The prefix and difference transforms are inverses of each other: differentiating $P$ recovers $a$, and prefix-summing $D$ recovers $a$. The 2-D version is the same idea with a two-dimensional finite difference.
 
+The table gives asymptotic bounds; [](#fig-cost) counts the actual additions and subtractions for $q$ queries on an array of length $n$, so the constant and the break-even point are visible rather than asserted.
+
+:::: {.diagram #fig-cost module="dsa/arrays-and-hashing/prefix-cost" title="Exact query cost: one preprocessing pass against direct summation" height="520"}
+The chart plots operations against the number of queries $q$ for the chosen array length $n$. Green is the prefix method, $n-1$ additions to build $P$ plus one subtraction per query; amber is the sum of the actual queried range lengths, drawn from the fixed seed 7. The vertical line marks the chosen $q$; the initial state is $n=16$, $q=16$. The panel's readouts repeat the counts, the ratio and the mean range length.
+
+::: {.fallback}
+Default result at $n=16$, $q=16$: prefix method $15+16=31$ operations, direct summation 61 operations, direct/prefix ratio 1.97, mean range length 3.81.
+:::
+::::
+
+The prefix curve has slope 1 because each query costs one subtraction; the direct curve's slope is the mean range length. Preprocessing pays once the total direct work exceeds $n-1$, and the figure locates that crossing for the seeded ranges.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default state. | Prefix 31, direct 61, ratio 1.97. | The build cost is paid once; 16 queries cost 16 subtractions. |
+| Move $q$ to 64. | Prefix 79, direct 317, ratio 4.01. | The direct curve grows with the mean range length; the prefix curve has slope 1. |
+| Move $n$ to 64 with $q=16$. | Prefix 79, direct 215, ratio 2.72. | Longer ranges cost more to sum directly; the prefix subtraction is unchanged. |
+| Set $q=0$. | Prefix $n-1$, direct 0. | No query repays the preprocessing; the direct method is cheaper. |
+:::
+
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall #pitfall-overflow}
@@ -328,7 +439,7 @@ The prefix and difference transforms are inverses of each other: differentiating
 :::
 
 ::: {.pitfall}
-**Forgetting the empty prefix.** Counting subarrays with a hash map must initialise the map with `{0: 1}`, representing $P_0$. Without it, every subarray starting at index $0$ is lost. Initialising with `{0: 0}` gives an answer that is too small.
+**Forgetting the empty prefix.** Counting subarrays with a hash map must initialise the map with `{0: 1}`, representing $P_0$. Without it, every subarray starting at index $0$ is lost; [](#fig-count) shows the default count falling from 6 to 4 when the seed is removed. Initialising with `{0: 0}` gives an answer that is too small.
 :::
 
 ::: {.pitfall}

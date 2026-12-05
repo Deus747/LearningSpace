@@ -18,20 +18,21 @@
       let capacity = 7;
       let result = null;
       const tablePanel = el('div', {class: 'dsa-arr-panel'});
-      const readoutRow = el('div', {class: 'dsa-arr-row'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+      const readoutRow = el('div', {class: 'dsa-arr-row dsa-arr-readouts'});
+      const errorLine = el('p', {class: 'dsa-arr-formula'});
       const meta = el('p', {class: 'dsa-arr-formula'});
       const sizeOut = Lab.readout({label: 'Size', value: '0', tone: 'active'});
-      const loadOut = Lab.readout({label: 'Load factor', value: '0', tone: 'candidate'});
-      const probesOut = Lab.readout({label: 'Probes this step', value: '0', tone: 'extra'});
+      const loadOut = Lab.readout({label: 'Load', value: '0', tone: 'candidate'});
+      const probesOut = Lab.readout({label: 'Probes', value: '0', tone: 'extra'});
       const capacityOut = Lab.readout({label: 'Capacity', value: String(capacity), tone: 'inactive'});
       let stepper = null;
 
-      const opsInput = el('input', {
-        type: 'text', value: DEFAULT_OPS, size: '52',
+      const opsInput = el('textarea', {
+        rows: '2', class: 'dsa-arr-wide-input',
         'aria-label': 'Operations: put key value; get key; del key',
         on: {change: function () { rebuild(); }}
       });
+      opsInput.value = DEFAULT_OPS;
       const capSeg = Lab.ui.seg({
         label: 'Capacity', value: 7,
         items: [{value: 5, label: '5'}, {value: 7, label: '7'}, {value: 11, label: '11'}],
@@ -108,15 +109,14 @@
 
       function rebuild() {
         const parsed = parseOps(opsInput.value);
-        if (!parsed.ok) { status.textContent = parsed.error; return; }
+        if (!parsed.ok) { errorLine.textContent = parsed.error; return; }
         result = H.run(mode, capacity, parsed.ops, {maxLoad: 1});
         if (!result.frames.length) {
-          status.textContent = 'The operation sequence produced no frames.';
+          errorLine.textContent = 'The operation sequence produced no frames.';
           return;
         }
         stepper.setFrames(result.frames);
-        status.textContent = (mode === 'chain' ? 'Chaining' : 'Linear probing') + ' with capacity ' + capacity +
-          ': ' + result.result.length + ' live keys after ' + parsed.ops.length + ' operations.';
+        errorLine.textContent = '';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Operation presets'},
@@ -138,7 +138,7 @@
         el('div', {class: 'ui-controls'}, modeSeg.root, capSeg.root,
           el('label', {class: 'ui-check'}, 'Operations ', opsInput), presets),
         el('div', {class: 'dsa-arr-stage'}, tablePanel, el('div', {class: 'dsa-arr-panel'}, readoutRow, meta)),
-        stepHost, status,
+        stepHost, errorLine,
         Lab.legend([
           {role: 'candidate', label: 'slot/bucket on the probe path', glyph: '\u25b8'},
           {role: 'success', label: 'key matched', glyph: '\u2713'},

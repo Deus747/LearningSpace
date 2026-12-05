@@ -87,8 +87,8 @@
         const points = F.collectionSeries(kind, state.workload, extend).map(function (p) {
           return {n: p.n, y: p.y};
         });
-        if (state.log) return points.map(function (p) { return {x: Math.log10(p.n), y: Math.log10(Math.max(1, p.y))}; });
-        return points.map(function (p) { return {x: p.n, y: p.y}; });
+        if (state.log) return points.map(function (p) { return [Math.log10(p.n), Math.log10(Math.max(1, p.y))]; });
+        return points.map(function (p) { return [p.n, p.y]; });
       }
 
       function update() {

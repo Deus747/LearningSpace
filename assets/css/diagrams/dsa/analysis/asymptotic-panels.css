@@ -1,0 +1,11 @@
+.dsa-asym-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.dsa-asym-ladder-head { font-size: 0.86rem; color: var(--lab-ink-soft); margin-bottom: 0.5rem; }
+.dsa-asym-ladder { display: grid; gap: 0.4rem; }
+.dsa-asym-ladder-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0.8rem; align-items: center; border: 1px solid var(--lab-line); border-radius: 6px; padding: 0.5rem 0.65rem; }
+.dsa-asym-ladder-fn { display: flex; gap: 0.55rem; align-items: baseline; }
+.dsa-asym-ladder-fn.role-active { color: var(--lab-active); }
+.dsa-asym-ladder-fn.role-extra { color: var(--lab-extra); }
+.dsa-asym-ladder-name { font-family: var(--lab-mono, monospace); font-size: 0.9rem; }
+.dsa-asym-ladder-relation { color: var(--lab-ink-soft); }
+.dsa-asym-ladder-cross { font-size: 0.78rem; color: var(--lab-ink-soft); }
+@media (max-width: 640px) { .dsa-asym-ladder-row { grid-template-columns: 1fr; } }

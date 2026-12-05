@@ -1,0 +1,28 @@
+.dsa-cf-note { margin: 0; font-size: 0.88rem; color: var(--lab-ink-soft); line-height: 1.45; }
+.dsa-cf-funcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
+.dsa-cf-func { background: var(--lab-surface-2); border: 1px solid var(--lab-line); border-radius: 8px; padding: 0.8rem; display: grid; gap: 0.4rem; }
+.dsa-cf-func.role-error { border-left: 3px solid var(--lab-error); }
+.dsa-cf-func.role-success { border-left: 3px solid var(--lab-success); }
+.dsa-cf-func.is-called { border-color: var(--lab-active); }
+.dsa-cf-func-name { font-family: var(--lab-mono, monospace); font-size: 0.82rem; color: var(--lab-ink-soft); }
+.dsa-cf-func-cell { font-size: 0.82rem; }
+.dsa-cf-func-result { font-family: var(--lab-mono, monospace); font-size: 1.1rem; }
+.dsa-cf-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+.dsa-cf-timeline { display: flex; align-items: stretch; gap: 0.4rem; flex-wrap: wrap; }
+.dsa-cf-event { position: relative; flex: 1 1 10rem; border: 1px solid var(--lab-line); border-radius: 8px; padding: 0.65rem; display: grid; gap: 0.35rem; }
+.dsa-cf-event.role-candidate { border-color: var(--lab-candidate); }
+.dsa-cf-event.role-active { border-color: var(--lab-active); }
+.dsa-cf-time { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-cf-code { font-size: 0.8rem; white-space: normal; }
+.dsa-cf-detail { font-size: 0.82rem; color: var(--lab-ink-soft); line-height: 1.4; }
+.dsa-cf-count { font-family: var(--lab-mono, monospace); font-size: 0.8rem; }
+.dsa-cf-arrow { position: absolute; right: -0.62rem; top: 50%; transform: translateY(-50%); color: var(--lab-ink-soft); background: var(--lab-surface); padding: 0 0.1rem; }
+.dsa-cf-signature { display: block; padding: 0.5rem 0.65rem; background: var(--lab-surface-2); border-radius: 6px; }
+.dsa-cf-bind-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.dsa-cf-bind-table th, .dsa-cf-bind-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--lab-line); text-align: left; }
+.dsa-cf-bind-table th { font-size: 0.68rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-cf-verdict { margin: 0; font-family: var(--lab-mono, monospace); font-size: 0.82rem; line-height: 1.45; }
+@media (max-width: 720px) {
+  .dsa-cf-funcs { grid-template-columns: 1fr; }
+  .dsa-cf-arrow { display: none; }
+}

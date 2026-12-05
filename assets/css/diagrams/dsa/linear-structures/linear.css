@@ -113,3 +113,154 @@
   font-variant-numeric: tabular-nums;
   color: var(--lab-muted);
 }
+.dsa-lin-tag {
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-right: 0.15rem;
+}
+.dsa-lin-divider {
+  height: 1px;
+  background: var(--lab-border);
+  margin: 0.45rem 0;
+}
+.dsa-lin-readouts {
+  gap: 1.1rem;
+}
+.dsa-lin-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.dsa-lin-layout .dsa-lin-panel {
+  width: 100%;
+}
+.dsa-lin-stage .lab-status:empty,
+.dsa-lin-panel .lab-status:empty {
+  display: none;
+}
+.dsa-lin-readouts .lab-readout {
+  min-width: 5.4rem;
+}
+.dsa-lin-dchain {
+  row-gap: 0.4rem;
+}
+.dsa-lin-dnode {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  min-width: 4.2rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dsa-lin-dnode b {
+  font-size: 0.95rem;
+}
+.dsa-lin-dnode small {
+  color: var(--lab-muted);
+  font-size: 0.6rem;
+  line-height: 1.25;
+}
+.dsa-lin-dfields {
+  max-width: 7.5rem;
+  overflow-wrap: anywhere;
+}
+.dsa-lin-item small {
+  color: var(--lab-muted);
+  font-size: 0.62rem;
+}
+.dsa-lin-ops {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.dsa-lin-ops input {
+  width: 100%;
+  min-width: 0;
+}
+.dsa-lin-stack .dsa-lin-note {
+  margin: auto;
+}
+.dsa-lin-ptr {
+  display: inline-block;
+  padding: 0 0.2rem;
+  border-radius: 0.2rem;
+  background: var(--lab-bg);
+  border: 1px solid currentColor;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+.dsa-lin-token {
+  flex-direction: column;
+  align-items: center;
+  min-width: 2.1rem;
+  padding: 0.2rem 0.3rem;
+}
+.dsa-lin-token small {
+  font-size: 0.55rem;
+  line-height: 1.1;
+  color: var(--lab-muted);
+}
+.dsa-lin-ring {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: stretch;
+}
+.dsa-lin-ring-slot {
+  min-width: 2.9rem;
+  border-width: 2px;
+}
+.dsa-lin-ring-slot b {
+  display: block;
+  font-size: 0.95rem;
+}
+.dsa-lin-ring-slot small {
+  display: block;
+  font-size: 0.6rem;
+  color: var(--lab-muted);
+}
+.dsa-lin-residue {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-lin-residue th,
+.dsa-lin-residue td {
+  padding: 0.18rem 0.3rem;
+  border-bottom: 1px solid var(--lab-border);
+  text-align: right;
+}
+.dsa-lin-residue th:first-child,
+.dsa-lin-residue td:first-child {
+  text-align: left;
+}
+.dsa-lin-residue th {
+  color: var(--lab-muted);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.dsa-lin-residue tr.is-current td {
+  background: var(--lab-active-fill);
+}
+.dsa-lin-residue tr.is-meeting td {
+  color: var(--lab-success);
+  font-weight: 700;
+}
+.dsa-lin-tree svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.dsa-lin-tree text {
+  font-family: var(--ls-mono, ui-monospace, monospace);
+}
+

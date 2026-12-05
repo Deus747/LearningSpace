@@ -22,6 +22,27 @@ Reflexivity is the empty path. Symmetry is the definition. For transitivity, con
 :::
 :::
 
+The equivalence relation can be read off a matrix. [](#fig-reach-matrix) marks cell $(i,j)$ when $i$ and $j$ reach each other in the worked graph; the blocks of ones are the SCCs.
+
+:::: {.diagram #fig-reach-matrix module="dsa/graphs/scc-proof" view="reach" title="Mutual reachability matrix and its equivalence classes" height="390"}
+A 7×7 matrix for the worked graph. A filled cell is 1: the row vertex and column vertex reach each other. The three blocks are coloured blue, amber and purple, and the class list names the vertices. The initial state is the complete relation.
+
+::: {.fallback}
+The diagonal is all 1. The blocks are $\{0,1,2\}$, $\{3,4,5\}$ and $\{6\}$; every cell inside a block is 1 and every cell between blocks is 0, so there are $3^2+3^2+1=19$ ones.
+:::
+::::
+
+The matrix is symmetric because mutual reachability is symmetric, and the diagonal is all ones because the empty path is reflexive. The block structure is transitivity: if $i$ reaches $j$ and $j$ reaches $k$ within a block, then $i$ reaches $k$, so a block cannot be split. A 1 outside the diagonal blocks would merge two classes, which is exactly what a DFS on the condensation would detect as a cycle.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read cell (0,2). | 1; both vertices are in the blue block. | 0 and 2 lie on the cycle $0\to1\to2\to0$. |
+| Read cell (0,6). | 0; row 0 cannot reach 6 and back. | 6 is a sink component; no path returns to 0. |
+| Count 1s in the blue block. | $3\times3=9$ ones. | Every ordered pair inside one SCC is mutually reachable. |
+| Read the class list. | `{0,1,2}`, `{3,4,5}`, `{6}`. | The equivalence classes are exactly the SCCs of [](#lem-scc-equiv). |
+:::
+
 ::: {.definition #def-condensation title="Condensation graph"}
 The *condensation* $G^{\mathrm{SCC}}$ has one vertex per SCC and an edge $C\to D$ when some original edge goes from a vertex of $C$ to a vertex of $D$. Self-loops are omitted.
 :::
@@ -43,6 +64,17 @@ Components appear in Kosaraju's order. Edges are drawn only when both endpoints 
 Components $C_0=\{0,1,2\}$, $C_1=\{3,4,5\}$, $C_2=\{6\}$; condensation edges $C_0\to C_1$ and $C_1\to C_2$. The condensation is the path $C_0\to C_1\to C_2$, hence a DAG.
 :::
 ::::
+
+The condensation is a summary, not a redrawing: each circle stands for a whole SCC, and an edge stands for at least one original edge between the two classes. Every arrow points to the right, which is the acyclicity proof visible as a topological order. A cycle among the circles would mean that two classes are mutually reachable and should have been merged.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the component labels. | $C_0=\{0,1,2\}$, $C_1=\{3,4,5\}$, $C_2=\{6\}$. | Each label is one equivalence class of [](#fig-reach-matrix). |
+| Read the condensation edges. | $C_0\to C_1$ and $C_1\to C_2$; no edge points left. | The original edges 2→3 and 5→6 cross the classes. |
+| Follow the path. | $C_0\to C_1\to C_2$ is a DAG with three vertices and two edges. | A DAG on the classes is [](#thm-condensation-dag). |
+| Compare with [](#fig-scc). | Kosaraju and Tarjan return the same three classes. | The condensation depends on the classes, not on the algorithm. |
+:::
 
 
 ## Kosaraju's algorithm {#kosaraju}
@@ -123,6 +155,27 @@ If `low[v]=index[v]`, no vertex reachable from $v$ reaches an earlier stack entr
 :::
 :::
 
+The low-link rule is a stack discipline. [](#fig-tarjan) walks the worked graph, showing `disc/low` badges, the stack and the components popped so far.
+
+:::: {.diagram #fig-tarjan module="dsa/graphs/scc-proof" view="tarjan" title="Tarjan's low-link values and stack" height="440"}
+The worked seven-vertex graph. Blue is the current vertex, amber vertices are on Tarjan's stack, green vertices belong to popped SCCs, grey vertices are undiscovered. Vertex badges read `disc/low`; the side panel gives the two arrays and the stack from bottom to top. The initial state is before the first discovery.
+
+::: {.fallback}
+Discovery order is 0,1,2,3,4,5,6; the final low array is 0,0,0,3,3,3,6. Vertex 6 pops {6} at equality; the stack then closes {3,4,5} when low[3]=disc[3]=3, and finally {0,1,2} when low[0]=0. The components are {0,1,2}, {3,4,5}, {6}.
+:::
+::::
+
+Follow the badges while stepping. Vertex 6 is discovered last and has no outgoing edge, so its low equals its discovery index and it pops alone. Vertex 5 reaches 3, which is still on the stack, so low[5] becomes 3; 4 inherits 3 from 5; 3 has low 3 equal to its index and pops the stack segment {3,4,5}. The same rule at vertex 0 pops {0,1,2}. A low value below the index always means that the vertex is still connected to an earlier stack entry; equality means the segment is closed.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* until vertex 6 is discovered. | Stack `0 1 2 3 4 5 6`; disc/low for 6 is `6/6`; 6 has no out-edge. | A sink SCC closes immediately at equality. |
+| Press *Next* once more. | `{6}` moves to the popped list; the stack drops to `0 1 2 3 4 5`. | `low[v]=disc[v]` closes the segment above v. |
+| Continue to vertex 5's return. | low[5]=3 because 5→3 reaches a stack vertex; low[4]=3 via 5. | A non-tree edge to the stack contributes disc[3], not low[3]. |
+| Run to the end. | Popped `{6}`, `{3,4,5}`, `{0,1,2}`; stack empty. | Each vertex is pushed and popped once. |
+:::
+
 Tarjan's algorithm also runs in $\Theta(n+m)$: each vertex is pushed and popped once, and each edge is examined once. It uses one pass instead of two and does not need the reversed graph, at the cost of a less obvious invariant.
 
 ## Worked example {#example}
@@ -144,6 +197,17 @@ Kosaraju shows the decreasing finish order and the second-pass components; Tarja
 Default graph: first-pass finish order $6,5,4,3,2,1,0$; Kosaraju components $\{0,1,2\}$, $\{3,4,5\}$, $\{6\}$; the condensation is the path $C_0\to C_1\to C_2$. Tarjan returns the same three sets.
 :::
 ::::
+
+In Kosaraju mode the two passes are separate: the first produces the finish order, the second consumes it on the reversed graph and colours one SCC at a time. In Tarjan mode the same graph is processed in one pass, with low-link values deciding when a stack segment closes. Both algorithms assign the same three colours, but the order in which the components appear differs: Kosaraju discovers $C_0$ first because the decreasing finish order starts at 0, while Tarjan closes the sink $C_2$ first because the recursion returns there first.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run Kosaraju to the end. | Components `{0,1,2}`, `{3,4,5}`, `{6}`; finish order `6,5,4,3,2,1,0`. | The second pass takes the largest finish time first. |
+| Switch to Tarjan and run. | The same three sets; the first popped set is `{6}`. | Tarjan closes a sink SCC when low = disc. |
+| Compare the component orders. | Kosaraju `C0,C1,C2`; Tarjan `C2,C1,C0`. | Component order differs; the partition does not. |
+| Compare with [](#fig-condensation). | Both partitions give the same condensation path. | The condensation is canonical. |
+:::
 
 ## Implementation {#implementation}
 

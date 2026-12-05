@@ -75,6 +75,17 @@ Seven-element default: after all merges the array is $1,2,3,5,5,6,9$ and the com
 :::
 ::::
 
+The trace alternates splits and merges. A split frame only narrows the range; a merge frame compares the fronts of two sorted halves and writes the smaller value into the output. The counter stops at 14 because one half empties before the other; the remaining elements are copied without a comparison. This is why the $n\lceil\log_2 n\rceil$ bound is not tight on every input.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* twice. | Ranges shrink to halves; no comparisons yet. | Recursion splits before any merge runs. |
+| Press *Next* until the first merge. | Two single elements merge; 1 comparison. | A merge of two singletons is one comparison. |
+| Press *Run* on *Seven elements*. | Sorted `1 2 3 5 5 6 9`; comparisons 14. | The merge tree has 7 leaves and 6 merges. |
+| Switch to *Eight elements* and run. | Sorted `1 2 3 4 5 6 7 8`; comparisons 16. | A power-of-two length gives exact halves and a balanced merge tree. |
+:::
+
 
 ## Maximum subarray {#max-subarray}
 
@@ -100,6 +111,28 @@ For Kadane, let $C_i$ be the maximum sum of a segment ending at index $i$, and $
 
 ::: {.example #ex-max-sub title="One array, two algorithms"}
 For $A=(-2,1,-3,4,-1,2,1,-5,4)$, the maximum segment is $[4,-1,2,1]$ with sum $6$. Kadane's prefix values $C$ are $-2,1,-2,4,3,5,6,1,5$; the running maxima $B$ are $-2,1,1,4,4,5,6,6,6$. The divide-and-conquer call on the whole array compares the left best, the right best and the crossing candidate. The left half $[-2,1,-3,4]$ has best 4 (the single element 4). The right half $[-1,2,1,-5,4]$ also has best 4 (the single element 4, since $[-1,2,1]$ sums to 2). The best suffix of the left half is 4 and the best prefix of the right half is 2 (the prefix $[-1,2,1]$, whose prefix sums are $-1,1,2$), so the crossing sum is $4+2=6$. The crossing candidate wins.
+
+The crossing case is a split of the array into a left suffix and a right prefix. [](#fig-crossing) draws the array, the midpoint and the two chosen pieces.
+
+:::: {.diagram #fig-crossing module="dsa/paradigms/dc-proof" view="crossing" title="Maximum-subarray crossing candidate" height="340"}
+The nine-element array, indices 0–8. Amber cells are the crossing range $[3,7)$; the midpoint is marked under index 4; grey cells lie outside the range. The readouts give the left suffix sum 4, the right prefix sum 2, the crossing sum 6 and the whole-array optimum 6.
+
+::: {.fallback}
+Left suffix $A[3]=4$; right prefix $A[4..6]=-1+2+1=2$; crossing $4+2=6$ on $[3,7)$. The whole-array optimum is also 6, and Kadane returns the same range.
+:::
+::::
+
+The crossing sum is assembled from two independent maxima: the best suffix ending at index 3 and the best prefix starting at 4. The suffix sum is 4 because the values before index 3 are negative enough to hurt; the prefix sum is 2 at index 6 and falls to $-3$ if index 7 is included. Adding them gives 6, which beats the left best 4 and the right best 4 separately. This is why the combine step is linear: both scans run once across the half.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the amber range. | Cells 3–6: `4, -1, 2, 1`; sum 6. | The crossing range is contiguous and contains the midpoint 4. |
+| Read the left suffix. | 4, the single cell at index 3. | Extending left adds $-3$, which lowers the sum. |
+| Read the right prefix. | 2, from cells 4–6. | Adding index 7 ($-5$) lowers the prefix. |
+| Compare with Kadane. | Whole best 6 on the same range. | Both algorithms agree; only the cost differs, $\Theta(n\log n)$ against $\Theta(n)$. |
+:::
+
 :::
 
 ## Exponentiation by squaring {#power}
@@ -126,6 +159,28 @@ Initially $result=1$, $b=base$, $e=exp$, so the invariant holds. If $e$ is odd, 
 
 For $base=2$, $exp=10$, the loop uses five multiplications: $2^{10}$ is built as $((2^2)^2\cdot2)^2$ with squarings and result multiplications counted. The naive repeated multiplication uses nine.
 
+[](#fig-power-tree) runs the same loop for $3^{13}$ and counts the squarings and result multiplications.
+
+:::: {.diagram #fig-power-tree module="dsa/paradigms/dc-proof" view="power" title="Exponentiation by squaring on 3¹³" height="380"}
+The exponent 13 is `1101` in binary, shown as four bits. The stepper reads the bits from least significant to most significant; the readouts give the current result, the current base and the running multiplication count. The table lists every step. The initial state is result 1, base 3, zero multiplications.
+
+::: {.fallback}
+$3^{13}=1{,}594{,}323$ in six multiplications: three squarings ($3^2=9$, $9^2=81$, $81^2=6561$) and three result multiplications ($3\cdot1=3$, $3\cdot81=243$, $243\cdot6561=1{,}594{,}323$). Naive repeated multiplication uses 12.
+:::
+::::
+
+The bits `1101` are consumed from the right. Bit 0 is 1, so the result becomes 3 and the base is squared to 9. Bit 1 is 0, so the result stays 3 and the base is squared to 81. Bit 2 is 1, so the result becomes $3\cdot81=243=3^5$ and the base is squared to 6561. Bit 3 is 1, so the result becomes $243\cdot6561=3^{13}$. The invariant $result\cdot b^e=base^{exp}$ holds after every step.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* until bit 0 is consumed. | Result 3; base 3; multiplications 1. | The low bit is set, so the result is multiplied by the base. |
+| Press *Next* to the squaring. | Base 9; multiplications 2. | Halving the exponent squares the base. |
+| Press *Next* through bit 1. | Bit 1 is 0; result stays 3; base becomes 81. | A zero bit contributes nothing to the result. |
+| Run to the end. | Result 1,594,323; multiplications 6; bits `1101`. | Three set bits and three squarings, with the last squaring omitted. |
+:::
+
+
 ## Karatsuba multiplication {#karatsuba}
 
 Write two $n$-digit numbers in base $B=10^{n/2}$ as $x=x_1B+x_0$ and $y=y_1B+y_0$. The product is
@@ -146,6 +201,28 @@ Expanding $(x_1B+x_0)(y_1B+y_0)$ gives four products $x_1y_1,x_1y_0,x_0y_1,x_0y_
 
 For $12\cdot34$: $x_1=1,x_0=2,y_1=3,y_0=4$; $z_0=8$, $z_2=3$, $z_1=(3)(7)=21$; the product is $3\cdot100+(21-3-8)\cdot10+8=300+100+8=408$. Exactly three multiplications. For $1234\cdot5678$, the same formula gives $7{,}006{,}652$; the implementation counts 11 multiplications because the sum $x_0+x_1=46$ and $y_0+y_1=134$ have different digit lengths and the recursion splits once more. The asymptotic recurrence counts three subproblems of half size; digit-length growth from the sums changes constants, not the exponent.
 
+[](#fig-karatsuba) works the four-digit instance in full, including the three products and the combine.
+
+:::: {.diagram #fig-karatsuba module="dsa/paradigms/dc-proof" view="karatsuba" title="Karatsuba's three products on 1234 × 5678" height="340"}
+The split $1234=12\cdot10^2+34$ and $5678=56\cdot10^2+78$. The left panel lists the pieces, the three products $z_0=34\cdot78$, $z_2=12\cdot56$ and $z_1=46\cdot134-z_0-z_2$, and the combine; the right panel gives the exact product. The initial state is the completed computation.
+
+::: {.fallback}
+$z_0=2652$, $z_2=672$, $z_1=46\cdot134-2652-672=2840$; $672\cdot10^4+2840\cdot10^2+2652=7{,}006{,}652$. The three top-level products replace the four of schoolbook multiplication.
+:::
+::::
+
+The identity replaces the two cross products $12\cdot78$ and $34\cdot56$ by one product $46\cdot134$ plus two subtractions. The three products are smaller than the originals but not by enough to make the additions free; the recurrence charges $\Theta(n)$ for them. The result matches the schoolbook value $1234\cdot5678=7{,}006{,}652$, which the implementation checks.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the split. | $a=12$, $b=34$, $c=56$, $d=78$. | Both factors have four digits, so the split is at $10^2$. |
+| Read $z_0$ and $z_2$. | $34\cdot78=2652$; $12\cdot56=672$. | These are the low and high products. |
+| Read $z_1$. | $46\cdot134-2652-672=2840$. | The middle coefficient uses one multiplication, not two. |
+| Read the result. | 7,006,652. | The combine places $z_2$ at $10^4$, $z_1$ at $10^2$ and $z_0$ at $10^0$. |
+:::
+
+
 ## Worked example {#example}
 
 Merge sort on $[5,2,9,1,5,6,3]$ performs 14 comparisons and returns $[1,2,3,5,5,6,9]$. The recursion tree has four levels for a power-of-two size 8: at level 0 one range of size 8, level 1 two ranges of size 4, level 2 four of size 2, level 3 eight of size 1. The merge work per level is at most 8, and the total bound is $8\cdot4=32$; the actual 14 is smaller because short merges exhaust one side early.
@@ -159,6 +236,17 @@ The left panel draws the recursion tree; the right panel plots the cost at each 
 Merge sort with 8 elements: 4 levels, 15 tree nodes, per-level merge cost at most 8, total bound 32 comparisons. Karatsuba with 8 digits: 4 levels, subproblem counts 1, 3, 9, 27, and 27 base multiplications at the leaves.
 :::
 ::::
+
+The two trees differ in their branching at every level. Merge sort halves the input and recurses twice, so the node count doubles and the per-level merge work stays 8; the total is $8\cdot4=32$ comparisons at most. Karatsuba recurses three times, so the node count grows by a factor of 3 and the leaf count is $3^3=27$; the sum $1+3+9+27=40$ is the tree size. The cost bars make the geometric growth (Karatsuba) against the constant-per-level (merge sort) comparison immediate.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Select *Merge sort*, size 8. | 4 levels; 15 nodes; per-level cost 8; bound 32. | $2^d$ subproblems at depth $d$ and linear merge work. |
+| Change size to 16. | 5 levels; 31 nodes; per-level cost 16. | One more halving adds one level and doubles the work. |
+| Select *Karatsuba*, size 8 digits. | 4 levels; subproblem counts 1, 3, 9, 27; leaf multiplications 27. | Three recursive calls per level give $3^d$. |
+| Compare the leaf counts. | Merge sort 8 leaves; Karatsuba 27. | $2^{\log_2 n}=n$ against $3^{\log_2 n}=n^{1.585}$. |
+:::
 
 ## Implementation {#implementation}
 

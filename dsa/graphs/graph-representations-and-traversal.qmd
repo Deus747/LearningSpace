@@ -34,6 +34,27 @@ For a directed graph, the adjacency list is a map $\mathrm{adj}:V\to 2^{V}$ with
 
 The order of the entries inside each adjacency list is not part of the graph. It affects the order in which a traversal visits vertices but not the set of distances or the partition into components; the proofs below therefore quantify over all orders and the implementations sort each list to make the traces reproducible.
 
+The cost table is a count of stored cells. [](#fig-representations) draws the same six-vertex graph as a matrix, an adjacency list and an edge list, so the three space costs become countable objects rather than asymptotic claims.
+
+:::: {.diagram #fig-representations module="dsa/graphs/representation" title="One graph, three representations, and the cells each stores" height="430"}
+The default is the undirected six-town graph with 9 edges and maximum degree 4. The matrix panel is a 6×6 grid; a filled cell is one stored entry showing its weight, a dot is a zero. The list panel has one row per vertex with its neighbours and weights; the readouts above count matrix cells, list entries and edge-list rows. The initial state is undirected.
+
+::: {.fallback}
+Undirected, the matrix has 36 cells and 18 non-zero cells, the adjacency list has 18 entries, and the edge list has 9 rows. Directed, the list drops to 9 entries and the matrix keeps 36 cells.
+:::
+::::
+
+The matrix panel shows why the matrix cost is independent of $m$: all $36$ cells exist even for the six-cycle's six edges. The list panel shows the opposite: it stores exactly the $2m=18$ directed entries (each undirected edge twice), and the row for vertex 2 has four entries, which is its degree. Ticking *Directed* removes the mirrored entries, so the list falls to $9=m$; the matrix still has $36$ cells, only the non-zero count changes.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the default *Six towns* graph and read the readouts. | 36 matrix cells, 18 list entries, 9 edge-list rows, maximum degree 4. | An undirected edge is stored twice in a list but once in an edge list; the matrix always stores $n^2$ cells. |
+| Tick *Directed*. | List entries fall to 9 and the matrix non-zero cells fall to 9; the matrix still has 36 cells. | The list stores one entry per directed edge; the matrix allocates $n^2$ cells regardless. |
+| Switch *Graph* to *Six-cycle, 6 edges*. | 36 matrix cells, 12 list entries undirected (6 directed), 6 edge-list rows, maximum degree 2. | $2m=12$ list entries against $n^2=36$ matrix cells, with $m=6$. |
+| Read row 2 of the list on *Six towns*. | `0 (3)  1 (1)  3 (4)  4 (5)`, four entries. | The row length is $\deg(2)=4$; a neighbour scan costs the row length, not $n$. |
+:::
+
 ## Breadth-first search {#bfs}
 
 Breadth-first search explores from a source $s$ in layers: it visits every vertex at hop distance $1$, then every vertex at hop distance $2$, and so on. It uses a FIFO queue and marks a vertex when it is enqueued, not when it is dequeued, so that no vertex enters the queue twice.
@@ -75,6 +96,27 @@ Let $\delta(v)$ be the minimum number of edges on a path from $s$ to $v$. The qu
 
 The running time is $\Theta(n+m)$ with an adjacency list: every vertex enters and leaves the queue once, and every adjacency entry is examined once when its source is dequeued. With an adjacency matrix the inner loop scans $n$ entries per dequeued vertex, giving $O(n^2)$.
 
+The theorem's layers are a partition of the reachable vertices. [](#fig-bfs-layers) draws the same graph with vertices placed in their BFS layer, so the distance claim becomes a geometric fact: every tree edge advances one column, and no edge joins vertices more than one column apart.
+
+:::: {.diagram #fig-bfs-layers module="dsa/graphs/traversal-proof" view="layers" title="BFS layers as columns, with the shortest-path tree" height="470"}
+Vertices are placed by distance from source 0: layer $d$ occupies column $d$. A blue vertex is the layer being read, green vertices are earlier layers, grey vertices are later layers; green edges are tree edges, dashed purple edges are non-tree edges. The initial state is layer 0, containing only the source, with badge `d=0`.
+
+::: {.fallback}
+The default graph gives layers $\{0\},\{1,2\},\{3,4\},\{5\},\{6\}$ with sizes $1,2,2,1,1$ and six tree edges. The non-tree edges are $2\text{–}3$ and $3\text{–}4$.
+:::
+::::
+
+The columns are the queue invariant in space. In the default state the source has `d=0`; after one step the blue column is $\{1,2\}$ and both badges read `d=1`. Tree edges (green) always go from column $d$ to $d+1$; the two dashed edges $2\text{–}3$ and $3\text{–}4$ stay inside one or two adjacent columns, and neither can shorten a distance because an edge changes the column by at most one. The layer table counts the vertices each layer contributes, and the six green edges are exactly the parent pointers $0,0,1,2,4,5$ from the fallback.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial frame. | Layer 0 is `{0}`; badges are `d=0`, `d=∞` for every other vertex. | The source is the only vertex at distance 0. |
+| Press *Next* once. | Blue layer 1 is `{1,2}` with badges `d=1`, and both edges from 0 are green. | BFS discovers every neighbour of the source at distance 1. |
+| Press *Next* twice more. | Blue layer 3 is `{5}`; layer 2 was `{3,4}`. | Distances are nondecreasing along the queue, so a layer cannot be skipped. |
+| Press *Run* to the last frame. | Layer sizes `1, 2, 2, 1, 1`; farthest hop 4; tree edges 6. | $n-1=6$ tree edges span all seven reachable vertices. |
+:::
+
 ::: {.corollary #cor-bfs-tree title="BFS tree distances"}
 The parent pointers of [](#alg-bfs) satisfy $\mathrm{dist}[v]=\mathrm{dist}[\mathrm{parent}[v]]+1$ for every reachable $v\ne s$, and following parent pointers from $v$ reaches $s$ in exactly $\mathrm{dist}[v]$ steps.
 :::
@@ -102,6 +144,27 @@ VISIT(u):
 ```
 :::
 
+The queue and the recursion stack are the two frontier structures. [](#fig-traversal) runs both traversals on the same seven-vertex graph, so the distance array and the two timestamp arrays can be compared step by step.
+
+:::: {.diagram #fig-traversal module="dsa/graphs/bfs-dfs" title="BFS queue and distances beside DFS stack and timestamps" height="620"}
+The graph is the default seven-vertex connected graph. The upper readout and table belong to the selected traversal: BFS shows the queue and the distance row, DFS shows the stack and the discovery/finish rows. Blue is the vertex being processed, amber a neighbour just examined, green finished, purple in the frontier, grey undiscovered. The initial state is BFS at the source, with distance 0 and the queue holding only 0.
+
+::: {.fallback}
+For the default graph and BFS source 0, the distances are $0,1,1,2,2,3,4$ and the queue order is $0,1,2,3,4,5,6$. DFS from 0 gives discovery times $0,1,3,2,4,5,6$ and finish times $13,12,10,11,9,8,7$; the non-tree edges are $0\text{–}2$ and $3\text{–}4$.
+:::
+::::
+
+The BFS row reads left to right as the queue invariant: after three steps the queue is $1,2$ and the distance row starts $0,1,1$. The DFS rows show the clock advancing twice per vertex; the stack panel lists the grey vertices from bottom to top, so the top entry is always the parent of the next discovery. Switching to DFS resets the graph colouring and the table, which is why the two traversals must be read as separate runs.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* twice in BFS. | Queue `1, 2`; distance row `0 1 1 ∞ ∞ ∞ ∞`; vertex 0 is green. | The source is dequeued once and both layer-1 vertices are enqueued. |
+| Press *Run* to the last frame. | Distance row `0 1 1 2 2 3 4`; queue empty; step 25. | BFS dequeues each reachable vertex once. |
+| Switch *Traversal* to DFS and press *Next* three times. | Stack grows `0`, `0 1`, `0 1 3`; discovery row `0 1 2 …`. | DFS follows the sorted adjacency list 0→1→3 before backtracking. |
+| Switch the graph to *Custom edge list*, type `0 6`, press Apply, then run BFS. | Vertex 6 gains distance 1; vertices 1–5 keep their layer distances except through 0. | The editable edge list is validated; the single new edge changes only the source's neighbour set. |
+:::
+
 The three colours encode the recursion state: white vertices have not been discovered, grey vertices are on the current recursion stack, and black vertices are finished. An edge $(u,v)$ is a *tree edge* when $v$ was white at inspection, a *back edge* when $v$ is grey, a *forward edge* when $v$ is black and was discovered after $u$, and a *cross edge* when $v$ is black and was discovered before $u$. In an undirected graph every non-tree edge is a back edge: a forward or cross edge would have been seen from the other endpoint first, and that endpoint would then have discovered the current vertex as a tree edge.
 
 ::: {.theorem #thm-parenthesis title="Parenthesis theorem"}
@@ -120,6 +183,27 @@ The four inequalities are strict because the clock increments at every event. Th
 :::
 :::
 
+The theorem is a statement about intervals on a line. [](#fig-dfs-intervals) places every vertex's interval $[d(v),f(v)]$ on the clock axis, one row per vertex, so nesting and disjointness can be read directly.
+
+::::: {.diagram #fig-dfs-intervals module="dsa/graphs/traversal-proof" view="intervals" title="Parenthesis intervals on the DFS clock" height="380"}
+Each row is one vertex: the bar spans its discovery and finish times on the clock axis, and the text at the bar's right end gives $[d(v),f(v)]$ and the nesting depth. Rows are ordered by discovery time. All bars are the same role; the vertex label and the interval text are the encoding, and the depth number counts enclosing bars.
+
+::: {.fallback}
+The intervals are $[0,13]$, $[1,12]$, $[2,11]$, $[3,10]$, $[4,9]$, $[5,8]$, $[6,7]$ for vertices $0,1,3,2,4,5,6$; all seven are mutually nested, with maximum depth 6 and no disjoint pair.
+:::
+:::::
+
+Read the rows as a stack: vertex 3's bar $[2,11]$ contains vertex 2's $[3,10]$, so the parenthesis theorem makes 2 a descendant of 3, exactly as the worked example claims. Every bar starts before the bar below it and ends after it, so the discovery order is the row order and the finish order is its reverse. The depth column reaches 6, the length of the path $0\to1\to3\to2\to4\to5\to6$; a graph with two sibling subtrees would show two bars at the same depth that do not contain one another.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the row for vertex 3. | `[2, 11] d=2`; the row for vertex 2 is `[3, 10] d=3`, inside it. | Strict nesting is the descendant case of [](#thm-parenthesis). |
+| Compare vertices 2 and 6. | `[3, 10]` contains `[6, 7]`; vertex 6 is the last leaf. | The path 0→1→3→2→4→5→6 nests every interval. |
+| Read the readouts. | Max nesting 6; nested pairs 21; disjoint pairs 0. | $\binom{7}{2}=21$ pairs exhaust all vertex pairs, all nested. |
+| Switch the graph in [](#fig-traversal) to a forest and compare. | Intervals from different roots are disjoint. | The parenthesis theorem applies to the whole DFS forest, not only to one tree. |
+:::
+
 ::: {.corollary #cor-white-path title="The white-path theorem"}
 $v$ is a descendant of $u$ in the DFS forest if and only if at the time $u$ is discovered there is a path from $u$ to $v$ consisting entirely of white vertices.
 
@@ -134,6 +218,27 @@ A directed graph contains a directed cycle if and only if a depth-first search f
 ::: {.proof title="Proof"}
 If $(u,v)$ is a back edge, $v$ is grey when the edge is inspected, so $v$ is an ancestor of $u$; the tree path from $v$ to $u$ together with $(u,v)$ is a cycle. Conversely, let $C$ be a cycle and let $u$ be the first vertex of $C$ discovered. At time $d(u)$ every other vertex of $C$ is white, so the white-path theorem makes the whole cycle lie in the subtree of $u$. The two cycle edges incident to $u$ lead to descendants; the edge that is inspected second, from a descendant back to $u$, finds $u$ grey and is a back edge. For an undirected graph, a non-tree edge $\{u,v\}$ inspected from $u$ when $v$ is black would have been inspected from $v$ earlier, when $u$ was white or grey; if white, $u$ would have become a child of $v$, contradiction, and if grey, the edge is a back edge. So no forward or cross edges occur.
 :::
+:::
+
+The four classes are not equally visible in a trace, so [](#fig-edge-classes) draws a directed graph that contains one edge of each class and labels every edge with its class and every vertex with its two timestamps.
+
+:::: {.diagram #fig-edge-classes module="dsa/graphs/traversal-proof" view="classes" title="Tree, back, forward and cross edges in one directed DFS" height="400"}
+The graph has six vertices and eight directed edges. Green solid is a tree edge, red thick is a back edge, amber dotted is a forward edge, purple dash-dot is a cross edge. Vertex badges read `d⟨discovery⟩/f⟨finish⟩`; the table lists the edges of each class. The initial state is the complete DFS, not a partial step.
+
+::: {.fallback}
+The tree edges are 0→1, 0→2, 1→3, 3→4, 4→5; the back edge is 5→1; the forward edge is 1→4; the cross edge is 2→3. Discovery/finish times are 0/11, 1/6, 7/10, 2/5, 3/4, 8/9 for vertices 0–5.
+:::
+::::
+
+The back edge 5→1 closes the cycle $1\to3\to4\to5\to1$, which is exactly the theorem's "cycle if and only if a back edge" direction. The cross edge 2→3 enters an already finished subtree, so it cannot close a cycle by itself; the forward edge 1→4 skips a descendant that was discovered after 1 and finished before 1. Only the red edge has both endpoints grey at inspection.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Find the red edge. | 5→1, with the arrowhead at 1; both endpoints are on the current recursion stack. | A back edge reaches a grey ancestor and witnesses the cycle 1→3→4→5→1. |
+| Find the amber dotted edge. | 1→4; `d(1)=1 < d(4)=3 < f(4)=4 < f(1)=6`. | A forward edge reaches a finished descendant, so its interval is nested. |
+| Find the purple dash-dot edge. | 2→3; `d(2)=7 > f(3)=5`. | A cross edge reaches an earlier finished subtree; the intervals are disjoint. |
+| Read the table counts. | Tree 5, back 1, forward 1, cross 1; $5+1+1+1=8$ edges. | Every edge is classified exactly once by the colour at inspection. |
 :::
 
 ::: {.corollary #cor-dfs-cost title="DFS cost"}
@@ -168,13 +273,26 @@ Conversely, suppose the graph is bipartite with parts $A,B$. Root a BFS at any v
 
 The conflict edge produced by a failed two-colouring closes an odd cycle: the tree paths from the two endpoints to their lowest common ancestor have lengths of the same parity, and the conflict edge adds one more, giving an odd total. Conversely an odd cycle cannot be two-coloured, so a conflict is inevitable. This is the standard odd-cycle characterisation of bipartite graphs.
 
-:::: {.diagram #fig-traversal module="dsa/graphs/bfs-dfs" title="BFS distances and DFS parenthesis intervals on one graph" height="760"}
-The same graph is traversed by BFS (queue, distances) and DFS (stack, discovery and finish times). The edge list is editable; presets restore the default. Roles: blue is the vertex being processed, amber a neighbour examined at the current step, green finished, purple in the frontier, grey undiscovered.
+[](#fig-bipartite) makes the odd-cycle witness switchable: the six-cycle is bipartite until the chord $0\text{–}2$ is added.
+
+:::: {.diagram #fig-bipartite module="dsa/graphs/traversal-proof" view="bipartite" title="Bipartition of an even cycle and the odd-cycle witness" height="400"}
+Vertices are coloured by part: blue `L` and amber `R`. The initial state is the six-cycle without the chord, which is bipartite with parts $\{0,2,4\}$ and $\{1,3,5\}$. Ticking *Add chord 0–2* adds the red conflict edge, and the readout names the conflict and the odd cycle it closes.
 
 ::: {.fallback}
-For the default seven-vertex graph and BFS source 0, the distances are $0,1,1,2,2,3,4$ and the queue order is $0,1,2,3,4,5,6$. DFS from 0 gives discovery times $0,1,3,2,4,5,6$ and finish times $13,12,10,11,9,8,7$; the intervals nest or are disjoint, and the edges $0\text{–}2$ and $3\text{–}4$ are back edges.
+Without the chord the graph is bipartite with colours $0,1,0,1,0,1$. With the chord $0\text{–}2$, vertices 0 and 2 are both in $L$, so the two-colouring fails at $(0,2)$ and the cycle $0\to1\to2\to0$ has length 3.
 :::
 ::::
+
+The colouring is the BFS parity of [](#thm-bipartite): in the six-cycle every edge joins blue to amber, and the conflict appears exactly when an edge joins equal colours. The cycle text is not decoration: the conflict edge plus the tree path between its endpoints is an odd closed walk, so the graph cannot be two-coloured. Unticking the chord restores the valid partition and the readout says `Bipartite`.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the chord unticked. | Readout: `Bipartite: parts {0,2,4} and {1,3,5}`; no red edge. | A six-cycle is even: alternating colours never conflict. |
+| Tick *Add chord 0–2*. | Readout: `Not bipartite: conflict (0, 2); cycle 0 → 1 → 2 → 0`; the chord is red. | Adding an edge between equal colours creates an odd cycle. |
+| Untick the chord again. | The conflict disappears; the partition is unchanged. | Removing one edge of the odd cycle restores bipartiteness. |
+| Compare with [](#fig-edge-classes). | Both figures use the same blue/amber role meaning, but here they are the two parts. | Role colours encode a partition only when the caption says so; the glyphs L/R carry it too. |
+:::
 
 ::: {.example #ex-traversal title="Timestamps on seven vertices"}
 Take $V=\{0,\dots,6\}$ and undirected edges $0\text{–}1,0\text{–}2,1\text{–}3,2\text{–}3,2\text{–}4,3\text{–}4,4\text{–}5,5\text{–}6$. BFS from 0 gives $\mathrm{dist}=(0,1,1,2,2,3,4)$: vertices 1 and 2 are one hop away, 3 and 4 two hops, 5 three, 6 four. DFS visits $0,1,3,2,4,5,6$ in that order. The discovery times are $0,1,3,2,4,5,6$ and the finish times $13,12,10,11,9,8,7$. Check the parenthesis theorem on vertices 3 and 2: the interval of 3 is $[2,11]$, that of 2 is $[3,10]$, and $[3,10]\subset[2,11]$, so 2 is a descendant of 3. Vertices 2 and 4 give $[3,10]$ containing $[4,9]$, and 1 and 4 give $[1,12]$ containing $[4,9]$; both are nested, and 4 is a descendant of 1. The two back edges are $0\text{–}2$ (2 is a descendant of 0; the edge returns to the grey ancestor 0) and $3\text{–}4$ (4 is a descendant of 3, and the edge returns to the grey ancestor 3).

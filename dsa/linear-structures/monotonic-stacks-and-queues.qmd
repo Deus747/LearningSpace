@@ -8,6 +8,26 @@ toc-depth: 2
 
 A monotonic stack keeps its entries in a fixed value order by popping entries that a new value dominates. A monotonic deque additionally expires entries that leave a sliding window. Both turn a quadratic enumeration of candidate pairs into one pass. This page proves the three standard uses — next greater element, largest rectangle in a histogram, and sliding-window maximum — from their invariants, derives the $O(n)$ bound by counting pushes and pops, and states when a stack rather than a deque is the right tool. The cost model is the word-RAM with $O(1)$ array access; $n$ is the sequence length and all ranges are half-open.
 
+The invariant is a picture before it is a loop. [](#fig-invariant) draws, for each index, the interval that ends at the first value strictly greater than it; every value inside the interval is at most the value at its left end.
+
+:::: {.diagram #fig-invariant module="dsa/linear-structures/mono-invariant" title="The next-greater span: where an answer can come from" height="640"}
+The array is drawn as labelled cells. For the selected index $t$ (blue), the amber cells are the span $[t,\mathrm{end})$ and the green cell is the first value strictly greater than $a[t]$; when no such value exists the span reaches the right edge and the answer is $-1$. The initial array is $(2,1,5,6,2,3)$ with $t=0$, whose span is $[0,2)$ and whose answer is $5$.
+
+::: {.fallback}
+For $(2,1,5,6,2,3)$: $t=0$ has span $[0,2)$, maximum inside $2$, answer $5$; $t=3$ has span $[3,6)$, maximum $6$, no answer; $t=4$ has span $[4,5)$, answer $3$.
+:::
+::::
+
+**Reading the figure.** The amber span is exactly the set of indices that cannot answer $t$: each of their values is at most $a[t]$, so none is strictly greater. The green cell is the first index outside that set, which is why the answer is correct. The scan produces the same intervals by keeping unresolved indices on a stack: an index stays until a value larger than it arrives, and that arrival is its green cell.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default and select $t=0$. | Span $[0,2)$, max inside $2$, answer $5$. | The next value after the span is $5>2$, the first strictly greater value. |
+| Select $t=3$ (value $6$). | Span $[3,6)$, no answer, max inside $6$. | No later value exceeds $6$; the span runs to the end. |
+| Select $t=4$ (value $2$). | Span $[4,5)$, answer $3$. | Index $5$ is the first index whose value exceeds $2$. |
+:::
+
 ## Definitions {#definitions}
 
 ::: {.definition #def-monotone-stack title="Monotonic stack"}
@@ -24,6 +44,26 @@ A deque of indices is **monotone decreasing in values** if its values decrease f
 
 ## Next greater element {#next-greater}
 
+The stack scan answers every index at once. [](#fig-next) runs it on the default array: a push adds an unresolved index, and a pop fixes that index's answer at the value that caused the pop.
+
+:::: {.diagram #fig-next module="dsa/linear-structures/next-greater" title="Next greater element with a monotonic stack" height="600"}
+The array row marks the current index in blue and the index being popped in amber. The stack shows indices with their values, bottom to top, and the answers row fills from left to right. The initial array is $(2,1,5,6,2,3)$; the trace ends with four pops and six pushes.
+
+::: {.fallback}
+For $(2,1,5,6,2,3)$ the answers are $(5,5,6,-1,3,-1)$: four pops and six pushes. The final stack holds indices $3$ and $5$, whose values $6$ and $3$ have no greater element to the right.
+:::
+::::
+
+**Reading the figure.** The stack values are non-increasing from bottom to top, which is the loop invariant. When $a[i]$ is larger than the top, it is the first value to the right that exceeds the top: every index between the top and $i$ was pushed later and had already been resolved or was smaller. That is the same statement as the amber span in [](#fig-invariant), restricted to the indices still unresolved at time $i$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the mixed preset and run to the end. | Answers $(5,5,6,-1,3,-1)$; pops $4$, pushes $6$. | Each index is pushed once and popped at most once. |
+| Select *Increasing* $(1,2,3,4,5)$. | Answers $(2,3,4,5,-1)$; $4$ pops in a row at the end. | Every new value is larger than the whole stack, so it empties the stack before pushing. |
+| Select *Decreasing* $(5,4,3,2,1)$. | All answers $-1$; no pops. | No later value exceeds the top, so every index stays on the stack. |
+:::
+
 ::: {.theorem #thm-next-greater title="Next greater element in one pass"}
 The following scan fills `ans[t]` with the first value to the right of $t$ that is strictly greater than $a[t]$, or $-1$ if none exists. It performs at most $2n$ stack operations and runs in $O(n)$ time.
 
@@ -39,15 +79,57 @@ for t in stack: ans[t] = -1
 ::: {.proof title="Proof of correctness and the bound"}
 *Invariant.* At the start of iteration $i$, the stack contains indices $t<i$ whose next greater element has not yet been found, in increasing order, and their values are non-increasing from bottom to top.
 
-*Why a pop is correct.* Suppose $t$ is popped at $i$. Since $t$ stayed on the stack through every index $j$ with $t<j<i$, no such $j$ had $a[j]>a[t]$; otherwise $j$ would have popped $t$ when it was processed. Therefore $i$ is the **first** index to the right with a larger value, and `ans[t]=a[i]` is correct. The condition is strict `<`, so equal values are not popped; a later strictly greater value pops them. Indices with no greater value remain on the stack at the end and receive $-1$.
+*Why a pop is correct.* Suppose $t$ is popped at $i$. Since $t$ stayed on the stack through every index $j$ with $t<j<i$, no such $j$ had $a[j]>a[t]$; otherwise $j$ would have popped $t$ when it was processed. Therefore $i$ is the **first** index to the right with a larger value, and `ans[t]=a[i]` is correct. The condition is strict `<`, so equal values are not popped; a later strictly greater value pops them. Indices with no greater value remain on the stack at the end and receive $-1$. The span picture in [](#fig-invariant) is this argument for one index.
 
-*Bound.* Each index is pushed exactly once and popped at most once, so the total number of stack operations is at most $2n$; the outer loop is $n$ iterations, hence $O(n)$.
+*Bound.* Each index is pushed exactly once and popped at most once, so the total number of stack operations is at most $2n$; the outer loop is $n$ iterations, hence $O(n)$. [](#fig-pushpop) counts the operations.
 :::
 :::
 
-The stack is monotone non-increasing in values because a new index is pushed only after every smaller top has been popped. The algorithm answers a batch of queries offline; it cannot answer an arbitrary query for a position not yet reached without processing the prefix.
+The stack snapshots in [](#fig-next) are exactly this invariant frame by frame. The algorithm answers a batch of queries offline; it cannot answer an arbitrary query for a position not yet reached without processing the prefix.
+
+## The push/pop bound {#accounting}
+
+The linear bound in [](#thm-next-greater) is an accounting statement, not an asymptotic estimate: the loop body runs once per index and the inner loop once per pop. [](#fig-pushpop) plots both counts for families with different pop patterns.
+
+:::: {.diagram #fig-pushpop module="dsa/linear-structures/mono-pushpop" title="Pushes, pops and the 2n bound" height="560"}
+The bars show the $n$ pushes, the pops for the selected family, their total, and the $2n$ reference. The family selector changes the values; the length slider changes $n$. The initial setting is the increasing family with $n=16$, where the total is $31$ of a possible $32$.
+
+::: {.fallback}
+Increasing at $n=16$: $16$ pushes, $15$ pops, total $31$, bound $32$. Decreasing at $n=16$: $16$ pushes, $0$ pops, total $16$. Seeded at $n=16$: $16$ pushes, $11$ pops, total $27$.
+:::
+::::
+
+**Reading the figure.** The push bar is always $n$, because every index enters once. The pop bar never exceeds $n-1$: an index leaves at most once, and the last index cannot be popped by anything after it. The total bar therefore stays at or below the grey $2n$ reference for every family. The gap to the bound measures how often the input fails to resolve an earlier index, which is exactly the work the while loop does not perform.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the increasing family at $n=16$. | Pushes $16$, pops $15$, total $31$, ratio $1.94$. | Every new value pops the previous top, so the while loop runs once per index after the first. |
+| Switch to decreasing. | Pushes $16$, pops $0$, total $16$, ratio $1.00$. | No later value exceeds the top; the stack grows to length $16$. |
+| Switch to seeded and raise $n$ to $64$. | Pushes $64$, pops $60$, total $124$ of $128$. | The seeded order resolves most indices; the bound is still respected. |
+:::
 
 ## Largest rectangle in a histogram {#histogram}
+
+A rectangle inside a histogram is fixed by its height and the widest interval at that height. The stack finds, for each bar, the nearest smaller bar on both sides. [](#fig-histogram) draws the closed rectangle at each pop.
+
+:::: {.diagram #fig-histogram module="dsa/linear-structures/mono-histogram" title="Largest rectangle: bars, stack and the rectangle closed by each pop" height="680"}
+Bars on the increasing stack are purple, the current index is outlined in blue, the rectangle closed by a pop is an amber dashed outline, and the best rectangle so far is green. The stack is printed below the drawing. The initial heights are $(2,1,5,6,2,3)$, where the best rectangle has height $5$ over $[2,4)$ and area $10$.
+
+::: {.fallback}
+$(2,1,5,6,2,3)$: best area $10$, height $5$, span $[2,4)$. Equal heights $(2,2,2)$: best $6$ over $[0,3)$. Heights $(4,2,0,3,2,5)$: best $6$ over $[3,6)$.
+:::
+::::
+
+**Reading the figure.** The stack holds indices whose heights increase from bottom to top, so the bar below a popped bar is the nearest smaller bar to its left. The current index $i$ is the first smaller bar to its right. The popped rectangle therefore spans exactly the maximal interval where every bar is at least the popped height; the amber outline is that interval, and its area is height times width. The green outline records the maximum over all pops, including the sentinel that empties the stack.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default and step to $i=4$. | Bar $3$ pops with area $6$; bar $2$ pops with width $2$ and area $10$, the new best. | The value $2$ is the first smaller bar to the right of both. |
+| Select *equal 2,2,2*. | Best $6$ over $[0,3)$ at the sentinel. | With `>` on the stack, equals stay and the last equal bar carries the full width. |
+| Select *4,2,0,3,2,5*. | Best $6$ over $[3,6)$. | The zero splits the histogram; the right block's minimum height $2$ spans width $3$. |
+:::
 
 ::: {.theorem #thm-histogram title="Largest rectangle in a histogram"}
 For heights $h_0,\dots,h_{n-1}$, define the sentinel $h_n=0$. The procedure below returns the maximum area of an axis-aligned rectangle contained in the histogram, in $O(n)$ time.
@@ -67,7 +149,7 @@ return best
 ::: {.proof title="Proof that every maximal rectangle is considered"}
 The stack holds indices with strictly increasing heights. When $t$ is popped at $i$, every index between the new top (or the start) and $i$ has height at least $h[t]$: indices below $t$ in the stack are smaller, and every index after $t$ that was popped earlier had height at least $h[t]$ (otherwise it would not have been pushed above $t$). Thus the widest rectangle of height $h[t]$ has left edge $left$ and right edge $i-1$, and the computed area $h[t](i-left)$ is exactly that rectangle.
 
-Every maximal rectangle has a bottom edge at some height $H$ equal to the minimum height over its span; choose the leftmost bar of height $H$ in that span. That bar is popped exactly when the first strictly smaller height to its right is reached, and its computed width spans the maximal interval of heights at least $H$. Hence its area is considered. The sentinel $0$ at index $n$ pops every remaining bar.
+Every maximal rectangle has a bottom edge at some height $H$ equal to the minimum height over its span; choose the leftmost bar of height $H$ in that span. That bar is popped exactly when the first strictly smaller height to its right is reached, and its computed width spans the maximal interval of heights at least $H$. Hence its area is considered. The sentinel $0$ at index $n$ pops every remaining bar. [](#fig-histogram) shows the two pops at $i=4$ that produce the maximum.
 
 Each index is pushed once and popped at most once, so the loop is $O(n)$.
 :::
@@ -76,6 +158,26 @@ Each index is pushed once and popped at most once, so the loop is $O(n)$.
 Equal heights need care. With `>` the stack keeps equal bars, and the left boundary of a later equal bar includes the earlier one, so the maximal width is still computed; with `>=` the earlier bar is popped at the later equal one, and the later bar carries the wider rectangle. Both variants yield the correct maximum, but the proof's “strictly increasing” invariant matches `>`.
 
 ## Sliding-window maximum {#window-max}
+
+A window maximum needs both ends of the candidate set: the oldest index expires, and a new value dominates smaller values from the back. [](#fig-window) runs the deque on a window of width three.
+
+:::: {.diagram #fig-window module="dsa/linear-structures/window-max" title="Sliding-window maximum with a monotonic deque" height="600"}
+The array row shades the current window, marks its maximum in green (the deque front) and other deque entries in purple. Expired or unscanned indices are grey. The initial array is $(1,3,-1,-3,5,3,6,7)$ with $k=3$; the deque values decrease from front to back and every index enters and leaves at most once.
+
+::: {.fallback}
+Default: window maxima $(3,3,5,5,6,7)$ for $k=3$. The deque ends holding only index $7$, whose value $7$ is the last maximum.
+:::
+::::
+
+**Reading the figure.** The green cell is the front and the answer. When a new value arrives, every smaller value at the back is removed: it can never be the maximum while the new value is in the window, and the new value stays at least as long. Expiry at the front is separate: an index leaves when it falls below $i-k+1$, even if it is still the largest value in the deque. The order of the two removals is what keeps the front valid for the current window.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default and step to $i=3$. | Window $[1,4)$, deque values $3,-1,-3$, front $3$; the emitted maximum is $3$. | No value in the window exceeds $3$, and index $0$ expired. |
+| Select *k = 2* on $(4,2,12,3,8)$. | Maxima $(4,12,12,8)$; at $i=2$ the deque holds only index $2$. | $12$ pops both $4$ and $2$ from the back. |
+| Select *k = 1*. | The output equals the input; the deque always holds one index. | Every window is a single element. |
+:::
 
 ::: {.theorem #thm-window-max title="Sliding-window maximum with a deque"}
 For an array $a$ and a width $k$, the deque procedure below outputs the maximum of every window $[i-k+1,i]$ for $i\ge k-1$, in $O(n)$ time and $O(k)$ space.
@@ -96,7 +198,7 @@ The invariant is [](#def-monotone-deque): the deque is valid for the current win
 
 *Dominance.* If $a[j]\le a[i]$ for a deque index $j<i$, then for every window containing both, $a[i]$ is at least as large and stays in the window at least as long; $j$ can never be the unique maximum while $i$ is present. Removing $j$ from the back preserves the possibility of the true maximum.
 
-*Front.* After expiry and dominance removal, indices increase and values decrease from front to back. The front is therefore the largest value in the window. Pushing $i$ restores the invariant.
+*Front.* After expiry and dominance removal, indices increase and values decrease from front to back. The front is therefore the largest value in the window. Pushing $i$ restores the invariant. [](#fig-window) shows the expiry and the two-sided removal at $i=2$.
 
 *Bound.* Each index is pushed once and popped at most once from either end, so the total deque operations are $O(n)$; the deque holds at most $k$ indices, so space is $O(k)$.
 :::
@@ -106,29 +208,55 @@ The invariant is [](#def-monotone-deque): the deque is valid for the current win
 Use a monotonic **stack** when the structure only needs the most recent unresolved index and expiry is by value dominance (next greater element, histogram boundaries). Use a monotonic **deque** when candidates also expire by position (a fixed or variable sliding window). The deque is necessary whenever an element can leave the window before it is dominated by a later value.
 :::
 
+## When the comparison is wrong {#failure}
+
+The strictness of the pop condition is part of the specification, not an implementation detail. [](#fig-broken) runs the next-greater scan with `<=` instead of `<` and shows where the two answer rows diverge.
+
+:::: {.diagram #fig-broken module="dsa/linear-structures/mono-broken" title="Failure demonstration: <= answers greater-or-equal" height="620"}
+The array and stack are those of the broken scan; the top answer row is the strict result of [](#thm-next-greater), the bottom row is the result with `<=`, and a divergent cell is red. The initial array is $(2,2,3)$, where index $0$ is answered $3$ under `<` and $2$ under `<=`.
+
+::: {.fallback}
+$(2,2,3)$: strict $(3,3,-1)$; with `<=`, $(2,3,-1)$, one divergence at index $0$. $(1,1)$: strict $(-1,-1)$; with `<=`, $(1,-1)$.
+:::
+::::
+
+**Reading the figure.** At $i=1$ the value $2$ is equal to the stack top $a[0]=2$. Under `<=` the top is popped and receives the equal value $2$, which is not strictly greater; under `<` the top stays and is answered later by $3$. The red cell marks the wrong answer, not a wrong stack state: the broken scan still terminates and still fills every entry, which is why the error is easy to miss without a strict-greater oracle.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep $(2,2,3)$ and step to the pop at $i=1$. | Broken answer row shows $a[0]=2$; strict row still $3$; one divergence. | Equality satisfies `<=` but not the strict-greater predicate. |
+| Select $(1,1)$. | Strict $(-1,-1)$; broken $(1,-1)$. | The equal pair resolves immediately under `<=`. |
+| Select *distinct* $(2,1,5,3)$. | Both rows agree; zero divergences. | Without equal values the two predicates induce the same pops. |
+:::
+
+::: {.pitfall}
+**Strict versus non-strict comparison.** For “next strictly greater” the pop condition is `<`; using `<=` answers the next greater-or-equal value, as [](#fig-broken) shows. For a histogram both variants can work, but the width proof changes. Fix the predicate first, then the comparison.
+:::
+
+::: {.pitfall}
+**Histogram left boundary.** The left edge is `stack.top + 1` after the pop, or $0$ if the stack is empty; using `stack.top` directly loses the bar immediately after the previous smaller height. The width is `i - left`, not `i - t`.
+:::
+
+::: {.pitfall}
+**Expiry before dominance.** In the window deque, expired indices must be removed before the back-pop loop; otherwise an expired index can remain as the front and be reported as the maximum. The two loops cannot be interchanged.
+:::
+
+::: {.pitfall}
+**Storing values instead of indices.** A stack of values cannot compute widths or expiries. The histogram needs the index to know the left boundary, and the deque needs the index to test `index < i-k+1`.
+:::
+
+::: {.pitfall}
+**Width larger than the array.** For $k>n$ there is no valid window; returning $0$ or the whole-array maximum is a convention that must be documented. The implementation returns the empty list.
+:::
+
 ## Worked example {#example}
 
 **Next greater.** For $a=(2,1,5,6,2,3)$: $i=0$ pushes $0$; $i=1$ pushes $1$; $i=2$ with value $5$ pops $1$ (answer $5$) and $0$ (answer $5$), then pushes $2$; $i=3$ with $6$ pops $2$ (answer $6$), pushes $3$; $i=4$ pushes $4$; $i=5$ with $3$ pops $4$ (answer $3$), pushes $5$; the remaining stack $3,5$ gets $-1$. The answers are $(5,5,6,-1,3,-1)$, with $4$ pops and $6$ pushes.
 
 **Histogram.** For heights $(2,1,5,6,2,3)$, the maximum is $10$: bars at indices $2$ and $3$ have heights $5$ and $6$, and the minimum $5$ spans width $2$. At $i=4$ the bar at index $3$ pops with $left=3$, width $1$ and area $6$; the bar at index $2$ then pops with $left=2$, width $2$ and area $10$. The sentinel at $i=6$ pops the remaining bars with areas $3,8,6$, so the maximum stays $10$.
 
-**Window maximum.** For $a=(2,1,5,6,2,3)$ and $k=3$: window maxima are $5,6,6,6$. At $i=2$ the deque is $[2]$ (value $5$); at $i=3$ it becomes $[3]$ (value $6$); at $i=4$ the value $2$ is appended behind $6$; at $i=5$ the expired front? Index $3$ is still in $[3,5]$, so the front remains $6$.
-
-:::: {.diagram #fig-next module="dsa/linear-structures/next-greater" title="Next greater element with a monotonic stack" height="560"}
-The stack shows indices and values; each pop writes an answer. Amber marks the popped index, blue the current index, and the answers row fills from left to right.
-
-::: {.fallback}
-For $(2,1,5,6,2,3)$ the answers are $(5,5,6,-1,3,-1)$: four pops and six pushes. The stack at the end holds indices $3$ and $5$, whose values $6$ and $3$ have no greater element to the right.
-:::
-::::
-
-:::: {.diagram #fig-window module="dsa/linear-structures/window-max" title="Sliding-window maximum with a monotonic deque" height="560"}
-The default array is $(1,3,-1,-3,5,3,6,7)$ with $k=3$. Blue marks the current window, green the deque front (the maximum), and purple the other deque entries.
-
-::: {.fallback}
-Default window maxima are $(3,3,5,5,6,7)$ for $k=3$; the deque values decrease from front to back and every index is pushed and popped at most once.
-:::
-::::
+**Window maximum.** For $a=(2,1,5,6,2,3)$ and $k=3$: window maxima are $5,6,6,6$. At $i=2$ the deque is $[2]$ (value $5$); at $i=3$ it becomes $[3]$ (value $6$); at $i=4$ the value $2$ is appended behind $6$; at $i=5$ index $3$ is still in $[3,5]$, so the front remains $6$.
 
 ## Implementation {#implementation}
 
@@ -268,7 +396,7 @@ for _ in range(100):
         if i >= k - 1:
             assert a[dq[0]] == max(a[i - k + 1:i + 1])
 
-# --- the two-stack? no: each index is pushed and popped at most once --------------------
+# --- each index is pushed and popped at most once ---------------------------------------
 a = [rng.randint(-9, 9) for _ in range(30)]
 _, pushes, pops = next_greater_moves(a)
 assert pushes == len(a) and pops <= len(a)
@@ -284,28 +412,6 @@ assert pushes == len(a) and pops <= len(a)
 | Brute-force next greater | scan | $O(n^2)$ | $O(1)$ | every pair inspected |
 | Brute-force histogram | scan all spans | $O(n^2)$ | $O(1)$ | every pair of boundaries |
 | Brute-force window maximum | rescan each window | $O(nk)$ | $O(1)$ | $k$ comparisons per window |
-
-## Failure modes and edge cases {#edge-cases}
-
-::: {.pitfall}
-**Strict versus non-strict comparison.** For “next strictly greater” the pop condition is `<`; using `<=` answers the next greater-or-equal value. For a histogram both variants can work, but the width proof changes. Fix the predicate first, then the comparison.
-:::
-
-::: {.pitfall}
-**Histogram left boundary.** The left edge is `stack.top + 1` after the pop, or $0$ if the stack is empty; using `stack.top` directly loses the bar immediately after the previous smaller height. The width is `i - left`, not `i - t`.
-:::
-
-::: {.pitfall}
-**Expiry before dominance.** In the window deque, expired indices must be removed before the back-pop loop; otherwise an expired index can remain as the front and be reported as the maximum. The two loops cannot be interchanged.
-:::
-
-::: {.pitfall}
-**Storing values instead of indices.** A stack of values cannot compute widths or expiries. The histogram needs the index to know the left boundary, and the deque needs the index to test `index < i-k+1`.
-:::
-
-::: {.pitfall}
-**Width larger than the array.** For $k>n$ there is no valid window; returning $0$ or the whole-array maximum is a convention that must be documented. The implementation returns the empty list.
-:::
 
 ## Practice {#practice}
 
@@ -324,7 +430,7 @@ The sentinel at $i=3$ pops bar $2$ with left $0$, area $2\cdot3=6$; bars $1$ and
 **Problem 3 — Window maximum trace.** For $a=(4,2,12,3,8)$ and $k=2$, give the deque after each index and the output.
 
 ::: {.solution title="Solution"}
-$i=0$: deque $[0]$; no output. $i=1$: value $2$ is behind $4$; deque $[0,1]$; output $4$. $i=2$: expire? index $0<1$? no, $i-k+1=1$, so pop front $0$; then $12$ pops $1$; deque $[2]$; output $12$. $i=3$: $3$ behind $12$; deque $[2,3]$; output $12$. $i=4$: expire $2<3$, pop front; $8$ pops $3$; deque $[4]$; output $8$. Output $(4,12,12,8)$.
+$i=0$: deque $[0]$; no output. $i=1$: value $2$ is behind $4$; deque $[0,1]$; output $4$. $i=2$: $i-k+1=1$, so pop front $0$; then $12$ pops $1$; deque $[2]$; output $12$. $i=3$: $3$ behind $12$; deque $[2,3]$; output $12$. $i=4$: expire $2<3$, pop front; $8$ pops $3$; deque $[4]$; output $8$. Output $(4,12,12,8)$.
 :::
 
 **Problem 4 — Why not a stack for windows.** Explain why the deque, not the stack, is required for the sliding maximum.

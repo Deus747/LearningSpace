@@ -19,14 +19,14 @@
       const stage = el('div', {class: 'dsa-arr-panel'});
       const cells = el('div', {class: 'dsa-arr-cells'});
       const readout = el('div', {class: 'dsa-arr-row'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+      const errorLine = el('p', {class: 'dsa-arr-formula'});
       const formula = el('p', {class: 'dsa-arr-formula'});
       const swaps = Lab.readout({label: 'Swaps', value: '0', tone: 'candidate'});
       const moves = Lab.readout({label: 'Moves', value: '0', tone: 'active'});
       let stepper = null;
 
       const input = el('input', {
-        type: 'text', value: values.join(', '), size: '24',
+        type: 'text', value: values.join(', '), size: '34', class: 'dsa-arr-wide-input',
         'aria-label': 'Comma-separated integers, at most 12',
         on: {change: function () { applyInput(); }}
       });
@@ -39,17 +39,16 @@
       function applyInput() {
         const parsed = A.parseIntList(input.value, {min: -99, max: 99, maxLen: 12});
         const kk = Number(kInput.value);
-        if (!parsed.ok) { status.textContent = parsed.error; return; }
+        if (!parsed.ok) { errorLine.textContent = parsed.error; return; }
         if (!Number.isInteger(kk) || kk < 0 || kk > 12) {
-          status.textContent = 'k must be an integer between 0 and 12.';
+          errorLine.textContent = 'k must be an integer between 0 and 12.';
           return;
         }
         values = parsed.values; k = kk;
         frames = A.rotateReversalTrace(values, k);
         drawCells();
         stepper.setFrames(frames);
-        status.textContent = 'Rotate ' + JSON.stringify(values) + ' right by ' + (values.length ? k % values.length : 0) +
-          '; ' + frames[frames.length - 1].swaps + ' swaps.';
+        errorLine.textContent = '';
       }
 
       function drawCells() {
@@ -66,7 +65,7 @@
           let role = 'inactive';
           if (frame.phase === 'done') role = 'success';
           else if (frame.action === 'swap' && (i === frame.i || i === frame.j)) role = 'candidate';
-          else if (i >= frame.lo && i < frame.hi) role = 'active';
+          else if (frame.action === 'start' || (i >= frame.lo && i < frame.hi)) role = 'active';
           node.className = 'dsa-arr-cell role-' + role;
           node.setAttribute('aria-label', 'Index ' + i + ', value ' + frame.values[i] + ', ' + role);
         });
@@ -93,11 +92,12 @@
       const stepHost = el('div');
       stage.append(el('h4', {text: 'Array'}), cells, readout);
       readout.append(swaps.root, moves.root);
+      readout.className = 'dsa-arr-row dsa-arr-readouts';
       host.append(
         el('div', {class: 'ui-controls'},
           el('label', {class: 'ui-check'}, 'Array ', input),
           el('label', {class: 'ui-check'}, 'k ', kInput), presets),
-        stage, stepHost, status,
+        stage, errorLine, stepHost,
         Lab.legend([
           {role: 'active', label: 'inside the block being reversed', glyph: '\u2194'},
           {role: 'candidate', label: 'the pair swapped on this step', glyph: '\u21c4'},
@@ -115,7 +115,7 @@
       });
       drawCells();
       stepper.goTo(0);
-      status.textContent = 'Rotate ' + JSON.stringify(values) + ' right by ' + (values.length ? k % values.length : 0) + '.';
+      errorLine.textContent = '';
       return {destroy: function () { stepper.destroy(); }};
     }
   });

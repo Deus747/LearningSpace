@@ -180,7 +180,7 @@ body .sourceCode span.kw, body .sourceCode span.cf, body .sourceCode span.im { c
 body .sourceCode span.dt, body .sourceCode span.bu { color: var(--lab-active); }
 body .sourceCode span.dv, body .sourceCode span.fl, body .sourceCode span.bn { color: var(--lab-candidate); }
 body .sourceCode span.st, body .sourceCode span.ss, body .sourceCode span.ch, body .sourceCode span.vs { color: var(--lab-success); }
-body .sourceCode span.co, body .sourceCode span.do, body .sourceCode span.an, body .sourceCode span.cv { color: var(--ls-faint); font-style: italic; }
+body .sourceCode span.co, body .sourceCode span.do, body .sourceCode span.an, body .sourceCode span.cv { color: var(--ls-muted); font-style: italic; }
 body .sourceCode span.fu, body .sourceCode span.va { color: var(--ls-text); }
 body .sourceCode span.op { color: var(--ls-muted); }
 

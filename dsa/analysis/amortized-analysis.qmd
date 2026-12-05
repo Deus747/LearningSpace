@@ -6,7 +6,9 @@ toc: true
 toc-depth: 2
 ---
 
-A single append to a dynamic array can copy every stored element, yet a sequence of $m$ appends is linear. Amortised analysis makes that statement precise: it bounds the total cost of a worst-case sequence and divides by the number of operations, without assuming anything about the input distribution. This page defines amortised cost, proves the aggregate, accounting and potential bounds for the doubling array and the binary counter, and explains why an amortised bound does not satisfy a per-operation real-time deadline. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); dynamic arrays are introduced in [Built-in Collections and Their Costs](../python-foundations/builtin-collections.qmd).
+A single append to a dynamic array can copy every stored element, yet a sequence of $m$ appends is linear. Amortised analysis makes that statement precise: it bounds the total cost of a worst-case sequence and divides by the number of operations, without assuming anything about the input distribution. This page defines amortised cost, proves the aggregate, accounting and potential bounds for the doubling array and the binary counter, and explains why an amortised bound does not satisfy a per-operation real-time deadline.
+
+The running example is the doubling array. [](#fig-amortised) executes its appends one at a time and shows, for each operation, the actual cost, the amortised charge, the potential and the cumulative total against the linear budget. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); dynamic arrays are introduced in [Built-in Collections and Their Costs](../python-foundations/builtin-collections.qmd).
 
 ## Amortised cost {#definition}
 
@@ -20,6 +22,27 @@ The bound is over worst-case sequences, not over random inputs. It permits indiv
 
 The definition is intentionally sequence-based. An average-case analysis averages over an input distribution; an amortised analysis averages over positions in a worst-case sequence. A hash table's expected $O(1)$ lookup is average-case under a hash assumption; a dynamic array's $O(1)$ append is amortised with no distributional assumption. The two words are not interchangeable.
 
+[](#fig-amortised) makes the distinction concrete: the blue bars are individual append costs, some of them large, while the amber line is the constant amortised charge that the sequence as a whole supports. The stepper's readouts separate the actual cost of the current operation from its amortised cost and from the running total.
+
+:::: {.diagram #fig-amortised module="dsa/analysis/amortized-array" title="Actual cost, credit and potential for a doubling array and a binary counter" height="640"}
+Choose the structure and the number of operations. The stepper executes one operation at a time; the bars are actual costs, and the readouts give the amortised cost, the potential (with the credit balance for the array) and the cumulative total against the $3m$ or $2m$ bound. The default is the doubling array at $m=8$, on its last operation.
+
+::: {.fallback}
+Array, $m=8$: actual costs $1,2,3,1,5,1,1,1$, total $15$, copies $7$, final potential $2\cdot8-8=8$, credit balance $24-15=9$. The amortised costs are $2$ for the first append and $3$ for each later append. Counter, $m=8$: flips per increment $1,2,1,3,1,2,1,4$, total $15=2\cdot8-1$; every amortised cost is $2$ and the final potential is $\operatorname{popcount}(8)=1$.
+:::
+::::
+
+The last blue bar is the operation currently selected; the earlier blue bars are the rest of the sequence. At $m=8$ the readout *Actual cost this step* is $1$ (no resize), *Amortised cost* is $3$, and *Potential Φ* is $8$, printed with the credit balance $9$. The total $15$ sits below the $3m=24$ budget because the sequence has not yet spent the credit saved by the cheap appends.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default last step. | Actual $1$, amortised $3$, $\Phi=8$, credit $9$, total $15/24$. | Append 8 writes one reference; the potential is $2\cdot8-8=8$. |
+| Press *m = 16*. | Last step cost $1$; total $31/48$; $\Phi=16$; credit $17$. | Sixteen writes plus $15$ copied references is $16+16-1=31$. |
+| Move to step 9. | Actual $9$; amortised $3$; $\Phi=2$; total $24/27$. | Append 9 doubles capacity to $16$, copying $8$ and writing $1$. |
+| Switch to *binary counter*, $m=8$. | Last step flips $4$; total $15/16$; $\Phi=1$. | Increment 8 resets three ones and sets one bit: four flips. |
+:::
+
 ## Aggregate method {#aggregate}
 
 The aggregate method sums the actual costs of $m$ operations directly and divides by $m$.
@@ -28,7 +51,7 @@ The aggregate method sums the actual costs of $m$ operations directly and divide
 Start with an empty array of capacity $0$. On an append with `size == capacity`, allocate capacity $2c$ (or $1$ if $c=0$), copy the $c$ stored references, then write the new reference. For $m\ge1$ appends, the total number of reference writes is at most $3m-1$, and the amortised cost is at most $3$.
 
 ::: {.proof}
-Resizes occur when the current size is $0,1,2,4,\dots$, and the copies at those resizes sum to $0+1+2+\cdots+2^{k-1}=2^k-1$ for the largest resize $2^{k-1}<m\le2^k$. This is at most $2m-1$. The $m$ appends each write one reference, so the total is at most $m+(2m-1)=3m-1$. Dividing by $m$ gives at most $3-1/m<3$.
+Resizes occur when the current size is $0,1,2,4,\dots$, and the copies at those resizes sum to $0+1+2+\cdots+2^{k-1}=2^k-1$ for the largest resize $2^{k-1}<m\le2^k$. This is at most $2m-1$. The $m$ appends each write one reference, so the total is at most $m+(2m-1)=3m-1$. Dividing by $m$ gives at most $3-1/m<3$. The costs in [](#fig-amortised) at $m=8$ are $1,2,3,1,5,1,1,1$, whose sum is $15\le23=3\cdot8-1$.
 :::
 :::
 
@@ -40,7 +63,7 @@ $$
 where $\operatorname{popcount}(m)$ is the number of $1$ bits in the binary representation of $m$. The amortised cost per increment is at most $2$.
 
 ::: {.proof}
-Bit $j$ flips once every $2^j$ increments, so over $m$ increments it flips $\lfloor m/2^j\rfloor$ times. Summing over $j\ge0$ counts each flip exactly once. The identity $\sum_{j\ge0}\lfloor m/2^j\rfloor=2m-\operatorname{popcount}(m)$ follows by writing $m=\sum_j b_j2^j$ with $b_j\in\{0,1\}$ and using $\lfloor m/2^j\rfloor=\sum_{i\ge j}b_i2^{i-j}$; summing over $j$ gives $\sum_i b_i(2^{i+1}-1)=2m-\operatorname{popcount}(m)$. Since $\operatorname{popcount}(m)\ge0$, the total is at most $2m$.
+Bit $j$ flips once every $2^j$ increments, so over $m$ increments it flips $\lfloor m/2^j\rfloor$ times. Summing over $j\ge0$ counts each flip exactly once. The identity $\sum_{j\ge0}\lfloor m/2^j\rfloor=2m-\operatorname{popcount}(m)$ follows by writing $m=\sum_j b_j2^j$ with $b_j\in\{0,1\}$ and using $\lfloor m/2^j\rfloor=\sum_{i\ge j}b_i2^{i-j}$; summing over $j$ gives $\sum_i b_i(2^{i+1}-1)=2m-\operatorname{popcount}(m)$. Since $\operatorname{popcount}(m)\ge0$, the total is at most $2m$. The cumulative curve and the $2m$ line in [](#fig-counter) show the gap closing to the final popcount.
 :::
 :::
 
@@ -58,13 +81,58 @@ The analysis succeeds if $B_i\ge0$ after every operation: the credits saved by e
 For the doubling array, charge $3$ per append. For the binary counter, charge $2$ per increment. In both cases the credit balance is non-negative after every operation.
 
 ::: {.proof}
-*Array.* Charge $3$ and spend $1$ on the new reference, so every append saves $2$ credits unless it also copies. Immediately after the first resize to capacity $1$, the balance is $2$ (charge $3$, write $1$, empty copy); after every later resize to capacity $c\ge2$, the balance is at least $3$. Between a resize and the next, the size grows from $c/2+1$ to $c$, so at most $c/2-1$ appends occur without a resize; each saves $2$, giving a balance of at least $3+2(c/2-1)=c+1$ before the next resize when $c\ge2$. For $c=1$ the next resize is immediate, and the balance $2$ pays the copy of one reference plus the write. The resize copies $c$ references and writes one new one, a cost of $c+1$, while the charge adds $3$; the balance after the operation is at least $c+1+3-(c+1)=3>0$. The base case is the empty array, whose balance is $0$.
+*Array.* Charge $3$ and spend $1$ on the new reference, so every append saves $2$ credits unless it also copies. Immediately after the first resize to capacity $1$, the balance is $2$ (charge $3$, write $1$, empty copy); after every later resize to capacity $c\ge2$, the balance is at least $3$. Between a resize and the next, the size grows from $c/2+1$ to $c$, so at most $c/2-1$ appends occur without a resize; each saves $2$, giving a balance of at least $3+2(c/2-1)=c+1$ before the next resize when $c\ge2$. For $c=1$ the next resize is immediate, and the balance $2$ pays the copy of one reference plus the write. The resize copies $c$ references and writes one new one, a cost of $c+1$, while the charge adds $3$; the balance after the operation is at least $c+1+3-(c+1)=3$. The credit column of [](#fig-ledgers) is exactly this $B_i$ at $m=8$, and its trajectory in [](#fig-credit) stays non-negative.
+:::
+:::
 
-*Counter.* Charge $2$ per increment. An increment that flips $t+1$ bits ( $t$ trailing ones reset, one zero set) costs $t+1$ and saves $2-(t+1)=1-t$ credits. The number of $1$ bits changes by exactly $1-t$: $t$ ones become zero and one zero becomes one. Hence the balance equals the number of $1$ bits, which is non-negative. After $m$ increments the balance is $\operatorname{popcount}(m)$, and the total actual cost is $2m-\operatorname{popcount}(m)$.
+::: {.proof title="Proof for the binary counter"}
+*Counter.* Charge $2$ per increment. An increment that flips $t+1$ bits ( $t$ trailing ones reset, one zero set) costs $t+1$ and saves $2-(t+1)=1-t$ credits. The number of $1$ bits changes by exactly $1-t$: $t$ ones become zero and one zero becomes one. Hence the balance equals the number of $1$ bits, which is non-negative. After $m$ increments the balance is $\operatorname{popcount}(m)$, and the total actual cost is $2m-\operatorname{popcount}(m)$. The three books in [](#fig-ledgers) derive the same total for $m=8$: $15$.
 :::
 :::
 
 The array balance after $m$ appends is $3m-\text{total actual cost}$, which is positive even at $m=8$: $24-15=9$. The potential is $8$ at that point; the extra $1$ is the initial reserve accumulated by the first append. A charge of $3$ overpays by at most a constant, which is harmless for the asymptotic bound.
+
+The three methods are not three different bounds; they are three bookkeeping systems for the same sequence. [](#fig-ledgers) puts the aggregate sum, the credit account and the potential account side by side. Each starts from a different running total, applies one adjustment, and lands on the same actual cost.
+
+:::: {.diagram #fig-ledgers module="dsa/analysis/amortized-panels" view="ledgers" title="Aggregate, accounting and potential books for the same sequence" height="460"}
+Three ledger cards for $m=8$ appends. *Aggregate* sums actual costs. *Accounting* sums the charges and returns the unspent credit. *Potential* sums the amortised costs and subtracts the final potential. The last row of each card is the derived actual total; the readouts at the top give the actual total, the charge and credit, and the final potential.
+
+::: {.fallback}
+Array, $m=8$: aggregate running $15$, adjustment $0$, derived $15$; accounting running $24$, adjustment $−9$, derived $15$; potential running $23$, adjustment $−8$, derived $15$. Array, $m=9$: $24$, $27−3$, and $26−2$, all $24$. Counter, $m=8$: $15$, $16−1$, and $16−1$, all $15$.
+:::
+::::
+
+The aggregate card's adjustment is zero because it already summed the actual costs. The accounting card overcounts by the credit $9$ still held at the end, so the correction is negative. The potential card overcounts by the final potential $8$, since the amortised sum includes the potential that was built and not spent. All three derived values agree at $15$; that agreement is the content of the three proofs, not a coincidence of this input.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default array ledger at $m=8$. | Derived totals $15,15,15$; adjustments $0,−9,−8$; credit $9$; $\Phi=8$. | $24-9=23-8=15$. |
+| Move $m$ to 9. | Actual $24$; charge $27$; credit $3$; amortised $26$; $\Phi=2$; all three derived totals $24$. | Append 9 copies $8$ references, raising the actual total by $9$. |
+| Switch to the binary counter at $m=8$. | Actual $15$; charge $16$; credit $1$; amortised $16$; $\Phi=1$. | The counter's final potential is its popcount. |
+| Return to the array and read the middle card. | Its running total exceeds the actual total; the negative adjustment restores it. | Charges are not costs; the unspent credit is returned at the end. |
+:::
+
+The accounting proof asserts more than a final bound: the credit balance is non-negative after every operation. [](#fig-credit) plots the trajectory. For the array the balance dips to $2$ after the first append and then stays higher; for the counter it is exactly the number of $1$ bits.
+
+:::: {.diagram #fig-credit module="dsa/analysis/amortized-panels" view="credit" title="The credit balance of the accounting method over time" height="480"}
+The green curve is $B_i=\sum_{j\le i}(\hat c_j-c_j)$ for $m$ operations; the amber dashed line is $B=0$, the invariant floor. The readouts give the final balance, the smallest balance reached, the total charge and the final potential. The default is the doubling array at $m=8$: final credit $9$, smallest $2$.
+
+::: {.fallback}
+Array, $m=8$: final credit $9$, smallest $2$, charge $24$, final potential $8$. Array, $m=9$: final $3$, smallest $2$, charge $27$, potential $2$. Counter, $m=8$: final $1$, smallest $1$, charge $16$, potential $1$.
+:::
+::::
+
+The balance plotted in [](#fig-credit) never touches the zero line; its lowest point is $2$ after the first append, when the charge $3$ pays for one write and leaves a reserve for the first resize. The counter's balance is the popcount, so it drops on a carry but never below $1$ after the first increment. The final balance is the credit that the ledger card returns at the end; subtracting it from the charge recovers the actual total.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default array, $m=8$. | Final credit $9$, smallest $2$, charge $24$, $\Phi=8$. | $24-15=9$; the minimum occurs after the first append. |
+| Move $m$ to 9. | Final credit $3$, smallest $2$, charge $27$. | Append 9 copies eight references, spending most of the reserve. |
+| Switch to the counter, $m=8$. | Final credit $1$, smallest $1$, charge $16$, $\Phi=1$. | The credit equals the popcount after each increment. |
+| Compare with [](#fig-ledgers). | The final credit is the accounting card's adjustment. | The ledger subtracts exactly the balance plotted here. |
+:::
 
 ## Potential method {#potential}
 
@@ -74,13 +142,34 @@ $$
 $$
 Summing telescopes: $\sum_i\hat c_i=\sum_i c_i+\Phi_m-\Phi_0\ge\sum_i c_i$. If every $\hat c_i\le\alpha$, then the total actual cost is at most $\alpha m$.
 
+[](#fig-potential) shows the two potentials over time. For the array, $\Phi=2s-c$ rises during quiet appends and drops at a resize; for the counter, $\Phi$ is the number of $1$ bits, which drops on a carry. The selected-operation readouts decompose one step into actual cost, potential change, and their sum.
+
+:::: {.diagram #fig-potential module="dsa/analysis/amortized-panels" view="potential" title="The potential over time and the decomposition of one operation" height="520"}
+The chart is $\Phi$ after each operation; the selected operation is the blue vertical guide. The readouts give its actual cost $c_k$, its potential change $\Delta\Phi=\Phi_k-\Phi_{k-1}$, the amortised cost $c_k+\Delta\Phi$, and $\Phi_k$. The default is the array at $m=8$, operation $k=5$: a resize that costs $5$ and lowers $\Phi$ by $2$.
+
+::: {.fallback}
+Array, $k=5$: actual $5$, $\Delta\Phi=-2$, amortised $3$, $\Phi_5=2$. Array, $k=1$: actual $1$, $\Delta\Phi=1$, amortised $2$, $\Phi_1=1$. Counter, $k=8$: flips $4$, $\Delta\Phi=-2$, amortised $2$, $\Phi_8=1$. Counter, $k=5$: flips $1$, $\Delta\Phi=1$, amortised $2$, $\Phi_5=2$.
+:::
+::::
+
+A resize is the visual signature: the potential falls, so the amortised value stays at $3$ even though the actual cost is $9$ at $k=9$. Quiet appends show the opposite: the actual cost is $1$, the potential rises by $2$, and the amortised value is $3$. For the counter, every step lands on $2$, which is why its potential plot returns to small integers after each carry.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default array at $k=5$. | Actual $5$, $\Delta\Phi=-2$, amortised $3$, $\Phi=2$. | Growing from capacity $4$ to $8$ spends two units of potential. |
+| Move $k$ to 1. | Actual $1$, $\Delta\Phi=1$, amortised $2$, $\Phi=1$. | The first append has no copy and starts the potential at $0$. |
+| Switch to the counter, $k=8$. | Flips $4$, $\Delta\Phi=-2$, amortised $2$, $\Phi=1$. | The carry resets three ones and sets one bit. |
+| Compare the four readouts with [](#fig-ledgers). | The amortised sums differ, but subtracting the final potential gives the same actual total. | The potential telescope is the third book. |
+:::
+
 ::: {.theorem #thm-potential-array title="Potential for the doubling array"}
 Let $s$ be the size and $c$ the capacity, and define $\Phi=2s-c$. Then $\Phi\ge0$ after every operation starting from the empty array, and every append has amortised cost at most $3$ (the first has $2$).
 
 ::: {.proof}
 After a resize to capacity $c'$, the size is at least $c'/2+1$ when $c'>0$, so $2s-c'\ge2$; before a resize the size equals the capacity, so $2s-c=s\ge0$; during growth the capacity is at most twice the size. Hence $\Phi\ge0$.
 
-If no resize occurs, the actual cost is $1$ and $\Phi$ increases by $2$: $\hat c=1+2=3$. If a resize occurs at size $s=c$, the copy costs $s$ and the write costs $1$, so $c_i=s+1$. The potential before is $2s-s=s$; after the resize the capacity is $2s$ and the size is $s+1$, so $\Phi_i=2(s+1)-2s=2$. Thus $\hat c_i=(s+1)+(2-s)=3$. For the first append, $s=0$, the copy is empty, and $\Phi$ goes from $0$ to $1$, giving $\hat c=1+1=2$.
+If no resize occurs, the actual cost is $1$ and $\Phi$ increases by $2$: $\hat c=1+2=3$. If a resize occurs at size $s=c$, the copy costs $s$ and the write costs $1$, so $c_i=s+1$. The potential before is $2s-s=s$; after the resize the capacity is $2s$ and the size is $s+1$, so $\Phi_i=2(s+1)-2s=2$. Thus $\hat c_i=(s+1)+(2-s)=3$. For the first append, $s=0$, the copy is empty, and $\Phi$ goes from $0$ to $1$, giving $\hat c=1+1=2$. The drop at the resize is the blue-to-purple fall in [](#fig-potential).
 :::
 :::
 
@@ -88,17 +177,9 @@ If no resize occurs, the actual cost is $1$ and $\Phi$ increases by $2$: $\hat c
 Let $\Phi$ be the number of $1$ bits. Every increment has amortised cost exactly $2$, and the total cost of $m$ increments is $2m-\operatorname{popcount}(m)$.
 
 ::: {.proof}
-An increment with $t$ trailing ones flips $t+1$ bits, so $c_i=t+1$. The $t$ trailing ones become $0$ and the next $0$ becomes $1$, so $\Phi_i-\Phi_{i-1}=1-t$. Hence $\hat c_i=(t+1)+(1-t)=2$. Summing over $m$ increments gives $\sum c_i=2m-(\Phi_m-\Phi_0)=2m-\operatorname{popcount}(m)$.
+An increment with $t$ trailing ones flips $t+1$ bits, so $c_i=t+1$. The $t$ trailing ones become $0$ and the next $0$ becomes $1$, so $\Phi_i-\Phi_{i-1}=1-t$. Hence $\hat c_i=(t+1)+(1-t)=2$. Summing over $m$ increments gives $\sum c_i=2m-(\Phi_m-\Phi_0)=2m-\operatorname{popcount}(m)$. The flat amortised values in [](#fig-potential) are this identity at each increment.
 :::
 :::
-
-:::: {.diagram #fig-amortised module="dsa/analysis/amortized-array" title="Actual cost, credit and potential for a doubling array and a binary counter" height="680"}
-Choose the structure and the number of operations. The stepper executes one operation at a time; the bars are actual costs, and the readouts give the amortised cost, the potential (with the credit balance for the array) and the cumulative total against the $3m$ or $2m$ bound. The array view also shows the capacity and the number of copied references.
-
-::: {.fallback}
-Array, $m=8$: actual costs $1,2,3,1,5,1,1,1$, total $15$, copies $7$, final potential $2\cdot8-8=8$, credit balance $24-15=9$. The amortised costs are $2$ for the first append and $3$ for each later append. Counter, $m=8$: flips per increment $1,2,1,3,1,2,1,4$, total $15=2\cdot8-1$; every amortised cost is $2$ and the final potential is $\operatorname{popcount}(8)=1$.
-:::
-::::
 
 ## Dynamic array {#array}
 
@@ -116,13 +197,75 @@ Counter: the flips per increment are $1,2,1,3,1,2,1,4$; the total is $15=2\cdot8
 
 The counter is the cleanest potential argument: the potential is the number of $1$ bits, and each increment changes it by exactly $1-t$, cancelling the $t$-bit carry. The amortised cost is exactly $2$, not merely bounded by $2$. The exact total $2m-\operatorname{popcount}(m)$ is derived by the same telescoping and by the bit-flip sum; the two derivations agree.
 
-The worst-case cost of one increment is $\Theta(\log m)$ for an $m$-bit counter, because a carry can propagate through every bit. The amortised cost is $2$. The gap between the two is the point of amortisation.
+[](#fig-counter) plots the cumulative flips against the line $2m$. The distance between the curve and the line is the final popcount, and the largest single step is the longest carry in the range.
+
+:::: {.diagram #fig-counter module="dsa/analysis/amortized-panels" view="counter" title="Cumulative bit flips against the 2m line" height="540"}
+The green curve is the cumulative number of bit flips after each increment; the amber dashed line is $2m$. The blue diamond marks the selected increment $k$, whose bits are shown as chips below the plot. The readouts give the total, the bound, the largest single-increment cost and the flips at $k$. The default is $m=8$, $k=8$: total $15$, bound $16$, largest step $4$.
+
+::: {.fallback}
+$m=8$, $k=8$: total $15$, $2m=16$, largest step $4$, flips at $k=4$. $m=16$, $k=16$: total $31$, bound $32$, largest step $5$, flips at $k=5$. $m=13$, $k=13$: total $23=26-3$, bound $26$, largest step $4$, flips at $k=1$.
+:::
+::::
+
+The curve stays strictly below the line for $m>0$; the gap at the right edge is $\operatorname{popcount}(m)$. At $m=8$ the gap is $1$; at $m=15$ it would be $4$, since $15=1111_2$. The bits below the plot are ordered from the most significant bit on the left; the selected increment shows exactly which bits the carry rewrote.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default $m=8$, $k=8$. | Total $15$, bound $16$, largest step $4$, flips at $k=4$. | $8=1000_2$, so one bit is already set and four flip in total. |
+| Move $m$ to 16 and $k$ to 16. | Total $31$, bound $32$, largest step $5$, flips at $k=5$. | $16=10000_2$; the carry crosses five positions. |
+| Set $m=13$, $k=13$. | Total $23$, bound $26$, largest step $4$, flips at $k=1$. | $13=1101_2$ has three 1 bits, so $26-3=23$. |
+| Compare the gap at the right edge with $\operatorname{popcount}(m)$. | At $m=8$ the gap is $1$; at $m=16$ it is $1$. | The total is exactly $2m-\operatorname{popcount}(m)$. |
+:::
 
 ## Limits of amortisation {#limits}
 
 An amortised bound does not bound the latency of an individual operation. A real-time system with a deadline per append cannot use a doubling array that occasionally copies $n$ references, even if the average is constant. The standard remedy is **deamortisation**: spread the copying over the next $n$ operations, using an auxiliary array and copying a constant number of elements per operation. The resulting structure has $O(1)$ worst-case append and $O(1)$ amortised cost, at the price of extra space and more complex invariants.
 
-Amortisation also depends on the operation mix. A bound proved for appends does not automatically cover interleaved pops, arbitrary insertions or multiple structures whose potentials interact. Each operation sequence needs its own potential or its own aggregate argument. A bound that holds for a sequence of $m$ appends can fail for a sequence that alternates appends and pops at a bad boundary, because the potential is spent and rebuilt repeatedly.
+Amortisation also depends on the operation mix. A bound proved for appends does not automatically cover interleaved pops, arbitrary insertions or multiple structures whose potentials interact. Each operation sequence needs its own potential or its own aggregate argument. [](#fig-thrash) shows the failure concretely: a shrink policy that halves the capacity when the array is half full lets an adversary alternate append and pop at the boundary, copying the whole live array on almost every operation.
+
+:::: {.diagram #fig-thrash module="dsa/analysis/amortized-panels" view="thrash" title="Append/pop thrash under a half-full shrink policy" height="560"}
+The sequence fills capacity $8$, pops to the half-full boundary, then alternates append and pop. The blue curve is cumulative actual cost; the amber dashed line is $3$ per operation, the charge that works for appends. Under shrink at half full each pair copies the live array twice; under shrink at quarter full the boundary is stable. The default is ten pairs, half-full shrinking: $32$ operations, total $109$ against $96$.
+
+::: {.fallback}
+Half-full shrink, ten pairs: $32$ operations, total $109$, reference $96$, largest amortised step $6$, bound exceeded. Quarter-full shrink, ten pairs: $32$ operations, total $25$, reference $96$, largest amortised step $3$, within bound.
+:::
+::::
+
+The blue curve grows in jumps at the pops that shrink the capacity; the slope between jumps is the ordinary append cost. The quarter-full policy moves the boundary far enough from the full mark that the next append does not immediately resize, so the cumulative curve stays far below the reference. The largest amortised step readout is the sharper test: $6>3$ under the naive policy, while the quarter-full policy never exceeds $3$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default half-full run. | $32$ operations, total $109$, reference $96$, largest step $6$, verdict *bound exceeded*. | Each pop at size $4$ copies four references, and the next append copies them again. |
+| Switch to shrink at quarter full. | Total $25$, reference $96$, largest step $3$, verdict within bound. | The size-$4$ state is no longer at the shrink threshold. |
+| Return to half full and set pairs to 0. | $12$ operations, total $19$; the largest step is still $6$. | The initial pop to size $4$ already triggers one half-full shrink. |
+| Compare with [](#fig-amortised)'s credit balance. | The append-only credit argument does not cover the popped sequence. | The bound was proved for appends; the mixed sequence needs its own potential. |
+:::
+
+::: {.pitfall}
+**Amortised is not worst-case.** A doubling append can cost $\Theta(n)$ even though the amortised cost is constant. A latency-sensitive system needs a deamortised structure or a bounded-work operation.
+:::
+
+::: {.pitfall}
+**Adversarial operation mixes.** A bound for $m$ appends does not cover alternating appends and pops. The potential is spent by a pop and rebuilt by the next append, and the sequence can force repeated copying, as [](#fig-thrash) shows.
+:::
+
+::: {.pitfall}
+**Forgetting the initial potential.** The first append of the doubling array has amortised cost $2$, not $3$, because the potential starts at $0$ and the empty copy costs nothing. A sum that charges $3$ for the first operation is an upper bound, not an exact total.
+:::
+
+::: {.pitfall}
+**Confusing average and amortised.** Average-case analysis needs a probability distribution over inputs; amortised analysis is a worst-case sequence bound. A hash table's average lookup and a dynamic array's amortised append are different kinds of claim.
+:::
+
+::: {.pitfall}
+**Assuming the counter bound is exactly $2m$.** The exact total is $2m-\operatorname{popcount}(m)$, which is less than $2m$ for every $m>0$. The difference matters when the bound is used in a tight constant-factor argument.
+:::
+
+::: {.pitfall}
+**Multiple structures with coupled potentials.** A potential defined for one structure may not bound a sequence that also touches another structure sharing storage or reference counts. Each combined state needs its own potential.
+:::
 
 ## Implementation {#implementation}
 
@@ -232,32 +375,6 @@ for m in range(1, 33):
     assert a.total == expected
 ```
 
-## Failure modes and edge cases {#edge-cases}
-
-::: {.pitfall}
-**Amortised is not worst-case.** A doubling append can cost $\Theta(n)$ even though the amortised cost is constant. A latency-sensitive system needs a deamortised structure or a bounded-work operation.
-:::
-
-::: {.pitfall}
-**Adversarial operation mixes.** A bound for $m$ appends does not cover alternating appends and pops. The potential is spent by a pop and rebuilt by the next append, and the sequence can force repeated copying.
-:::
-
-::: {.pitfall}
-**Forgetting the initial potential.** The first append of the doubling array has amortised cost $2$, not $3$, because the potential starts at $0$ and the empty copy costs nothing. A sum that charges $3$ for the first operation is an upper bound, not an exact total.
-:::
-
-::: {.pitfall}
-**Confusing average and amortised.** Average-case analysis needs a probability distribution over inputs; amortised analysis is a worst-case sequence bound. A hash table's average lookup and a dynamic array's amortised append are different kinds of claim.
-:::
-
-::: {.pitfall}
-**Assuming the counter bound is exactly $2m$.** The exact total is $2m-\operatorname{popcount}(m)$, which is less than $2m$ for every $m>0$. The difference matters when the bound is used in a tight constant-factor argument.
-:::
-
-::: {.pitfall}
-**Multiple structures with coupled potentials.** A potential defined for one structure may not bound a sequence that also touches another structure sharing storage or reference counts. Each combined state needs its own potential.
-:::
-
 ## Practice {#practice}
 
 **Problem 1 — Aggregate array.** Give the exact total cost of $m=9$ appends to an empty doubling array and the amortised cost.
@@ -294,8 +411,10 @@ The bound constrains the sum over a sequence, so one append may copy all $n$ ele
 | Accounting | Charge $3$ per append, $2$ per increment; credit balance never negative. |
 | Potential array | $\Phi=2s-c\ge0$; no-resize append costs $1+2=3$ amortised; resize also $3$; first append $2$. |
 | Potential counter | $\Phi=\operatorname{popcount}$; each increment has amortised cost exactly $2$. |
+| Three books | Aggregate, accounting and potential all derive the same actual total. |
 | Exact totals | Array: $m+2^{\lceil\log_2 m\rceil}-1$; counter: $2m-\operatorname{popcount}(m)$. |
 | Limits | No per-operation latency bound; deamortise for real-time; operation mix matters. |
+| Thrash | Half-full shrink with alternating append/pop exceeds $3$ per operation; quarter-full does not. |
 
 ::: {.quiz title="Check: aggregate"}
 ```json
@@ -350,7 +469,8 @@ The bound constrains the sum over a sequence, so one append may copy all $n$ ele
     {"front": "Potential for the doubling array?", "back": "Φ = 2·size − capacity, non-negative; an append costs 2 or 3 amortised."},
     {"front": "Potential for the binary counter?", "back": "Φ = number of 1 bits; every increment costs exactly 2 amortised."},
     {"front": "Why is amortised not enough for real time?", "back": "It bounds the sum, not each operation; a single append can still copy Θ(n) elements."},
-    {"front": "What is deamortisation?", "back": "Spreading a large operation over several later operations to give a per-operation worst-case bound."}
+    {"front": "What is deamortisation?", "back": "Spreading a large operation over several later operations to give a per-operation worst-case bound."},
+    {"front": "Why does half-full shrinking thrash?", "back": "A pop at the half-full boundary shrinks, and the next append immediately grows and copies again."}
   ]
 }
 ```

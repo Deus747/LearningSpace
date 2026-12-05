@@ -10,6 +10,7 @@
 
   Lab.diagram.define('dsa/analysis/recursion-tree', {
     requires: ['plots', 'ui', 'dsa-analysis'],
+    styles: ['dsa/analysis/analysis-panels'],
     mount: function (host) {
       const A = Lab.dsa.analysis;
       const el = Lab.el;
@@ -51,7 +52,7 @@
         el('div', {class: 'ui-controls'},
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-tree-preset', text: 'Recurrence'}), presetSelect),
           levelSlider.root),
-        el('div', {class: 'lab-grid'}, caseRead.root, pRead.root, totalRead.root, levelRead.root),
+        el('div', {class: 'dsa-analysis-readouts'}, caseRead.root, pRead.root, totalRead.root, levelRead.root),
         plotHost,
         tableHost,
         stepHost,
@@ -65,12 +66,13 @@
       function rebuild() {
         const n = Math.pow(spec.b, state.level);
         trace = A.masterLevels(spec.a, spec.b, spec.q, spec.logPower, n);
-        if (!plot) plot = new Lab.BarChart(plotHost, {height: 280});
+        if (!plot) plot = new Lab.BarChart(plotHost, {height: 190});
         plot.update({
           categories: trace.levels.map(function (level) { return 'L' + level.level + ' (n=' + level.size + ')'; }),
           values: trace.levels.map(function (level) { return level.cost; }),
           tones: trace.levels.map(function (level) { return level.level === state.level - 1 ? 'active' : 'candidate'; }),
           valueDigits: 2,
+          legend: [],
           caption: 'Each bar is the total cost at one depth: nodes × cost per node.'
         });
         const rows = trace.levels.map(function (level) {
@@ -83,7 +85,7 @@
             el('td', {text: Lab.fmt(level.cumulative, 3)}));
         });
         tableHost.replaceChildren(
-          el('table', null,
+          el('table', {class: 'dsa-analysis-table'},
             el('thead', null, el('tr', null,
               el('th', {text: 'level'}), el('th', {text: 'nodes aⁱ'}), el('th', {text: 'size n/bⁱ'}),
               el('th', {text: 'cost per node'}), el('th', {text: 'level cost'}), el('th', {text: 'cumulative'}))),
@@ -107,6 +109,7 @@
           values: trace.levels.map(function (level) { return level.cost; }),
           tones: trace.levels.map(function (level) { return level.level === frame.level ? 'active' : 'candidate'; }),
           valueDigits: 2,
+          legend: [],
           caption: 'Level ' + frame.level + ': ' + frame.nodes + ' node(s) × ' + Lab.fmt(frame.perNode, 3) + ' = ' + Lab.fmt(frame.cost, 2) + '; cumulative ' + Lab.fmt(frame.cumulative, 2) + '.'
         });
       }

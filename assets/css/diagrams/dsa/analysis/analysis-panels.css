@@ -1,0 +1,116 @@
+/* Shared layout for the DSA analysis figure panels (owner: analysis rework). */
+.dsa-analysis-readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1rem 1.25rem;
+  margin: 0.75rem 0;
+}
+.dsa-analysis-readouts .lab-readout-value { font-variant-numeric: tabular-nums; }
+
+.dsa-analysis-cases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+.dsa-analysis-case {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 10px;
+  background: var(--lab-surface);
+}
+.dsa-analysis-case-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  color: var(--lab-muted);
+}
+.dsa-analysis-case-expression {
+  margin: 0 0 0.5rem;
+  font-family: monospace;
+  font-size: 0.9rem;
+  color: var(--lab-fg);
+}
+.dsa-analysis-case-readouts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+.dsa-analysis-case-readouts .lab-readout-value { font-size: 1.1rem; }
+
+.dsa-analysis-ledgers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+.dsa-analysis-ledger {
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 10px;
+  background: var(--lab-surface);
+}
+.dsa-analysis-ledger h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lab-muted);
+}
+.dsa-analysis-ledger-formula {
+  margin: 0 0 0.6rem;
+  font-family: monospace;
+  font-size: 0.86rem;
+  color: var(--lab-muted);
+}
+.dsa-analysis-ledger-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.2rem 0;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--lab-border);
+}
+.dsa-analysis-ledger-line span:last-child { font-family: monospace; }
+.dsa-analysis-ledger-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin-top: 0.55rem;
+  font-weight: 650;
+}
+.dsa-analysis-ledger-total strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.dsa-analysis-ledger-note {
+  margin: 0.55rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--lab-muted);
+}
+.dsa-analysis-verdict { font-weight: 650; }
+.dsa-analysis-verdict.is-bad { color: var(--lab-error); }
+.dsa-analysis-verdict.is-good { color: var(--lab-success); }
+
+.dsa-analysis-table { border-collapse: separate; border-spacing: 0.6rem 0; }
+.dsa-analysis-table th, .dsa-analysis-table td { padding: 0.25rem 0.5rem; white-space: nowrap; }
+
+.dsa-analysis-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .dsa-analysis-cases,
+  .dsa-analysis-ledgers {
+    grid-template-columns: repeat(3, minmax(15rem, 1fr));
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+    overscroll-behavior-x: contain;
+  }
+  .dsa-analysis-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+}

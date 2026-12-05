@@ -1,0 +1,5 @@
+.dsa-ref-graph { min-height: 310px; }
+.dsa-ref-pairs { border-collapse: collapse; width: 100%; margin-top: 0.25rem; }
+.dsa-ref-pairs th, .dsa-ref-pairs td { padding: 0.35rem 0.55rem; border-bottom: 1px solid var(--lab-line); text-align: left; }
+.dsa-ref-pairs th { font-size: 0.68rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-ref-pairs td:first-child { white-space: nowrap; }

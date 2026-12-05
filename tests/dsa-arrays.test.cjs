@@ -95,3 +95,29 @@ test('the input parser rejects malformed and out-of-range values without throwin
   assert.equal(A.parseIntList('100', {max: 99}).ok, false);
   assert.match(A.parseIntList('1, x').error, /not an integer/);
 });
+
+test('[[0]*3]*3 shares one row while a comprehension builds independent rows', () => {
+  const shared = A.aliasRows({mode: 'shared', rows: 3, cols: 3, mutations: [{r: 0, c: 0, value: 7}]});
+  assert.deepEqual(shared.rows, [[7, 0, 0], [7, 0, 0], [7, 0, 0]]);
+  assert.deepEqual(shared.rowIds, [0, 0, 0]);
+  assert.equal(shared.shared, true);
+  const independent = A.aliasRows({mode: 'independent', rows: 3, cols: 3, mutations: [{r: 0, c: 0, value: 7}]});
+  assert.deepEqual(independent.rows, [[7, 0, 0], [0, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(independent.rowIds, [0, 1, 2]);
+  assert.equal(independent.shared, false);
+  // Out-of-range mutations are ignored, never thrown.
+  assert.deepEqual(A.aliasRows({mode: 'independent', rows: 2, cols: 2, mutations: [{r: 3, c: 0, value: 9}]}).rows,
+    [[0, 0], [0, 0]]);
+});
+
+test('UTF-8 units count code points and bytes with exact boundaries', () => {
+  const u = A.utf8Units('a\u00e9\u6570');
+  assert.equal(u.codePoints, 3);
+  assert.equal(u.bytes, 6);
+  assert.deepEqual(u.units.map((x) => x.bytes), [[0x61], [0xc3, 0xa9], [0xe6, 0x95, 0xb0]]);
+  assert.deepEqual(u.boundaries, [0, 1, 3, 6]);
+  assert.deepEqual(A.utf8Units('').units, []);
+  assert.equal(A.utf8Units('').bytes, 0);
+  assert.deepEqual(A.utf8BytesOf(0x1f600), [0xf0, 0x9f, 0x98, 0x80]);
+  assert.equal(A.utf8Units('\u20ac').bytes, 3);
+});

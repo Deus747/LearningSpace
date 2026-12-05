@@ -1,0 +1,26 @@
+.dsa-bc-note { margin: 0; font-size: 0.88rem; color: var(--lab-ink-soft); line-height: 1.45; }
+.dsa-bc-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.dsa-bc-table th, .dsa-bc-table td { padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--lab-line); text-align: left; vertical-align: top; }
+.dsa-bc-table th { font-size: 0.66rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-bc-table tr.is-selected { background: var(--lab-surface-2); }
+.dsa-bc-table tr.is-resized { background: color-mix(in srgb, var(--lab-candidate) 10%, transparent); }
+.dsa-bc-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.dsa-bc-ring { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.35rem; }
+.dsa-bc-slot { position: relative; border: 1px solid var(--lab-line); border-radius: 6px; min-height: 4.2rem; display: grid; align-content: start; gap: 0.25rem; padding: 0.35rem; }
+.dsa-bc-slot.role-active { border-color: var(--lab-active); }
+.dsa-bc-slot.is-head { outline: 2px solid var(--lab-candidate); outline-offset: 1px; }
+.dsa-bc-slot-index { font-size: 0.64rem; color: var(--lab-ink-soft); }
+.dsa-bc-slot-value { font-family: var(--lab-mono, monospace); font-size: 0.95rem; }
+.dsa-bc-slot-tag { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--lab-candidate); }
+.dsa-bc-order { margin: 0; font-family: var(--lab-mono, monospace); font-size: 0.88rem; color: var(--lab-ink-soft); }
+.dsa-bc-verdict { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.6rem 0.7rem; border: 1px solid var(--lab-line); border-radius: 8px; font-size: 0.9rem; }
+.dsa-bc-verdict.role-success { border-color: var(--lab-success); }
+.dsa-bc-verdict.role-error { border-color: var(--lab-error); }
+.dsa-bc-verdict-glyph { font-size: 1.1rem; }
+.dsa-bc-buckets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.dsa-bc-bucket { border: 1px solid var(--lab-line); border-radius: 6px; padding: 0.5rem; min-height: 4rem; display: grid; align-content: start; gap: 0.3rem; }
+.dsa-bc-bucket.role-success { border-color: var(--lab-success); }
+.dsa-bc-bucket.role-error { border-color: var(--lab-error); }
+.dsa-bc-bucket-index { font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-bc-bucket-key { font-family: var(--lab-mono, monospace); font-size: 0.82rem; word-break: break-word; }
+@media (max-width: 720px) { .dsa-bc-ring { grid-template-columns: repeat(4, minmax(0, 1fr)); } .dsa-bc-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

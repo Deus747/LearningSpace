@@ -231,10 +231,177 @@
     return frames;
   }
 
+  function pairGridTrace(a, target) {
+    const frames = [];
+    const rows = new Set(), cols = new Set();
+    let l = 0, r = a.length - 1, comparisons = 0;
+    function push(action, message, extra) {
+      const frame = {
+        l: l, r: r, sum: l < r ? a[l] + a[r] : null, comparisons: comparisons,
+        rowsEliminated: Array.from(rows).sort(function (x, y) { return x - y; }),
+        colsEliminated: Array.from(cols).sort(function (x, y) { return x - y; }),
+        action: action, result: null, eliminated: null, message: message
+      };
+      if (extra) Object.assign(frame, extra);
+      frames.push(frame);
+    }
+    push('start', 'Sorted array ' + JSON.stringify(a) + ', target ' + target + ': the pair grid has one cell for every i < j.');
+    while (l < r) {
+      const sum = a[l] + a[r];
+      comparisons += 1;
+      if (sum === target) {
+        push('match', 'a[' + l + '] + a[' + r + '] = ' + a[l] + ' + ' + a[r] + ' = ' + target + '; the pair is found after ' + comparisons + ' comparisons.', {result: [l, r]});
+        return frames;
+      }
+      if (sum < target) {
+        const index = l, partner = r;
+        rows.add(index);
+        l += 1;
+        push('eliminate row', 'a[' + index + '] + a[' + partner + '] = ' + sum + ' < ' + target +
+          ': every j with ' + index + ' < j <= ' + partner + ' gives a[' + index + '] + a[j] <= ' + sum + ', so row ' +
+          index + ' is eliminated and l moves to ' + l + '.', {eliminated: {axis: 'row', index: index, partner: partner, sum: sum}});
+      } else {
+        const index = r, partner = l;
+        cols.add(index);
+        r -= 1;
+        push('eliminate column', 'a[' + partner + '] + a[' + index + '] = ' + sum + ' > ' + target +
+          ': every i with ' + partner + ' <= i < ' + index + ' gives a[i] + a[' + index + '] >= ' + sum + ', so column ' +
+          index + ' is eliminated and r moves to ' + r + '.', {eliminated: {axis: 'column', index: index, partner: partner, sum: sum}});
+      }
+    }
+    push('done', 'l and r met at ' + l + ' with no pair summing to ' + target + ' after ' + comparisons + ' comparisons.');
+    return frames;
+  }
+
+  function uniqueStaircase(s) {
+    const text = String(s);
+    const n = text.length;
+    const maxR = [];
+    for (let l = 0; l < n; l += 1) {
+      const seen = new Set();
+      let r = l;
+      while (r < n && !seen.has(text[r])) { seen.add(text[r]); r += 1; }
+      maxR.push(r);
+    }
+    let feasible = 0;
+    for (let l = 0; l < n; l += 1) feasible += maxR[l] - l;
+    const trace = longestUniqueTrace(text);
+    const path = trace.map(function (f) { return {l: f.l, r: f.r, best: f.best, action: f.action}; });
+    const best = longestUnique(text);
+    return {
+      text: text, n: n, maxR: maxR, feasible: feasible,
+      boundary: maxR.map(function (r, l) { return {l: l, r: r}; }),
+      path: path, best: best
+    };
+  }
+
+  function bruteWindows(a, k) {
+    const out = [];
+    let best = 0, bestRange = null;
+    for (let l = 0; l < a.length; l += 1) {
+      let sum = 0;
+      for (let r = l; r < a.length; r += 1) {
+        sum += a[r];
+        const ok = sum <= k;
+        out.push({l: l, r: r + 1, sum: sum, ok: ok});
+        if (ok && r + 1 - l > best) { best = r + 1 - l; bestRange = [l, r + 1]; }
+      }
+    }
+    return {windows: out, best: best, bestRange: bestRange};
+  }
+
+  function negativeWindowTrace(a, k) {
+    const frames = [];
+    let l = 0, sum = 0, best = 0, bestRange = null;
+    function push(r, action, message) {
+      frames.push({
+        l: l, r: r, sum: sum, best: best,
+        bestRange: bestRange ? bestRange.slice() : null,
+        action: action, message: message
+      });
+    }
+    push(0, 'start', 'Longest window with sum <= ' + k + ' in ' + JSON.stringify(a) + ': grow r, then shrink while the sum exceeds ' + k + '.');
+    for (let r = 0; r < a.length; r += 1) {
+      sum += a[r];
+      push(r + 1, 'extend', 'Add a[' + r + '] = ' + a[r] + '; window [' + l + ', ' + (r + 1) + ') sums to ' + sum + '.');
+      while (l <= r && sum > k) {
+        const removed = a[l];
+        sum -= removed;
+        l += 1;
+        push(r + 1, 'shrink', 'Sum ' + (sum + removed) + ' > ' + k + '; remove a[' + (l - 1) + '] = ' + removed +
+          ', so the window is [' + l + ', ' + (r + 1) + ') with sum ' + sum + '.');
+      }
+      if (r + 1 - l > best) {
+        best = r + 1 - l;
+        bestRange = [l, r + 1];
+        push(r + 1, 'record', 'Window [' + l + ', ' + (r + 1) + ') has length ' + best + ' and sum ' + sum + ' <= ' + k + '; new best.');
+      }
+    }
+    const brute = bruteWindows(a, k);
+    const greedy = {best: best, bestRange: bestRange ? bestRange.slice() : null};
+    push(a.length, 'done', 'Greedy reports length ' + best + ' at ' + (bestRange ? JSON.stringify(bestRange) : 'none') +
+      '; brute force finds length ' + brute.best + ' at ' + (brute.bestRange ? JSON.stringify(brute.bestRange) : 'none') + '.');
+    return {frames: frames, greedy: greedy, brute: brute};
+  }
+
+  function pointerMoves(s) {
+    const text = String(s);
+    const seen = new Set();
+    let l = 0, moves = 0, shrinks = 0;
+    for (let r = 0; r < text.length; r += 1) {
+      while (seen.has(text[r])) {
+        seen.delete(text[l]);
+        l += 1;
+        shrinks += 1;
+        moves += 1;
+      }
+      seen.add(text[r]);
+      moves += 1;
+    }
+    return {moves: moves, advances: text.length, shrinks: shrinks};
+  }
+
+  function bruteUniqueComparisons(s) {
+    const text = String(s);
+    let count = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      const seen = new Set();
+      for (let j = i; j < text.length; j += 1) {
+        count += 1;
+        if (seen.has(text[j])) break;
+        seen.add(text[j]);
+      }
+    }
+    return count;
+  }
+
+  function pointerCostSeries(nMax, options) {
+    const opt = options || {};
+    const limit = Math.max(1, Math.floor(Number(nMax) || 24));
+    const alphabet = String(opt.alphabet || 'abcd');
+    let state = (Number(opt.seed) || 5) >>> 0;
+    const next = function () {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    const moves = [], bound = [], brute = [];
+    for (let n = 1; n <= limit; n += 1) {
+      let text = '';
+      for (let i = 0; i < n; i += 1) text += alphabet[next() % alphabet.length];
+      const pm = pointerMoves(text);
+      moves.push([n, pm.moves]);
+      bound.push([n, 2 * n]);
+      brute.push([n, bruteUniqueComparisons(text)]);
+    }
+    return {moves: moves, bound: bound, brute: brute, nMax: limit};
+  }
+
   Lab.dsa = Lab.dsa || {};
   Lab.dsa.window = {
     pairSumSorted, pairSumSortedTrace, longestUnique, longestUniqueTrace,
-    minWindow, minWindowTrace, maxFixedWindowSum, fixedWindowSumTrace
+    minWindow, minWindowTrace, maxFixedWindowSum, fixedWindowSumTrace,
+    pairGridTrace, uniqueStaircase, bruteWindows, negativeWindowTrace,
+    pointerMoves, bruteUniqueComparisons, pointerCostSeries
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

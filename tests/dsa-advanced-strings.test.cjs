@@ -96,3 +96,42 @@ test('Rabin–Karp verifies every hash hit and matches the oracle', () => {
     assert.deepEqual(S.rabinKarp(text, pat, {base: 3, mod: 97}), want, text + ' / ' + pat);
   }
 });
+
+test('Z-box trace, naive grid and instrumented counts agree with the definitions', () => {
+  assert.deepEqual(S.zTrace('abacaba').slice(-1)[0].z, S.zFunction('abacaba'));
+  assert.equal(S.zTrace('aaaa').slice(-1)[0].comparisons, 3);
+  assert.equal(S.zTrace('abacaba').slice(-1)[0].comparisons, 8);
+  assert.deepEqual(S.zSearchCount('ababacababaca', 'ababaca').matches, [0, 6]);
+  const naive = S.naiveTrace('aaaaaab', 'aaab');
+  assert.deepEqual(naive.slice(-1)[0].matches, [3]);
+  assert.equal(naive.slice(-1)[0].comparisons, 16);
+  assert.equal(naive[0].i, 0);
+  assert.equal(naive[3].action, 'match');
+  assert.deepEqual(S.kmpSearchCount('aaaaaab', 'aaab'), {matches: [3], comparisons: 10});
+  assert.deepEqual(S.kmpSearchCount('ababacababaca', 'ababaca'), {matches: [0, 6], comparisons: 13});
+});
+
+test('adversarial cost series is exact and KMP stays under the 2n+m bound', () => {
+  assert.deepEqual(S.adversarialCost(64, 4), {n: 64, m: 4, naive: 244, kmp: 125, z: 131, bound: 132});
+  assert.deepEqual(S.adversarialCost(8, 4), {n: 8, m: 4, naive: 20, kmp: 13, z: 19, bound: 20});
+  for (const n of [8, 16, 32, 64]) {
+    for (const m of [2, 4, 8, 16]) {
+      if (m > n) continue;
+      const c = S.adversarialCost(n, m);
+      assert.ok(c.kmp <= c.bound, n + '/' + m);
+      assert.ok(c.z <= c.bound + 2, n + '/' + m);
+      assert.equal(c.naive, m * (n - m + 1));
+      assert.equal(c.kmp, S.kmpSearchCount('a'.repeat(n), 'a'.repeat(m - 1) + 'b').comparisons);
+    }
+  }
+});
+
+test('a small modulus produces a verified false hit in the rolling-hash trace', () => {
+  const trace = S.rabinKarpTrace('3197', '100', {base: 10, mod: 97});
+  const falseHit = trace.filter((f) => f.action === 'false-hit');
+  assert.equal(falseHit.length, 1);
+  assert.equal(falseHit[0].i, 1);
+  assert.equal(falseHit[0].hash, 3);
+  assert.deepEqual(trace.slice(-1)[0].matches, []);
+  assert.deepEqual(S.rabinKarp('3197', '100', {base: 10, mod: 97}), []);
+});

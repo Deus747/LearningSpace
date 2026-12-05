@@ -18,6 +18,27 @@ An **iterable** is an object whose type defines `__iter__`, or an object whose t
 An iterator has three observable states. **Fresh**: no value has been produced. **Running**: at least one value has been produced and the iterator has not signalled exhaustion. **Exhausted**: `StopIteration` has been raised. The transition on `next` is: fresh $\to$ running with the first value, running $\to$ running with the next value, and running $\to$ exhausted with `StopIteration`. The exhausted state is absorbing: every later `next` raises `StopIteration` again. For an empty iterator the first `next` goes directly from fresh to exhausted.
 :::
 
+The state machine is observable through the protocol calls. [](#fig-iterator) runs `iter` and repeated `next` calls on a fixed list of values, drawing the current element, the consumed prefix and the exhaustion event.
+
+:::: {.diagram #fig-iterator module="dsa/python-foundations/iterator-protocol" title="Iterator state across repeated next() calls" height="520"}
+The values are a fixed preset or an edited list of at most eight integers. Each step is one `next` call; the current element is marked `▶`, consumed elements `✓`, and the exhausted frame adds the `StopIteration` marker. The readouts track the call count, the state and the number of elements remaining. The initial state is fresh with `[10, 20, 30]`.
+
+::: {.fallback}
+Default values `[10, 20, 30]`: `iter(values)` is fresh; `next` returns `10`, then `20`, then `30`; the fourth call raises `StopIteration`. At that point the call count is `4`, the state is `exhausted`, and the remaining count is `0`. For the empty preset, the first `next` already raises `StopIteration`.
+:::
+::::
+
+Reading the figure, the marker moves right by one element per call, and the remaining count is the distance from the marker to the end. The exhausted frame is absorbing: the fourth and every later call stays in the same state, which is the last clause of [](#def-iterator-state). The call counter includes the failing call, so for three values it reads `4` at exhaustion.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `[10, 20, 30]` and press Next once | Returned `10`; state `running`; remaining `2` | The first `next` moves from fresh to running |
+| Press Next twice more | Returned `20`, then `30`; remaining `0`; state still `running` | Producing the last value does not set the exhausted state |
+| Press Next once more | The step shows `StopIteration`; state `exhausted`; remaining `0` | Exhaustion is signalled by the call that finds no next value |
+| Select the empty preset | The first `next` already reports `StopIteration` | For an empty iterator, fresh goes directly to exhausted |
+:::
+
 ::: {.example #ex-iterator-trace title="Exact trace of three next calls"}
 For `values = [10, 20]` and `it = iter(values)`, the state and result of each call are:
 
@@ -51,19 +72,11 @@ while True:
 up to the handling of `break`, `continue` and the loop's `else` clause.
 
 ::: {.proof}
-The `for` statement evaluates `iter(x)` once, then calls `next` before each iteration. `StopIteration` terminates the loop; any other exception propagates. The bytecode for the loop is the same protocol expressed with `FOR_ITER`, which calls the iterator's `__next__` and jumps to the loop exit on `StopIteration`. An iterator's `__iter__` returns `self` by the definition of iterator, so `iter(it) is it`. The exhausted state is absorbing because `__next__` has no transition out of it: a conforming implementation raises again.
+The `for` statement evaluates `iter(x)` once, then calls `next` before each iteration. `StopIteration` terminates the loop; any other exception propagates. The bytecode for the loop is the same protocol expressed with `FOR_ITER`, which calls the iterator's `__next__` and jumps to the loop exit on `StopIteration`. An iterator's `__iter__` returns `self` by the definition of iterator, so `iter(it) is it`. The exhausted state is absorbing because `__next__` has no transition out of it: a conforming implementation raises again, and [](#fig-iterator) shows the same state repeated after the failing call.
 :::
 :::
 
 A generator is an iterator, and a generator function is a function whose body contains `yield`; calling it does not execute the body. The generator object implements `__iter__` and `__next__`, so it can be used anywhere an iterator is expected. A list is iterable but not an iterator: `iter(list)` returns a new list iterator each time, and the list itself has no `__next__`.
-
-:::: {.diagram #fig-iterator module="dsa/python-foundations/iterator-protocol" title="Iterator state across repeated next() calls" height="520"}
-The values are a fixed preset or an edited list of at most eight integers. Each step is one `next` call; the current element is marked `▶`, consumed elements `✓`, and the exhausted frame adds the `StopIteration` marker. The readouts track the call count, the state and the number of elements remaining.
-
-::: {.fallback}
-Default values `[10, 20, 30]`: `iter(values)` is fresh; `next` returns `10`, then `20`, then `30`; the fourth call raises `StopIteration`. At that point the call count is `4`, the state is `exhausted`, and the remaining count is `0`. For the empty preset, the first `next` already raises `StopIteration`.
-:::
-::::
 
 ## The protocol laws {#laws}
 
@@ -73,8 +86,28 @@ The laws are small but they rule out several common implementations. An object t
 An iterator has one position. Consuming it in one loop leaves it exhausted for every later loop. An iterable such as a list can produce a fresh iterator on each `iter` call, which is why a list can be traversed repeatedly while a generator cannot.
 
 ::: {.proof}
-The iterator's state is stored in the object (or in the generator frame). `next` advances that state; `iter(it)` returns the same object by [](#thm-iter-laws), so a second loop starts from the current state, not from the beginning. A list's `__iter__` allocates a new iterator each time, so its position is per-iterator and the list itself is unchanged.
+The iterator's state is stored in the object (or in the generator frame). `next` advances that state; `iter(it)` returns the same object by [](#thm-iter-laws), so a second loop starts from the current state, not from the beginning; [](#fig-exhaust) draws the second consumer receiving an empty sequence. A list's `__iter__` allocates a new iterator each time, so its position is per-iterator and the list itself is unchanged.
 :::
+:::
+
+Single-pass behaviour is visible when two consumers share one iterator. [](#fig-exhaust) gives the same iterator to `sum`, then to `list`; the second consumer sees the exhausted state.
+
+:::: {.diagram #fig-exhaust module="dsa/python-foundations/iterators-panels" view="exhaust" title="One iterator consumed by two successive consumers" height="420"}
+The iterator card shows how many values remain and whether the state is `fresh`, `running` or `exhausted`; the readouts give the state and the consumer's result. The initial state is the exhausted iterator after `sum`; Reset returns to the fresh iterator. Two consumers are labelled by the call that consumes them.
+
+::: {.fallback}
+Fresh iterator over `[1, 2, 3]`: `sum(it)` returns `6` and leaves `0` values. `list(it)` then returns `[]` because the iterator is exhausted. A new `iter([1, 2, 3])` returns a fresh iterator whose `list` is `[1, 2, 3]`.
+:::
+::::
+
+Reading the figure, the remaining counter reaches zero at the first consumer and stays zero for the second; the state chip changes from `running` to `exhausted` and does not change again. The final row shows that the iterable, not the iterator, is reusable: calling `iter` again creates a new position. This is the distinction in [](#prop-single-pass).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to `sum(it)` | Result `6`; state `exhausted`; remaining `0` | The consumer calls `next` until `StopIteration` |
+| Step to `list(it)` | Result `[]`; state stays `exhausted` | The exhausted state is absorbing |
+| Step to `iter([1, 2, 3]) again` | Result `[1, 2, 3]`; remaining `3` | A new iterator over the same list starts at the beginning |
 :::
 
 ## Generators {#generators}
@@ -87,11 +120,32 @@ A **generator function** is a function whose body contains `yield`. Calling it r
 A generator is equivalent to a state machine whose state is (instruction pointer, local bindings, evaluation stack). A `yield` transition returns the yielded object and leaves the state otherwise unchanged; the next `next` call resumes from the instruction after the yield with the same locals. The sequence of yielded values is the sequence the equivalent eager function would produce, and the generator raises `StopIteration` exactly when the body returns.
 
 ::: {.proof}
-By induction on the number of suspensions. At creation the frame is at the first instruction and no body statement has run. A resume executes statements until a `yield`; the yield records the return value and the current instruction pointer and locals, then returns to the caller. The next resume starts at the recorded pointer with the recorded locals, so execution continues exactly where it stopped. When the body reaches a `return` or falls off the end, the generator raises `StopIteration`, optionally carrying the return value. The eager function executes the same statements in the same order, so the yielded sequence and the final result agree.
+By induction on the number of suspensions. At creation the frame is at the first instruction and no body statement has run. A resume executes statements until a `yield`; the yield records the return value and the current instruction pointer and locals, then returns to the caller. The next resume starts at the recorded pointer with the recorded locals, so execution continues exactly where it stopped. When the body reaches a `return` or falls off the end, the generator raises `StopIteration`, optionally carrying the return value; the preserved locals between two yields are the chips drawn in [](#fig-generator). The eager function executes the same statements in the same order, so the yielded sequence and the final result agree.
 :::
 :::
 
 The state is observable through `inspect.getgeneratorstate`: `GEN_CREATED`, `GEN_RUNNING`, `GEN_SUSPENDED`, `GEN_CLOSED`. The `send` method resumes with a value that becomes the result of the suspended `yield` expression; `throw` raises an exception at the suspension point; `close` raises `GeneratorExit` there. These are the same state machine with an input channel at the yield.
+
+Delegation adds a frame to the generator stack. [](#fig-yieldfrom) steps `outer`, which runs `yield from inner()` and then yields a tail value, showing which generator is running and what `outer` forwards.
+
+:::: {.diagram #fig-yieldfrom module="dsa/python-foundations/iterators-panels" view="yieldfrom" title="yield from delegating to an inner generator and resuming the outer one" height="440"}
+The top line is the value yielded by `outer`; the stack below shows active generator frames, with the running frame blue and a suspended `yield from` frame purple. The initial state is the second delegation step, where `inner` yields `2` through `outer`.
+
+::: {.fallback}
+The sequence of values from `outer` is `1`, `2`, `3`, then `StopIteration`. While `1` and `2` are yielded the stack is `[outer, inner]`; for `3` it is `[outer]`; at exhaustion it is empty.
+:::
+::::
+
+Reading the figure, a value from the inner generator appears at the top while both frames are on the stack, then the inner frame disappears and `outer` yields its own value. The stack depth is the call chain, but the generator frames are suspended rather than active Python calls; only the top frame runs on each `next`. Delegation ends by forwarding the inner `StopIteration` and continuing after `yield from`, which is the resumption rule in [](#thm-generator-machine).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the first delegated value | Yielded `1`; stack `[outer, inner]` | `yield from` forwards the inner generator's first value |
+| Step to the second delegated value | Yielded `2`; stack `[outer, inner]` | The inner frame stays suspended at its yield |
+| Step past the inner exhaustion | Yielded `3`; stack `[outer]` | The delegation has ended and `outer` continues with its own `yield 3` |
+| Step to the end | `StopIteration`; stack empty | `outer` returns, closing the last frame |
+:::
 
 :::: {.diagram #fig-generator module="dsa/python-foundations/generator-resume" title="A generator suspending at yield and resuming with its locals" height="600"}
 The source is `running_sum(n)`, which accumulates `1 + 2 + … + i` and yields the running total. The highlighted line is the line executing in the resumed frame; the chips show the locals that survive the suspension. The slider changes `n` from 0 to 8.
@@ -101,17 +155,71 @@ For `n = 3`, the generator is created without running; the resumptions yield `1`
 :::
 ::::
 
+Reading the figure, the local chips `i` and `total` are the state that survives each suspension; the highlighted line is the instruction pointer. The yielded value is the value of `total` at the yield, so the sequence is cumulative by construction. The final frame has no highlighted line and a `StopIteration` marker, which is the `GEN_CLOSED` state.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `n = 3` and step to the first yield | Yielded `1`; locals `i = 1`, `total = 1` | The loop has executed one addition and suspended at the yield |
+| Step once more | Yielded `3`; locals `i = 2`, `total = 3` | Resumption continues after the yield with the preserved locals |
+| Step to the end | Yielded `6`; then `StopIteration` with the frame closed | The loop ends after `i = 3` and the function returns |
+| Set `n = 0` | The first `next` raises `StopIteration`; no value is yielded | The loop body never runs, so the generator closes immediately |
+:::
+
+
 ## Laziness and memory {#laziness}
 
 ::: {.theorem #thm-lazy-memory title="Lazy pipelines use O(k) live state"}
 Consider a pipeline of $k$ generator stages, each consuming one item and yielding one item, over an input of $n$ items. At any moment the live generator state is $O(k)$: one suspended frame per stage plus the current item. A materialised pipeline that builds a list at every stage stores $\Theta(kn)$ item references at its peak. The lazy pipeline therefore trades repeated traversal for a factor of $n$ in stored items.
 
 ::: {.proof}
-Each stage's frame is suspended at its `yield` after producing one item; it holds its locals and the single item in flight. The stage upstream of it is also suspended at a yield, and the stage downstream has not requested the next item yet. By induction on the stage index, the number of live frames is $k$ and the number of live items is at most $k+1$. A materialised stage stores all $n$ outputs in a list; with $k$ such stages, the lists together hold $kn$ references, even if only the final result is consumed.
+Each stage's frame is suspended at its `yield` after producing one item; it holds its locals and the single item in flight. The stage upstream of it is also suspended at a yield, and the stage downstream has not requested the next item yet. By induction on the stage index, the number of live frames is $k$ and the number of live items is at most $k+1$. A materialised stage stores all $n$ outputs in a list; with $k$ such stages, the lists together hold $kn$ references, even if only the final result is consumed. [](#fig-lazy) plots the one-item lazy line against the growing eager list.
 :::
+:::
+The memory argument is a live-item count. [](#fig-lazy) compares the intermediate storage of a lazy pipeline with a materialised list as the source grows.
+
+:::: {.diagram #fig-lazy module="dsa/python-foundations/iterators-panels" view="lazy" title="Live intermediate items: lazy pipeline against a materialised list" height="460"}
+The green line is the one item in flight in the lazy pipeline; the red line is the `n` items stored by the eager list. Readouts give the two counts at the chosen size. The initial state is `8` source items.
+
+::: {.fallback}
+For `8` source items, the lazy intermediate holds `1` item and the eager list holds `8`. The lazy pipeline still allocates its output when the caller collects it, so the comparison is about intermediate storage, not about the final result.
+:::
+::::
+
+Reading the figure, the green line stays at one while the red line grows with the source, which is the $O(k)$ versus $\Theta(kn)$ distinction of [](#thm-lazy-memory). The one live item is the value currently between two stages; the suspended frames are constant per stage. Collecting the output into a list adds storage proportional to the number of outputs, a cost the figure does not hide.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial state | Lazy `1`, eager `8`; green line flat, red line rising | The pipeline holds one item; the eager list holds every source item |
+| Set the source count to `4` | Lazy `1`, eager `4` | The lazy count does not depend on the source length |
+| Set the source count to `1` | Lazy `1`, eager `1` | At one item the two strategies coincide |
 :::
 
+::
+
 The constant matters in practice: a generator frame is larger than a list slot, so for small $n$ a list comprehension can use less total memory than a deep generator chain. The asymptotic statement is about growth in $n$, not about a fixed overhead. A generator also pays a resumption cost per item, which is a constant per item under the word-RAM model but a larger constant than a tight C loop.
+
+Laziness is a statement about how much work happens before the first result. [](#fig-pipeline) pulls values through `map`, `filter` and `take`, one source item per step, and stops as soon as the output is complete.
+
+:::: {.diagram #fig-pipeline module="dsa/python-foundations/iterators-panels" view="pipeline" title="A pull pipeline: source, map, filter, take" height="480"}
+Four stage cards show the source value, its square, the filter decision and the output emitted so far; an arrow points downstream. The stepper advances one source pull at a time, and the readouts count pulls and output. The initial state is after the fifth pull, with output `[16, 25]`.
+
+::: {.fallback}
+Pulls `1, 2, 3, 4, 5` produce squares `1, 4, 9, 16, 25`. The filter rejects `1, 4, 9` and passes `16, 25`; `take` stops after two outputs. Source items pulled: `5`; output `[16, 25]`. Eagerly squaring the whole input would compute `6` squares.
+:::
+::::
+
+Reading the figure, the source counter reaches `5` while the output has two values; the sixth input is never requested. The filter decisions are three `reject` followed by two `pass`, so the work is proportional to the prefix needed, not to the input length. The same stages written as list comprehensions would compute all six squares before `take` could stop.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press Reset, then Next once | Source `1`, square `1`, filter `reject`; output `[]` | The first square is at most 10, so the filter drops it |
+| Step to the fourth pull | Source `4`, square `16`, filter `pass`; output `[16]` | The first value above 10 is emitted |
+| Step once more | Source `5`, square `25`, filter `pass`; output `[16, 25]`; the stepper is at its last frame | `take 2` has its two values and stops requesting |
+| Compare the source count with the input length | Pulls `5` of `6` source items; squares computed `5` | The lazy pipeline does not touch the unused suffix |
+:::
 
 ## Comprehensions and scope {#comprehensions}
 

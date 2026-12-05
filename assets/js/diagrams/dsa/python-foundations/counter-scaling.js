@@ -65,8 +65,8 @@
         const raw = values.map(function (n) { return {x: n, y: impl.count(n)}; });
         const fit = F.logLogFit(raw);
         const points = state.log
-          ? raw.map(function (p) { return {x: Math.log10(p.x), y: Math.log10(Math.max(1, p.y))}; })
-          : raw;
+          ? raw.map(function (p) { return [Math.log10(p.x), Math.log10(Math.max(1, p.y))]; })
+          : raw.map(function (p) { return [p.x, p.y]; });
         plot.update({
           series: [{name: impl.label, points: points, role: 'active', markers: true}],
           xLabel: state.log ? 'log₁₀ n' : 'n',

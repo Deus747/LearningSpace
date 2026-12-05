@@ -26,6 +26,27 @@ Without a progress measure the procedure can recurse forever. The measure need n
 
 ::: {.definition #def-call-tree title="Call tree"}
 The *call tree* of an execution has one node per procedure call, with the root for the initial call and an edge from a call to each call it makes. Its *size* is the number of calls; its *height* is the maximum recursion depth; its *branching factor* at a node is the number of recursive calls in that invocation.
+
+The call tree makes the cost visible, and it also exposes wasted work. [](#fig-fib-tree) draws the memoised Fibonacci tree for $F(6)$: the amber nodes are calls whose subproblem was already solved by an earlier branch.
+
+:::: {.diagram #fig-fib-tree module="dsa/paradigms/recursion-proof" view="fib" title="Shared subproblems in the Fibonacci call tree" height="460"}
+The memoised call tree for $F(6)$. The root is blue; amber nodes are cache hits that stop recursion; green leaves are the base cases $F(0)$ and $F(1)$. Each node's badge is its returned value; the side table counts naive calls, memo calls, hits and saved calls. The initial state is the complete memoised tree.
+
+::: {.fallback}
+The naive recursion makes 25 calls for $F(6)$; the memoised tree has 11 nodes and 4 cache hits, saving 14 calls. The naive tree expands $F(3)$ three times and $F(2)$ five times.
+:::
+::::
+
+The naive count is the call-tree size when every repeated subproblem is expanded again; the memoised count is the number of distinct subproblems plus the root. The amber nodes are not errors: they are calls that return immediately from the cache. This is the observation that motivates dynamic programming: the same value is recomputed because the recursion has no memory of earlier branches.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the side table. | Naive 25; memo 11; hits 4; saved 14. | The memo tree has one node per distinct subproblem. |
+| Find F(3) in the memo tree. | One amber F(3) node; the naive recursion would call F(3) three times. | A cache hit replaces the repeated subtree. |
+| Count amber nodes. | Four cache hits: F(4), F(3), F(2) and F(2). | A hit stops before expanding children. |
+| Compare with [](#fig-backtrack). | Backtracking explores a tree of partial solutions; memoisation prunes repeated subproblems by identity. | Both avoid work, but for different reasons. |
+:::
 :::
 
 ## Backtracking {#backtracking}
@@ -59,6 +80,28 @@ At a node of depth $d$ with a finite subtree, assume the claim for all children.
 
 Two standard instances make the soundness condition concrete. In N-Queens, a partial placement is rejected when the new queen attacks an existing queen; an attack between two placed queens persists in every completion, so the rejection is sound. In subset sum with positive numbers, a partial sum exceeding the target cannot be reduced by adding more positive numbers, so the rejection is sound. With negative numbers that prune is unsound: a larger partial sum can be brought back down.
 
+[](#fig-queens) shows the N-Queens case on a 4×4 board: queens already placed, attacked cells, and the next cell being tried.
+
+:::: {.diagram #fig-queens module="dsa/paradigms/recursion-proof" view="queens" title="4-Queens board with attacked cells and a pruned branch" height="440"}
+A 4×4 board. A green ♛ is a placed queen, a red × is a cell attacked by a placed queen, and an outlined cell is the candidate being tried at this step. The readout counts solutions and placements tried; *Jump to first solution* moves the stepper to the first complete board. The initial state is the empty board at the first attempt.
+
+::: {.fallback}
+The search makes 60 placement attempts and finds 2 solutions: columns $1,3,0,2$ and $2,0,3,1$ (one column per row). The first solution is reached after 26 placement attempts.
+:::
+::::
+
+The red × cells are the sound prune: placing a queen there would attack an existing queen, and every completion of that partial board would keep the attack. The green queens never share a row, column or diagonal. The stepper's rejected frames show the search returning (unchoose) and trying the next column, which is the template's third step.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once. | Queen at row 0, column 0; attacked cells marked ×. | The first candidate is always accepted on an empty board. |
+| Press *Next* twice more. | Row 1: column 0 rejected, column 1 rejected, column 2 tried. | Column and diagonal attacks prune before recursion. |
+| Press *Jump to first solution*. | Board columns `1, 3, 0, 2`; solutions 1. | The first complete non-attacking placement. |
+| Run to the end. | Solutions 2; attempts 60. | Both solutions are found; pruned branches are not solutions. |
+:::
+
+
 ## Sizes of the standard search trees {#counts}
 
 ::: {.theorem #thm-subset-tree title="Subset enumeration call tree"}
@@ -81,15 +124,47 @@ For N-Queens there is no closed form. The search tree has at most $\sum_{k=0}^{n
 
 ::: {.example #ex-backtrack title="Counted search on small instances"}
 For items $\{1,2,3\}$, the subset recursion makes $2^{4}-1=15$ calls: one root, two nodes at depth 1, four at depth 2, and eight leaves. For three distinct items, the permutation recursion makes $1+3+6+6=16$ calls and six leaves. For four queens, the implementation below makes 17 recursive calls, rejects 44 placements that attack an existing queen, and finds the two solutions $(1,3,0,2)$ and $(2,0,3,1)$ (column of the queen in each row). For the subset-sum instance $[3,34,4,12,5,2]$ with target 9, it makes 41 calls, prunes 9 branches whose partial sum exceeds 9, and returns the two solutions $\{3,4,2\}$ and $\{4,5\}$.
+
+The prune's effect depends on the target. [](#fig-pruning) compares three targets on the same six numbers: a tight target prunes early, while a target equal to the full sum admits no prune at all.
+
+:::: {.diagram #fig-pruning module="dsa/paradigms/recursion-proof" view="pruning" title="Subset-sum nodes visited for three targets" height="330"}
+The six numbers $3,34,4,12,5,2$. Each bar is the number of nodes visited with the sum prune; the table also gives pruned branches and solutions found. The full unpruned tree has 127 nodes. The initial state is the three completed searches.
+
+::: {.fallback}
+Target 9: 41 nodes, 9 pruned, 2 solutions. Target 30: 67 nodes, 2 pruned, 0 solutions. Target 60: 127 nodes, 0 pruned, 1 solution. The full unpruned tree has 127 nodes.
+:::
+::::
+
+A tighter target cuts more branches: 9 prunes 9, while 30 prunes only 2 and 60 prunes none because no partial sum can exceed the total $3+34+4+12+5+2=60$. The node count is the cost measure: pruning changes constants and, on favourable instances, the exponent, but it does not change the worst-case $2^{n+1}-1$ because every leaf may still be needed.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read target 9. | 41 nodes; 9 pruned; 2 solutions. | The partial sums 12, 15, 17 and 34 exceed 9 and are cut. |
+| Read target 30. | 67 nodes; 2 pruned; 0 solutions. | Only the 34 branch is cut; the rest is explored. |
+| Read target 60. | 127 nodes; 0 pruned; 1 solution. | Every partial sum is at most 60, so the prune never fires. |
+| Compare with [](#fig-backtrack). | The N-Queens prune rejects 44 placements out of 60 attempts. | Attack constraints prune far more than a loose sum bound. |
+:::
 :::
 
 :::: {.diagram #fig-backtrack module="dsa/paradigms/backtracking-tree" title="Search tree with pruned branches and solution leaves" height="760"}
 The default is four queens; switch to subset enumeration of four items. Blue is the current path, amber an include decision, green a complete solution, red a conflict that is pruned. The readout counts visited nodes, pruned branches and solutions.
 
 ::: {.fallback}
-Four queens: the drawn tree has 63 nodes and ends with 2 solutions, $(1,3,0,2)$ and $(2,0,3,1)$; the implementation's recursion makes 17 calls and rejects 44 placements. Subsets of four items: 8 leaves and the full power set.
+Four queens: the drawn tree has 63 nodes and ends with 2 solutions, $(1,3,0,2)$ and $(2,0,3,1)$; the implementation's recursion makes 17 calls and rejects 44 placements. Subsets of four items: 16 leaves and the full power set.
 :::
 ::::
+
+In the tree, the root is the empty assignment and each level fixes one row. A green leaf is a complete non-attacking board; a red node is a placement that attacks an earlier queen, so its entire subtree is absent. The subset mode shows the other extreme: every include/exclude branch is valid, so the tree is the full binary tree with $2^4=16$ leaves at depth 4 (the readout counts the 16 subset leaves, not the 8 of the four-item example above).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial 4-queens tree. | 63 nodes; 2 green solution leaves; red pruned nodes. | The attack prune removes whole subtrees. |
+| Press *Next* a few times. | Blue path grows down one branch; red nodes are skipped. | The stepper walks preorder, the order the recursion visits. |
+| Switch *Search* to subsets. | Full binary tree; leaves 16; pruned 0. | No subset branch violates a constraint. |
+| Switch size to 3 items. | Leaves 8; tree size 15. | $2^{n+1}-1=15$ for $n=3$. |
+:::
 
 ## Implementation {#implementation}
 

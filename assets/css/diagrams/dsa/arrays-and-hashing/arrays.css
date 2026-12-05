@@ -118,3 +118,189 @@
 @media (max-width: 520px) {
   .dsa-arr-cell { min-width: 2rem; min-height: 2rem; }
 }
+
+/* Shared additions for the alias, UTF-8, partition and copy-cost figures. */
+.dsa-arr-rows {
+  display: grid;
+  gap: 0.28rem;
+}
+.dsa-arr-clickable {
+  font: inherit;
+  cursor: pointer;
+}
+.dsa-arr-clickable:hover {
+  border-color: var(--lab-active);
+}
+.dsa-arr-ref {
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.4rem 0.5rem;
+  margin: 0.3rem 0;
+  border: 1px dashed var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.78rem;
+}
+.dsa-arr-ref-name {
+  font-weight: 700;
+}
+.dsa-arr-ref-rows,
+.dsa-arr-ref-value {
+  color: var(--lab-muted);
+  font-family: var(--ls-mono);
+  font-size: 0.74rem;
+}
+.dsa-arr-bytes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: flex-start;
+}
+.dsa-arr-bytegroup {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+}
+.dsa-arr-boundary {
+  min-width: 1.6rem;
+  padding: 0.1rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  text-align: center;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--lab-muted);
+}
+.dsa-arr-boundary.is-current {
+  border-color: var(--lab-candidate);
+  color: var(--lab-fg);
+  font-weight: 700;
+}
+.dsa-arr-note {
+  margin: 0.25rem 0 0;
+  color: var(--lab-muted);
+  font-size: 0.78rem;
+}
+
+/* Shared ui.css styles .lab .ui-grid .ui-cell, which outranks the role rule;
+   raise role specificity for cells drawn inside a buildGrid. */
+.lab .ui-grid .dsa-arr-cell.role-active,
+.dsa-arr-cell.role-active { border-color: var(--lab-active); background: var(--lab-active-fill); color: var(--lab-fg); }
+.lab .ui-grid .dsa-arr-cell.role-candidate,
+.dsa-arr-cell.role-candidate { border-color: var(--lab-candidate); background: var(--lab-candidate-fill); color: var(--lab-fg); }
+.lab .ui-grid .dsa-arr-cell.role-success,
+.dsa-arr-cell.role-success { border-color: var(--lab-success); background: var(--lab-success-fill); color: var(--lab-fg); }
+.lab .ui-grid .dsa-arr-cell.role-error,
+.dsa-arr-cell.role-error { border-color: var(--lab-error); background: var(--lab-error-fill); color: var(--lab-fg); }
+.lab .ui-grid .dsa-arr-cell.role-inactive,
+.dsa-arr-cell.role-inactive { border-color: var(--lab-inactive); background: var(--lab-inactive-fill); color: var(--lab-fg); }
+.lab .ui-grid .dsa-arr-cell.role-extra,
+.dsa-arr-cell.role-extra { border-color: var(--lab-extra); background: var(--lab-extra-fill); color: var(--lab-fg); }
+
+/* Readout rows: label-above-value groups need a clear gap so values never touch. */
+.dsa-arr-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.4rem 1.35rem;
+  margin: 0.35rem 0;
+}
+.dsa-arr-readouts .lab-readout {
+  margin: 0;
+}
+.dsa-arr-wide-input {
+  min-width: 16rem;
+  max-width: 100%;
+}
+
+.dsa-arr-bytegroup {
+  padding: 0.25rem 0.35rem 0.35rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+}
+
+.dsa-arr-sliderbar {
+  display: block;
+  max-width: 40rem;
+}
+
+@media (max-width: 520px) {
+  .dsa-arr-panel { padding: 0.45rem 0.5rem; }
+  .dsa-arr-stage { gap: 0.55rem; }
+  .dsa-arr-readouts { gap: 0.3rem 0.9rem; }
+  .dsa-arr-readouts .lab-readout-value { font-size: 1.5rem; }
+  .dsa-arr-cells { gap: 0.22rem; }
+}
+
+.dsa-arr-controls-tight input[type="number"] {
+  width: 4.4rem;
+}
+.dsa-arr-controls-tight .ui-check {
+  gap: 0.25rem;
+}
+
+.dsa-arr-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  min-width: max-content;
+  padding: 0.25rem 0;
+}
+.dsa-arr-bit {
+  min-width: 1.15rem;
+  width: 1.15rem;
+  min-height: 1.35rem;
+  padding: 0;
+  font-size: 0.7rem;
+  line-height: 1.35rem;
+  text-align: center;
+}
+.dsa-arr-badge {
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.dsa-arr-buckets .dsa-arr-row {
+  gap: 0.22rem;
+}
+
+.dsa-arr-buckets .dsa-arr-bucket {
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+}
+
+.dsa-arr-bit {
+  width: 0.5rem;
+  min-width: 0.5rem;
+  height: 0.95rem;
+  min-height: 0.95rem;
+  background: var(--lab-inactive-fill);
+  border: 1px solid var(--lab-border);
+  border-radius: 2px;
+}
+.dsa-arr-strip .dsa-arr-bit.role-active {
+  background: var(--lab-active);
+  border-color: var(--lab-active);
+  border-style: solid;
+}
+.dsa-arr-strip .dsa-arr-bit.role-inactive {
+  border-style: dashed;
+}
+
+.dsa-arr-wide-input {
+  width: 24rem;
+  max-width: 100%;
+}
+.dsa-arr-span {
+  grid-column: 1 / -1;
+}
+
+textarea.dsa-arr-wide-input {
+  font: inherit;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+  color: var(--lab-fg);
+  resize: vertical;
+}

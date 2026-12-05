@@ -108,7 +108,7 @@
         el('div', {class: 'dsa-arr-stage'},
           el('div', {class: 'dsa-arr-panel'}, el('h4', {text: 'Array a'}), arrayCells,
             el('h4', {text: 'Prefix sums P'}), prefixCells),
-          el('div', {class: 'dsa-arr-panel'}, el('div', {class: 'dsa-arr-row'}, answer.root, brute.root), formula)),
+          el('div', {class: 'dsa-arr-panel'}, el('div', {class: 'dsa-arr-row dsa-arr-readouts'}, answer.root, brute.root), formula)),
         stepHost, status,
         Lab.legend([
           {role: 'active', label: 'inside [l, r)', glyph: '\u25ac'},

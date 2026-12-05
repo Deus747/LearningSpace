@@ -16,7 +16,7 @@
       const state = {mode: '2d', base: 2000, stride: 4, rows: 3, cols: 4};
       const gridWrap = el('div', {class: 'dsa-arr-panel'});
       const info = el('div', {class: 'dsa-arr-panel'});
-      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
+      const errorLine = el('p', {class: 'dsa-arr-formula'});
       const formula = el('p', {class: 'dsa-arr-formula'});
       const readout = Lab.readout({label: 'Address', value: '', tone: 'active'});
       let grid = null;
@@ -49,7 +49,7 @@
         const value = Number(input.value);
         const limits = {base: [0, 1000000], stride: [1, 64], rows: [1, 6], cols: [1, 6]};
         if (input.value === '' || !Number.isInteger(value) || value < limits[key][0] || value > limits[key][1]) {
-          status.textContent = 'Enter an integer in [' + limits[key][0] + ', ' + limits[key][1] + '] for ' + key + '.';
+          errorLine.textContent = 'Enter an integer in [' + limits[key][0] + ', ' + limits[key][1] + '] for ' + key + '.';
           return;
         }
         state[key] = value;
@@ -109,7 +109,7 @@
       function rebuild() {
         const items = frames();
         if (items.length === 0) {
-          status.textContent = 'The shape must contain at least one cell.';
+          errorLine.textContent = 'The shape must contain at least one cell.';
           return;
         }
         drawGrid();
@@ -117,8 +117,7 @@
         stepper.goTo(0);
         readout.set(String(items[0].address));
         formula.textContent = '';
-        status.textContent = (state.mode === '1d' ? '1-D array with 8 cells' : state.rows + ' x ' + state.cols + ' row-major array') +
-          '; base ' + state.base + ', stride ' + state.stride + '.';
+        errorLine.textContent = '';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Layout presets'},
@@ -137,11 +136,11 @@
 
       const stepHost = el('div');
       host.append(
-        el('div', {class: 'ui-controls'}, modeSeg.root, el('label', {class: 'ui-check'}, 'Base ', baseInput),
+        el('div', {class: 'ui-controls dsa-arr-controls-tight'}, modeSeg.root, el('label', {class: 'ui-check'}, 'Base ', baseInput),
           el('label', {class: 'ui-check'}, 'Stride ', strideInput), shapeWrap, presets),
         el('div', {class: 'dsa-arr-stage'}, gridWrap, info),
+        errorLine,
         stepHost,
-        status,
         Lab.legend([
           {role: 'active', label: 'cell whose address is shown', glyph: '\u25cf'},
           {role: 'inactive', label: 'other cells (dashed)', glyph: '\u25cb'}

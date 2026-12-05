@@ -10,6 +10,7 @@
 
   Lab.diagram.define('dsa/python-foundations/scope-chain', {
     requires: ['ui', 'dsa-foundations'],
+    styles: ['dsa/python-foundations/scope-chain'],
     mount: function (host) {
       const F = Lab.dsa.foundations;
       const el = Lab.el;
@@ -31,10 +32,11 @@
       });
 
       const codeHost = el('pre', {class: 'dsa-scope-code', style: {whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '0.6rem 0'}});
-      const scopesHost = el('div', {class: 'ui-chips', style: {alignItems: 'stretch'}});
+      const scopesHost = el('div', {class: 'dsa-scope-row'});
       const stepHost = el('div');
       const resolved = Lab.readout({label: 'Resolved in', value: '—', tone: 'active'});
       const binding = Lab.readout({label: 'Binding', value: '—', tone: 'candidate'});
+      const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
 
       host.append(
         el('div', {class: 'ui-controls'},
@@ -44,6 +46,7 @@
         scopesHost,
         el('div', {class: 'lab-grid'}, resolved.root, binding.root),
         stepHost,
+        status,
         Lab.legend([
           {role: 'success', label: 'scope where the name was found', glyph: '✓'},
           {role: 'candidate', label: 'scope checked and missed', glyph: '∅'},
@@ -62,28 +65,36 @@
         nameSelect.value = current;
         codeHost.textContent = model.code.join('\n');
         stepper.setFrames(lookup.frames);
-        stepper.reset();
+        stepper.goTo(lookup.frames.length - 1);
       }
 
       function chooseName(name) {
         current = name;
         lookup = F.lookupFrames(model.id, name);
         stepper.setFrames(lookup.frames);
-        stepper.reset();
+        stepper.goTo(lookup.frames.length - 1);
       }
 
       function render(frame) {
-        scopesHost.replaceChildren.apply(scopesHost, model.scopes.map(function (scope) {
+        const order = model.lookupOrder;
+        const byId = {};
+        model.scopes.forEach(function (scope) { byId[scope.id] = scope; });
+        const currentIndex = order.indexOf(frame.scopeId);
+        scopesHost.replaceChildren.apply(scopesHost, order.map(function (scopeId, index) {
+          const scope = byId[scopeId];
           const here = frame.scopeId === scope.id;
           let role = 'inactive';
           let glyph = '·';
           if (here) {
             role = frame.present ? 'success' : 'candidate';
             glyph = frame.present ? '✓' : '∅';
+          } else if (index < currentIndex) {
+            role = 'candidate';
+            glyph = '∅';
           }
           const card = el('div', {
-            class: 'ui-chip role-' + role,
-            style: {display: 'inline-block', minWidth: '9.5rem', padding: '0.55rem 0.7rem', verticalAlign: 'top'}
+            class: 'dsa-scope-card role-' + role,
+            dataset: {order: String(index + 1)}
           },
             el('strong', {text: glyph + ' ' + scope.label}),
             el('div', {style: {fontSize: '0.78rem', marginTop: '0.25rem'}},
@@ -99,6 +110,7 @@
         }));
         resolved.set(frame.present ? frame.label : 'not found', frame.present ? 'success' : 'candidate');
         binding.set(frame.present ? frame.binding.kind : '—', frame.present ? 'candidate' : 'inactive');
+        status.textContent = frame.message;
       }
 
       const stepper = Lab.Stepper(stepHost, {

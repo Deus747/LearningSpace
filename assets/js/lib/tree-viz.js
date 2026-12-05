@@ -234,7 +234,11 @@
     };
     if (typeof ResizeObserver === 'function') {
       try {
-        instance._resizeObserver = new ResizeObserver(instance._resizeHandler);
+        // Redraw on the next frame: a synchronous redraw inside the callback resizes the observed box and triggers the browser's "ResizeObserver loop" error.
+        instance._resizeObserver = new ResizeObserver(function () {
+          if (instance._resizeFrame) return;
+          instance._resizeFrame = requestAnimationFrame(function () { instance._resizeFrame = 0; instance._resizeHandler(); });
+        });
         instance._resizeObserver.observe(instance.root || container);
       } catch (err) {
         instance._resizeObserver = null;

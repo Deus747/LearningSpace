@@ -107,3 +107,32 @@ test('a decision path is consistent with the leaf order', () => {
 test('an unknown sort name is rejected', () => {
   assert.throws(() => S.trace('bogus', [1, 2]), RangeError);
 });
+
+test('counts equal the final frame and sorts agree with the oracle', () => {
+  const a = [5, 2, 9, 1, 5, 6, 3, 8];
+  for (const kind of Lab.dsa.sorts.KINDS.map((k) => k.id)) {
+    const frames = Lab.dsa.sorts.trace(kind, a);
+    const last = frames[frames.length - 1];
+    assert.deepEqual(Lab.dsa.sorts.counts(kind, a), {comparisons: last.comparisons, moves: last.moves});
+    assert.deepEqual(last.array, a.slice().sort((x, y) => x - y), kind);
+    assert.equal(last.done, true);
+  }
+  assert.equal(Lab.dsa.sorts.counts('insertion', a).comparisons, 16);
+  assert.equal(Lab.dsa.sorts.counts('merge', a).comparisons, 17);
+});
+
+test('stability demo: insertion preserves ties, selection reverses them', () => {
+  const demo = Lab.dsa.sorts.stabilityDemo([
+    {key: 2, payload: 'a'}, {key: 2, payload: 'b'}, {key: 1, payload: 'c'}
+  ]);
+  assert.deepEqual(demo.insertion.map((r) => r.payload).join(''), 'cab');
+  assert.deepEqual(demo.selection.map((r) => r.payload).join(''), 'cba');
+  assert.equal(demo.insertionStable, true);
+  assert.equal(demo.selectionStable, false);
+  const four = Lab.dsa.sorts.stabilityDemo([
+    {key: 2, payload: 'a'}, {key: 1, payload: 'b'}, {key: 2, payload: 'c'}, {key: 1, payload: 'd'}
+  ]);
+  assert.equal(four.insertion.map((r) => r.payload).join(''), 'bdac');
+  assert.equal(four.selection.map((r) => r.payload).join(''), 'bdca');
+  assert.equal(four.insertionStable, true);
+});

@@ -6,14 +6,34 @@ toc: true
 toc-depth: 2
 ---
 
-An array stores $n$ elements of fixed size $s$ in one contiguous block starting at address $b$. That single constraint produces the defining cost of the structure: element $i$ is at $b+is$, so indexing is a constant-time arithmetic operation, while inserting or deleting in the middle moves every element after the gap. This page derives the address formulae for one and two dimensions, the copy costs of Python strings and lists, and the correctness of four in-place procedures (reversal, rotation by three reversals, Lomuto partition, sorted deduplication). The cost model is the word-RAM: arithmetic on $O(1)$-word values and one array access cost $O(1)$, and the space charged is the number of elements stored. Familiarity with loops and loop invariants is assumed; the invariant technique is developed in [Asymptotic Notation and Cost Models](../analysis/asymptotic-notation.qmd).
+An array stores $n$ elements of fixed size $s$ in one contiguous block starting at address $b$. That single constraint produces the defining cost of the structure: element $i$ is at $b+is$, so indexing is a constant-time arithmetic operation, while inserting or deleting in the middle moves every element after the gap. The page derives addresses in one and two dimensions, the copy costs of Python strings and lists, and four in-place procedures (reversal, rotation by three reversals, Lomuto partition, sorted deduplication). The model is the word-RAM: word arithmetic and one array access cost $O(1)$, and space is counted in stored elements. Loop-invariant proofs are assumed.
+
+The address formula is the whole structure, and one picture makes its consequences visible: [](#fig-layout) answers where a chosen index lives, and why a row-major traversal of a matrix walks memory in order.
+
+:::: {.diagram #fig-layout module="dsa/arrays-and-hashing/array-layout" title="Address arithmetic for 1-D and row-major 2-D arrays" height="520"}
+The default is a $3\times4$ row-major array, base $2000$, stride $4$; each cell shows its index and address, and blue marks the active cell whose arithmetic is printed below.
+
+::: {.fallback}
+Default 2-D state: $(0,0)\mapsto2000$, $(1,2)\mapsto2024$, $(2,3)\mapsto2044$. The 1-D preset has base $1000$, stride $8$, and index $5$ at $1000+5\cdot8=1040$.
+:::
+::::
+
+Reading the figure. In 2-D mode the printed linear index is $rC+c$, so the address is $b+(rC+c)s$; row 1 begins at $2016$, one column adds $4$ and one row adds $16$. The formula line evaluates [](#prop-rowmajor) at the active cell. In 1-D the row term vanishes: $b+is$ gives $1000,1008,\dots,1056$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| In 2-D mode with base $2000$ and stride $4$, step to cell $(1,2)$. | The address is $2024$ and the formula reads $2000+(1\cdot4+2)\cdot4$. | The offset is six cells: four for row 0, two into row 1. |
+| Set the base to $2016$. | Cell $(1,2)$ becomes $2040$; every address shifts by $16$. | The base translates the block; the offset is unchanged. |
+| Switch to 1-D, set stride $8$, and step to index $5$. | The address is $1040$; step 6 of 8 is active. | In one dimension the offset is $i$ cells, so $1000+5\cdot8$. |
+:::
 
 ## Arrays and address arithmetic {#addresses}
 
 ::: {.definition #def-array title="Static and dynamic array"}
-A **static array** of length $n$ over a set $E$ is a function $a:\{0,\dots,n-1\}\to E$ stored in memory as $n$ consecutive cells of $s$ addressable units each. If the first cell begins at address $b$, the cell for index $i$ begins at $b+is$.
+A **static array** of length $n$ over $E$ is a function $a:\{0,\dots,n-1\}\to E$ in $n$ consecutive cells of $s$ units each, the first at address $b$, so index $i$ begins at $b+is$.
 
-A **dynamic array** adds a capacity $c\ge n$: it stores the same $n$ values in a block of $c$ cells and maintains $n\le c$. The values occupy positions $0,\dots,n-1$; positions $n,\dots,c-1$ are unused. Appending writes at position $n$ when $n<c$; when $n=c$ the block must be replaced by a larger one and all $n$ values copied.
+A **dynamic array** adds a capacity $c\ge n$ and appends at position $n$ while $n<c$; when $n=c$ it copies all $n$ values into a larger block.
 :::
 
 Indices are $0$-based throughout. A range $[lo,hi)$ contains the indices $lo,lo+1,\dots,hi-1$; its length is $hi-lo$.
@@ -22,7 +42,7 @@ Indices are $0$-based throughout. A range $[lo,hi)$ contains the indices $lo,lo+
 Under the word-RAM model, reading or writing $a[i]$ for a static array takes $O(1)$ time and one memory access, for every $i\in\{0,\dots,n-1\}$. Testing whether an index is in range also takes $O(1)$.
 
 ::: {.proof title="Proof"}
-The address of $a[i]$ is the integer $b+is$. Computing it uses one multiplication and one addition on words, both $O(1)$ in the word-RAM, followed by one load or store. The bounds test is two comparisons. None of these operations depends on $n$.
+The address is $b+is$: one multiplication, one addition, one load or store, and two comparisons. None depends on $n$.
 :::
 :::
 
@@ -45,51 +65,87 @@ $$
 $$
 
 ::: {.proof title="Proof"}
-Every complete row before row $r$ occupies $C$ cells, so rows $0,\dots,r-1$ occupy $rC$ cells. Within row $r$, column $c$ is preceded by $c$ cells. The offset is therefore $rC+c$ cells, i.e. $(rC+c)s$ addressable units. [](#thm-address) then gives the cost.
+Rows $0,\dots,r-1$ occupy $rC$ cells and column $c$ adds $c$, so the offset is $rC+c$ cells, or $(rC+c)s$ units. [](#thm-address) gives the cost.
 :::
 :::
 
-The same block of $RC$ cells can be viewed with either convention, but the two conventions assign different addresses and cannot be mixed without a transpose. The choice matters for locality: row-major traversal that fixes $r$ and varies $c$ reads consecutive cells, while varying $r$ first jumps by $Cs$ units per step.
+The two conventions assign different addresses and cannot be mixed without a transpose. Row-major traversal that varies $c$ first reads consecutive cells; varying $r$ first jumps by $Cs$ units.
 
 ## Strings as sequences {#strings}
 
 ::: {.definition #def-string title="String"}
-A **string** over an alphabet $\Sigma$ is a finite sequence $x_0x_1\dots x_{n-1}$ with $x_i\in\Sigma$. Its length is $n$. A **substring** $x[l:r]$ is the sequence $x_l\dots x_{r-1}$ for $0\le l\le r\le n$; it is empty when $l=r$.
+A **string** over $\Sigma$ is a finite sequence $x_0\dots x_{n-1}$ of length $n$; a **substring** $x[l:r]$ is $x_l\dots x_{r-1}$ for $0\le l\le r\le n$.
 
 In Python, `str` is an immutable sequence of Unicode code points. Each code point is an integer in $[0,2^{21}-1]$; the UTF-8 encoding of a code point uses between $1$ and $4$ bytes. `len(s)` counts code points, not bytes, and `s.encode('utf-8')` produces the byte sequence.
+:::
+
+The two lengths answer different questions, and [](#fig-utf8) makes the difference concrete: it shows one box per code point above the one-to-four byte group that encodes it, and probes a byte offset.
+
+:::: {.diagram #fig-utf8 module="dsa/arrays-and-hashing/utf8-bytes" title="Code points against UTF-8 bytes" height="360"}
+The default string is `aé数`. The upper panel has one blue box per code point, labelled with its index and Unicode scalar value. The lower panel groups the UTF-8 bytes under the character that owns them; the amber byte is the one at the chosen offset, and the numbered strip lists every byte position at which a slice does not split a character.
+
+::: {.fallback}
+`aé数` has 3 code points and 6 UTF-8 bytes: `61`, `C3 A9`, `E6 95 B0`. Offset 2 is inside `é` (bytes 1–2), so it is not a slice boundary; offsets 0, 1, 3 and 6 are boundaries.
+:::
+::::
+
+Reading the figure. The upper boxes are what `len(s)` counts, the lower boxes what `encode` produces. Boundaries `0,1,3,6` are safe slice points; offsets $2,4,5$ fall inside a multi-byte encoding, so byte and code-point indices are not interchangeable. The ASCII preset makes both counts equal.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the default `aé数` and move the offset to `3`. | Boundary reads yes; the prefix is `aé`. | Bytes `0–2` are exactly the encodings of `a` and `é`. |
+| Move the offset to `2`. | Boundary reads no; the status names `é` and its bytes `1–2`. | `é` is `C3 A9`, so byte 2 is its second byte, not a character boundary. |
+| Select `ASCII only`. | Code points and bytes are equal, and every offset is a boundary. | Each ASCII character encodes as one byte. |
+:::
+
+The copy costs of the proposition below depend only on element counts, not on the character widths. [](#fig-copy-costs) plots the two regimes for strings built from unit parts: repeated concatenation sums the running length, while `join` allocates once.
+
+:::: {.diagram #fig-copy-costs module="dsa/arrays-and-hashing/copy-costs" title="Character copies: repeated concatenation against one join" height="420"}
+The slider chooses the number of one-character parts $n$; the vertical line marks $n$ on both curves. Amber is repeated concatenation, green is one `join`; the y-axis is linear character copies, or $\log_{10}$ copies when the checkbox is on. The readouts give the exact counts at the marker.
+
+::: {.fallback}
+At $n=40$: repeated `+=` copies $40\cdot41/2=820$ characters, `join` copies 40; the ratio is 20.5. At $n=100$ the counts are 5050 and 100.
+:::
+::::
+
+Reading the figure. The amber curve is $\sum_{j=1}^n j=n(n+1)/2$: every step copies the prefix built so far. The green line is $n$, because `join` writes each character once. At $n=100$ the counts are $5050$ and $100$, and the ratio is $(n+1)/2$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=8$. | `+=` reads 36, `join` reads 8, ratio 4.5. | $\sum_{j=1}^{8}j=36$. |
+| Turn on the log scale at $n=40$. | The green line is flat-ish and the amber curve keeps rising. | A linear function is a line of slope 1 in log-log; a quadratic has slope 2. |
+| Set $n=100$. | `+=` reads 5050, `join` 100, ratio 50.5. | $100\cdot101/2=5050$; the ratio is $(n+1)/2$. |
 :::
 
 ::: {.proposition #prop-copy title="Copy costs for sequences"}
 For a sequence of length $n$ and a slice of length $k$:
 
-1. slicing `s[l:r]` copies $k=r-l$ elements and costs $\Theta(k)$ time and space;
-2. a single concatenation `u + v` copies $\lvert u\rvert+\lvert v\rvert$ elements;
-3. building a string of total length $n$ by `s = s + part` over parts $p_1,\dots,p_m$ copies
-$$
-\sum_{j=1}^{m}\left(\sum_{i<j}\lvert p_i\rvert+\lvert p_j\rvert\right)
-$$
-characters, which is $\Theta(n^2)$ when all parts have length $1$;
-4. `sep.join(parts)` copies each character of the parts once, plus the separators, so it costs $\Theta(n)$.
+1. `s[l:r]` copies $k=r-l$ elements, in $\Theta(k)$ time and space;
+2. `u + v` copies $\lvert u\rvert+\lvert v\rvert$ elements;
+3. `s = s + part` over parts $p_1,\dots,p_m$ copies $\sum_{j=1}^{m}(\sum_{i<j}\lvert p_i\rvert+\lvert p_j\rvert)$ characters, $\Theta(n^2)$ for unit parts;
+4. `sep.join(parts)` copies each character once plus separators, $\Theta(n)$.
 
 ::: {.proof title="Derivation"}
-(1) A new object is created and $k$ references or code units are copied; no algorithm can produce an independent sequence of length $k$ in less than $\Omega(k)$ writes.
+(1) A new object is created and $k$ elements are copied; $\Omega(k)$ writes are necessary.
 
 (2) The result has $\lvert u\rvert+\lvert v\rvert$ elements and must be materialised.
 
-(3) Before step $j$ the accumulated string has length $\sum_{i<j}\lvert p_i\rvert$; concatenation copies that prefix and then $p_j$. Summing gives the formula. With $\lvert p_i\rvert=1$ the sum is $\sum_{j=1}^{m}j=m(m+1)/2=\Theta(m^2)$ and $n=m$.
+(3) Before step $j$ the accumulated string has length $\sum_{i<j}\lvert p_i\rvert$; concatenation copies that prefix and then $p_j$. Summing gives the formula. With $\lvert p_i\rvert=1$ the sum is $\sum_{j=1}^{m}j=m(m+1)/2=\Theta(m^2)$ and $n=m$. The amber curve in [](#fig-copy-costs) evaluates this sum; the green line evaluates item (4).
 
-(4) `join` computes the total length once, allocates one result, and copies every part and separator into it; each character is written once. The lower bound is $\Omega(n)$ because the result has $n$ characters.
+(4) `join` allocates one result and copies every part and separator once, so $\Theta(n)$; [](#fig-copy-costs) plots this single pass.
 :::
 :::
 
-CPython may optimise some in-place `+=` cases when the left operand has no other reference, but that is an implementation detail (the bytecode `INPLACE_ADD` for `str` still produces a new object in the general case). Code that must be portable and predictable uses `join`.
+CPython sometimes optimises `+=` when the left operand has no other reference; that is an implementation detail, so portable code uses `join`.
 
 ## In-place transforms {#in-place}
 
-An algorithm is **in-place** when it uses $O(1)$ auxiliary words beyond the input array (a constant number of indices and temporaries); it may permute the input but may not allocate a second array of size $\Theta(n)$. The following routines are in-place.
+An algorithm is **in-place** when it uses $O(1)$ auxiliary words and may permute but not copy the input. The following routines are in-place.
 
 ::: {.lemma #lem-reverse title="Range reversal"}
-`reverse(a, lo, hi)` swaps $a[lo]$ with $a[hi-1]$, $a[lo+1]$ with $a[hi-2]$, and so on. It terminates after $\lfloor (hi-lo)/2\rfloor$ swaps and reverses the order of $a[lo:hi]$ while leaving every other position unchanged.
+`reverse(a, lo, hi)` swaps $a[lo]$ with $a[hi-1]$, then inward. It uses $\lfloor(hi-lo)/2\rfloor$ swaps, reverses $a[lo:hi]$, and leaves other positions unchanged.
 
 ::: {.proof title="Proof by loop invariant"}
 Let $i$ start at $lo$ and $j$ at $hi-1$. The invariant is: the segment outside $(i,j)$ has already been reversed, i.e. for every $t$ with $lo\le t<i$, $a[t]$ holds its original partner $a[hi-1-(t-lo)]$, and symmetrically at the right end; positions $i,\dots,j$ are untouched.
@@ -98,12 +154,32 @@ Let $i$ start at $lo$ and $j$ at $hi-1$. The invariant is: the segment outside $
 
 *Maintenance:* when $i<j$, swapping $a[i]$ and $a[j]$ places both at their final positions; incrementing $i$ and decrementing $j$ restores the invariant for the smaller interval.
 
-*Termination:* each iteration increases $i$ and decreases $j$, so $i\ge j$ after at most $\lceil (hi-lo)/2\rceil$ iterations. At that point every position has been paired exactly once, so the range is reversed. The number of swaps is $\lfloor(hi-lo)/2\rfloor$.
+*Termination:* each iteration increases $i$ and decrements $j$, so $i\ge j$ after at most $\lceil (hi-lo)/2\rceil$ iterations. At that point every position has been paired exactly once, so the range is reversed. The number of swaps is $\lfloor(hi-lo)/2\rfloor$. The amber pairs in [](#fig-rotate) are these swaps, applied to three consecutive ranges.
 :::
 :::
 
+The reversal lemma is the engine of the rotation. [](#fig-rotate) answers what the three passes do to a concrete array and why the swap count in the theorem is the sum of three reversal counts.
+
+:::: {.diagram #fig-rotate module="dsa/arrays-and-hashing/rotate-reversal" title="Right rotation by three reversals" height="420"}
+The default array is $(1,2,3,4,5,6,7)$ with $k=3$. Blue marks the range being reversed on the current pass, amber the pair swapped on the current step, and green the final rotation. The readouts count swaps and element moves; the formula line names the current operation.
+
+::: {.fallback}
+The default rotation produces $(5,6,7,1,2,3,4)$ in 6 swaps and 12 element moves.
+:::
+::::
+
+Reading the figure. Pass 1 reverses all seven positions, turning $AB$ into $R(B)R(A)$; the amber pair is the outermost remaining pair. Pass 2 reverses the first three, recovering $B$; pass 3 reverses the last four, recovering $A$. The green row is $BA$. Moves are twice swaps because each swap writes two elements.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step through the default array to the first done frame. | 3 swaps after pass 1; the row reads $(7,6,5,4,3,2,1)$. | $\lfloor 7/2\rfloor=3$; the middle position is untouched. |
+| Continue to the end. | 6 swaps, 12 moves, final $(5,6,7,1,2,3,4)$. | $3+1+2=6$, the formula in [](#thm-rotate). |
+| Press the preset `k = 0`. | 0 swaps; the array is unchanged and the readout stays at 0. | Two empty reversals are harmless, as the theorem claims for $k=0$. |
+:::
+
 ::: {.theorem #thm-rotate title="Rotation by three reversals"}
-Let $a$ have length $n$ and let $k\in\{0,\dots,n\}$. Write $A=a[0:n-k]$ and $B=a[n-k:n]$, so $a=AB$. Reversing $a$, then the first $k$ positions, then the last $n-k$ positions transforms $AB$ into $BA$, which is the right rotation by $k$. The procedure uses $O(1)$ extra words and
+Let $a=AB$ with $A=a[0:n-k]$ and $B=a[n-k:n]$. Reversing all, then the first $k$, then the last $n-k$ positions turns $AB$ into $BA$, the right rotation by $k$, using $O(1)$ extra words and
 $$
 \left\lfloor\frac{n}{2}\right\rfloor+\left\lfloor\frac{k}{2}\right\rfloor+\left\lfloor\frac{n-k}{2}\right\rfloor
 $$
@@ -122,8 +198,28 @@ Each reversal is [](#lem-reverse), and the swap counts add.
 
 Rotating left by $k$ is rotation right by $n-k$, so the same procedure covers both directions. A common alternative allocates a copy of one block, which costs $\Theta(\min(k,n-k))$ extra space; the reversal method trades three passes for constant space.
 
+Partition maintains two finished regions and one unread suffix. [](#fig-partition) runs the invariant one comparison at a time, so the proof below names regions that are already visible.
+
+:::: {.diagram #fig-partition module="dsa/arrays-and-hashing/partition-regions" title="Lomuto partition: small, large and unread regions" height="360"}
+The default array is $(3,1,4,1,5,9,2,6)$ with pivot $6$ at the last index. Green is $<p$ ($\prec$), amber $\ge p$ ($\succeq$), grey unread ($\cdot$), the diamond the pivot. Readouts give $i$, $j$, pivot and swaps.
+
+::: {.fallback}
+Default result: $(3,1,4,1,5,2,6,9)$ with the pivot $6$ at index $6$, after 6 swaps and 7 comparisons. The values smaller than $6$ are $3,1,4,1,5,2$.
+:::
+::::
+
+Reading the figure. The green block is $a[lo:i]$, amber is $a[i:j]$, grey is unread. A value $<p$ swaps into the green block and advances $i$; otherwise only $j$ advances. The last frame puts the pivot at $i$, with green everything $<p$ and amber everything $\ge p$; here $6$ lands at index $6$ and $9$ moves right.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step once from the start. | $1<6$ swaps with index 0, giving $(1,3,4,1,5,9,2,6)$; $i=1$, swaps 1. | The first small value joins the green block. |
+| Step to the frame where $9$ is read. | $9\ge6$ is skipped; $i$ does not move and the amber block grows. | The large region receives values in place. |
+| Select `All equal` and step to the end. | 0 swaps and 0 values smaller; the array is unchanged. | Every value equals the pivot, so none is $<p$. |
+:::
+
 ::: {.lemma #lemma-partition title="Lomuto partition"}
-Given a pivot value $p$ placed at $a[hi-1]$, the loop below partitions $a[lo:hi]$ so that every element before the returned index is $<p$, the element at the index is $p$, and every element after it is $\ge p$. It uses $O(1)$ extra words and at most $hi-lo$ comparisons.
+With pivot $p$ at $a[hi-1]$, the loop partitions $a[lo:hi]$ so that entries before the returned index are $<p$, the index holds $p$, and entries after are $\ge p$, using $O(1)$ words and at most $hi-lo$ comparisons.
 
 ```text
 i = lo
@@ -140,12 +236,12 @@ At the start of each iteration with index $j$: $a[lo:i]$ contains exactly the el
 
 *Maintenance:* if $a[j]<p$, swapping $a[i]$ and $a[j]$ puts the small element at the end of the small region; incrementing $i$ extends that region by one. If $a[j]\ge p$, it already belongs to the large region and $i$ stays. In both cases the invariant holds for $j+1$.
 
-*Termination:* after $j=hi-1$, $a[lo:i]$ is exactly the elements $<p$ and $a[i:hi-1]$ the elements $\ge p$. Swapping the pivot from $hi-1$ to $i$ places it between the two regions. The loop performs $hi-lo-1$ comparisons.
+*Termination:* after $j=hi-1$, $a[lo:i]$ is exactly the elements $<p$ and $a[i:hi-1]$ the elements $\ge p$. Swapping the pivot from $hi-1$ to $i$ places it between the two regions. The loop performs $hi-lo-1$ comparisons. The green and amber blocks in [](#fig-partition) are exactly the two regions at each step.
 :::
 :::
 
 ::: {.proposition #prop-dedup title="Sorted deduplication"}
-If $a$ is sorted, the two-index procedure below leaves the distinct values in $a[0:w]$ in sorted order and returns $w$, using $O(1)$ extra words and $n-1$ comparisons.
+If $a$ is sorted, the two-index procedure leaves the distinct values in $a[0:w]$ and returns $w$, using $O(1)$ words and $n-1$ comparisons.
 
 ```text
 if n == 0: return 0
@@ -156,7 +252,7 @@ return w
 ```
 
 ::: {.proof title="Proof by loop invariant"}
-Before iteration $r$, $a[0:w]$ holds the distinct values of $a[0:r]$ in order and $a[w-1]$ is the largest of them. Initially $r=1$ and $a[0:1]$ is the distinct prefix of $a[0:1]$. If $a[r]=a[w-1]$, the value is a duplicate of the current maximum and is skipped; otherwise sortedness gives $a[r]>a[w-1]$, so writing it at $w$ appends a new distinct value and $w$ increases. At termination $r=n$ and the prefix is the distinct set of the whole array.
+Before iteration $r$, $a[0:w]$ holds the distinct values of $a[0:r]$ in order and $a[w-1]$ is the largest of them. Initially $r=1$ and $a[0:1]$ is the distinct prefix of $a[0:1]$. If $a[r]=a[w-1]$, the value is a duplicate of the current maximum and is skipped; otherwise sortedness gives $a[r]>a[w-1]$, so writing it at $w$ appends a new distinct value and $w$ increases. At termination $r=n$ and the prefix is the distinct set of the whole array. The write index $w$ marks the boundary between the finished prefix and the unread suffix, the same two-region layout as [](#fig-partition), with equality replacing the comparison against a pivot.
 :::
 :::
 
@@ -174,21 +270,7 @@ The total is $3+1+2=6=\lfloor 7/2\rfloor+\lfloor 3/2\rfloor+\lfloor 4/2\rfloor$ 
 
 For the address examples, a 1-D array with $b=2000$ and $s=4$ has $a[5]$ at $2000+5\cdot4=2020$. A $3\times4$ row-major array with the same base and stride has $(1,2)$ at $2000+(1\cdot4+2)\cdot4=2024$ and $(2,3)$ at $2000+(2\cdot4+3)\cdot4=2044$. For strings, `len("aé数") = 3` code points while `len("aé数".encode("utf-8")) = 1+2+3 = 6` bytes.
 
-:::: {.diagram #fig-layout module="dsa/arrays-and-hashing/array-layout" title="Address arithmetic for 1-D and row-major 2-D arrays" height="520"}
-The default is a $3\times4$ row-major array with base $2000$ and stride $4$. Stepping selects each cell and prints its linear index and address; the 1-D mode uses eight consecutive cells.
-
-::: {.fallback}
-Default 2-D state: $(0,0)\mapsto2000$, $(1,2)\mapsto2024$, $(2,3)\mapsto2044$. The 1-D preset has base $1000$, stride $8$, and index $5$ at $1000+5\cdot8=1040$.
-:::
-::::
-
-:::: {.diagram #fig-rotate module="dsa/arrays-and-hashing/rotate-reversal" title="Right rotation by three reversals" height="480"}
-The default array is $(1,2,3,4,5,6,7)$ with $k=3$. Amber marks the pair swapped on the current step; blue marks the block being reversed; green is the final rotation.
-
-::: {.fallback}
-The default rotation produces $(5,6,7,1,2,3,4)$ in 6 swaps and 12 element moves.
-:::
-::::
+The figure states the arithmetic; the table states the same rotation step by step. The six swaps of [](#fig-rotate) are the third column summed, and the addresses below are cells of [](#fig-layout).
 
 ## Implementation {#implementation}
 
@@ -351,24 +433,45 @@ assert text[1] == "é"
 
 ## Failure modes and edge cases {#edge-cases}
 
+The alias defect is a property of the constructor, not of the mutation. [](#fig-alias) builds the same three-row grid both ways and lets one click write through whichever object structure was chosen.
+
+:::: {.diagram #fig-alias module="dsa/arrays-and-hashing/alias-grid" title="Shared rows against independent rows" height="380"}
+The default is `[[0] * 3] * 3` with no writes. Clicking a cell writes the next integer at that position and redraws every row; the reference panel lists each distinct inner-list object and the rows that point at it. Blue cells are clickable; the cells affected by the last write are amber (all three rows in shared mode, one cell otherwise).
+
+::: {.fallback}
+In shared mode, one click on row 0, column 0 with value 7 produces `[[7,0,0],[7,0,0],[7,0,0]]`: three changed cells and one row object. In comprehension mode the same click produces `[[7,0,0],[0,0,0],[0,0,0]]`: one changed cell and three row objects.
+:::
+::::
+
+Reading the figure. `[[0] * 3] * 3` repeats one reference, so the rows share an object number and one write reaches all three. The comprehension allocates a fresh list per row, so one write reaches one row. The changed-cell readout makes the count exact: 3 against 1.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| In shared mode, click row 0, column 0 once. | Every row shows 1; changed cells 3, objects 1, status names one shared list. | Three names refer to the same inner list. |
+| Switch to `comprehension` and click row 0, column 0. | Only row 0 changes; changed cells 1, objects 3. | Each row is a distinct list. |
+| In comprehension mode, click row 2, column 2. | Only row 2 changes; rows 0 and 1 keep their values. | The reference panel shows three separate objects. |
+:::
+
+
 ::: {.pitfall}
-**Shared rows.** `[[0] * 3] * 3` creates one inner list and three references to it, so writing `grid[0][0]` changes every row. A comprehension `[[0] * 3 for _ in range(3)]` creates three independent rows. The same aliasing occurs with `[[]] * n` and with `copy.copy` on a container of mutable elements.
+**Shared rows.** `[[0] * 3] * 3` creates one inner list and three references, so one write changes every row, as [](#fig-alias) shows; a comprehension creates independent rows. The same aliasing occurs with `[[]] * n` and `copy.copy` on mutable containers.
 :::
 
 ::: {.pitfall}
-**Front insertion on a list.** `a.insert(0, x)` and `a.pop(0)` are $\Theta(n)$: every remaining element moves one slot. A queue built from a Python list is quadratic in the number of dequeues, whatever the constant factor. `collections.deque` exists for this reason; see [Stacks, Queues and Deques](../linear-structures/stacks-queues-deques.qmd).
+**Front insertion on a list.** `a.insert(0, x)` and `a.pop(0)` are $\Theta(n)$ because every later element moves. A list-based queue is quadratic in its dequeues; `collections.deque` avoids the shift.
 :::
 
 ::: {.pitfall}
-**Quadratic concatenation.** Building a string with `s += ch` inside a loop copies the growing prefix at every step. For $10^5$ characters the copy count is $n(n+1)/2$, not $n$; `''.join(parts)` reduces it to $n$ copies. CPython's in-place optimisation for a string with a single reference is not a language guarantee.
+**Quadratic concatenation.** `s += ch` in a loop copies the growing prefix, $n(n+1)/2$ copies for $n$ characters; `''.join` needs $n$. The amber curve in [](#fig-copy-costs) is that count. CPython's single-reference optimisation is not a guarantee.
 :::
 
 ::: {.pitfall}
-**Off-by-one rotation.** A rotation by $k$ with $k=n$ is the identity, and `k` may arrive negative. Reducing with `k %= n` (Python's remainder is non-negative for positive $n$) handles both; the three-reversal formula then uses the first $k$ and last $n-k$ positions, and `k=0` performs two harmless empty reversals.
+**Off-by-one rotation.** A rotation by $k$ with $k=n$ is the identity, and `k` may arrive negative. Reducing with `k %= n` (Python's remainder is non-negative for positive $n$) handles both; the three-reversal formula then uses the first $k$ and last $n-k$ positions, and `k=0` performs two harmless empty reversals. The `k = 0` preset in [](#fig-rotate) shows the zero-swap case.
 :::
 
 ::: {.pitfall}
-**Code points are not bytes.** `len(s)` counts code points, while a byte-oriented index into `s.encode()` addresses bytes. Slicing a UTF-8 byte string at an arbitrary offset can split a multi-byte code point; decode first or slice on code-point boundaries.
+**Code points are not bytes.** `len(s)` counts code points, while a byte-oriented index into `s.encode()` addresses bytes. Slicing a UTF-8 byte string at an arbitrary offset can split a multi-byte code point; [](#fig-utf8) marks offset 2 inside `é` as a non-boundary. Decode first or slice on code-point boundaries.
 :::
 
 ## Practice {#practice}
@@ -376,13 +479,13 @@ assert text[1] == "é"
 **Problem 1 — Rotation by the other direction.** Prove that a left rotation by $k$ equals a right rotation by $n-k$, and give the swap count for rotating $(1,2,3,4,5)$ left by $2$.
 
 ::: {.solution title="Solution"}
-A left rotation by $k$ maps $AB$ (with $\lvert A\rvert=k$) to $BA$. A right rotation by $n-k$ maps $A'B'$ with $\lvert A'\rvert=n-(n-k)=k$ to $B'A'$; the same block sizes, so the results coincide. For $n=5$, $k=2$, right rotation by $3$ uses $\lfloor5/2\rfloor+\lfloor3/2\rfloor+\lfloor2/2\rfloor=2+1+1=4$ swaps, and $(1,2,3,4,5)\mapsto(3,4,5,1,2)$.
+A left rotation by $k$ maps $AB$ with $\lvert A\rvert=k$ to $BA$; a right rotation by $n-k$ has the same block sizes, so the results coincide. For $n=5,k=2$, right rotation by $3$ uses $2+1+1=4$ swaps and gives $(3,4,5,1,2)$.
 :::
 
 **Problem 2 — Derive the 2-D address.** A $5\times6$ row-major array of 8-byte elements starts at address $4096$. Give the address of $(3,4)$ and the total bytes occupied. Which linear indices correspond to $(2,5)$ and $(3,0)$?
 
 ::: {.solution title="Solution"}
-The offset of $(3,4)$ is $3\cdot6+4=22$ cells, so the address is $4096+22\cdot8=4096+176=4272$. The array has $30$ cells, hence $240$ bytes, ending at $4096+240=4336$ (exclusive). $(2,5)$ has offset $2\cdot6+5=17$; $(3,0)$ has offset $18$; they are consecutive linear indices $17$ and $18$.
+The offset is $3\cdot6+4=22$ cells, so $4096+22\cdot8=4272$. Thirty cells occupy $240$ bytes, ending at $4336$. $(2,5)$ has offset $17$ and $(3,0)$ offset $18$.
 :::
 
 **Problem 3 — Copy count.** A program builds a string from $n$ one-character parts using repeated `+=`. How many character copies does it perform, and what is the ratio to `join` for $n=100$?
@@ -394,7 +497,7 @@ Before part $j$ the prefix has length $j-1$, so the copies are $\sum_{j=1}^{n}j=
 **Problem 4 — Partition with duplicates.** Run Lomuto partition on $(3,1,3,2,3)$ with the last element as pivot. Give the array after the loop and the final pivot position.
 
 ::: {.solution title="Solution"}
-Pivot $p=3$. The scan compares $3,1,3,2$: $3\not<3$; $1<3$ swaps into position $0$, giving $(1,3,3,2,3)$ and $i=1$; $3\not<3$; $2<3$ swaps with position $1$, giving $(1,2,3,3,3)$ and $i=2$. The final swap places the pivot at index $2$, so the array is $(1,2,3,3,3)$ and the pivot index is $2$. Values equal to the pivot end up to its right.
+Pivot $p=3$. The scan skips $3$, swaps $1$ to index $0$, skips $3$, swaps $2$ to index $1$, giving $(1,2,3,3,3)$; the pivot lands at index $2$. Values equal to the pivot stay to its right.
 :::
 
 ## Quick revision {#quick-revision}

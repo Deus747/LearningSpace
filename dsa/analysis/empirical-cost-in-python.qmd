@@ -6,7 +6,28 @@ toc: true
 toc-depth: 2
 ---
 
-An empirical growth measurement answers a narrow question: on this implementation, with this input generator and this operation counter, how did the count change when the input size doubled? The answer is useful for detecting a wrong implementation, choosing between constants, and checking a derived bound, but it is not a proof of an asymptotic statement. This page defines the doubling experiment and the ratio test, proves when the ratio recovers an exponent, derives the log-log estimator and its finite-range bias, and measures three membership implementations with counters rather than timers. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the testing methodology is in [Assertions, Testing and Benchmarking](../python-foundations/testing-and-benchmarking.qmd).
+An empirical growth measurement answers a narrow question: on this implementation, with this input generator and this operation counter, how did the count change when the input size doubled? The answer is useful for detecting a wrong implementation, choosing between constants, and checking a derived bound, but it is not a proof of an asymptotic statement. This page defines the doubling experiment and the ratio test, proves when the ratio recovers an exponent, derives the log-log estimator and its finite-range bias, and measures three membership implementations with counters rather than timers.
+
+The basic measurement is a ratio. For a count $C(n)$, the doubling ratio is $C(2n)/C(n)$. If $C$ grows like $n^k$, the ratio tends to $2^k$; if it grows like $\log n$, the ratio tends to $1$. [](#fig-ratio) plots the ratio for six count models and lets the reader change the range. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the testing methodology is in [Assertions, Testing and Benchmarking](../python-foundations/testing-and-benchmarking.qmd).
+
+:::: {.diagram #fig-ratio module="dsa/analysis/empirical-panels" view="ratio" title="The doubling ratio T(2n)/T(n) approaching its leading-term limit" height="500"}
+Each point is $C(2n)/C(n)$ for a count model; the amber dashed line is the limit $2^k$ from the model's leading term. The default is $C(n)=n^2+n$ from $n=8$ to $1024$, where the ratio rises from $3.7778$ to $3.9980$ against the limit $4$. The controls choose the model and the largest $n=2^e$.
+
+::: {.fallback}
+$C(n)=n^2+n$, $n=8\ldots1024$: ratio $3.7778$ at $n=8$ and $3.9980$ at $n=1024$, limit $4$, gap $0.0020$, implied exponent $1.9993$. For $C(n)=n^2$ the ratio is $4.0000$ at every $n$; for $C(n)=\log_2 n$ it is $1.3333$ at $n=8$ and $1.1000$ at $n=1024$, limit $1$.
+:::
+::::
+
+The early points are visibly below the limit and climb toward it; the gap at the right edge is the finite-range error. The exact quadratic model lies on the limit at every point, while the logarithmic model stays far above its limit of $1$ even at $n=1024$: on a finite range a logarithm has a positive slope even though its limit ratio is $1$. The implied exponent readout is $\log_2$ of the ratio, so it is an estimate of $k$ from one doubling.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Ratio $3.9980$ at $n=1024$; limit $4$; gap $0.0020$; implied $1.9993$. | The lower-order $+n$ makes $C(2n)/C(n)=4-2/(n+1)$. |
+| Choose $n^2$ instead. | Ratio $4.0000$; gap $0.0000$; implied $2.0000$ at every $n$. | The constant and the scale cancel in the ratio. |
+| Choose $\log_2 n$. | Ratio $1.1000$ at $n=1024$; limit $1$; implied $0.1375$. | $\log_2(2n)/\log_2 n=1+1/\log_2 n$. |
+| Raise the range to $2^{14}$. | The $n^2+n$ ratio becomes $3.9999$, gap $0.0001$. | The correction $2/(n+1)$ shrinks with $n$. |
+:::
 
 ## Counts, not seconds {#counts}
 
@@ -30,7 +51,7 @@ $$
 If $C(n)=c\,n^k+o(n^k)$, the ratio tends to $2^k$ as $n\to\infty$.
 
 ::: {.proof}
-Substitute: $C(2n)=c(2n)^k=c2^kn^k=2^kC(n)$. Dividing by $C(n)$ gives the ratio, and taking $\log_2$ gives $k$. For the asymptotic form, write $C(n)=n^k(c+o(1))$; the ratio is $2^k(c+o(1))/(c+o(1))\to2^k$.
+Substitute: $C(2n)=c(2n)^k=c2^kn^k=2^kC(n)$. Dividing by $C(n)$ gives the ratio, and taking $\log_2$ gives $k$. For the asymptotic form, write $C(n)=n^k(c+o(1))$; the ratio is $2^k(c+o(1))/(c+o(1))\to2^k$. The approach from below in [](#fig-ratio) is the $+n$ term: the finite-range ratio is $4-2/(n+1)<4$.
 :::
 :::
 
@@ -50,16 +71,79 @@ $$
 If $C_i=c\,n_i^k$ exactly, then $\hat k=k$; if $C_i=c\,n_i^k(1+o(1))$, the estimator converges to $k$ as the range grows.
 
 ::: {.proof}
-For the exact power law, $y_i=\ln c+kx_i$, so $y_i-\bar y=k(x_i-\bar x)$ and the numerator is $k\sum_i(x_i-\bar x)^2$; division gives $k$. For the asymptotic form, $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero when the errors become negligible over the range.
+For the exact power law, $y_i=\ln c+kx_i$, so $y_i-\bar y=k(x_i-\bar x)$ and the numerator is $k\sum_i(x_i-\bar x)^2$; division gives $k$. For the asymptotic form, $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero when the errors become negligible over the range. The residual bars in [](#fig-fit) are the $\epsilon_i$; their non-zero pattern is the finite-range correction.
 :::
+:::
+
+[](#fig-fit) makes the fit visible: the blue points are the log-log counts, the amber line is the least-squares fit, and the bars below are the residuals $y_i-(\hat a+\hat kx_i)$. A good fit reports a slope, an intercept, $R^2$ and the largest residual; the slope alone is not the whole story.
+
+:::: {.diagram #fig-fit module="dsa/analysis/empirical-panels" view="fit" title="Log-log counts, least-squares fit and residuals" height="640"}
+The upper panel plots $\log_{10} C$ against $\log_{10} n$ at powers of two, with the fitted line. The lower panel is the residual for each point, positive in purple and negative in amber. The readouts give the fitted exponent, $R^2$ and the largest absolute residual. The default is $C(n)=n^2+n$ from $n=8$ to $256$: slope $1.9694$, $R^2=0.999951$, largest residual $0.0253$.
+
+::: {.fallback}
+$C(n)=n^2+n$, $8\ldots256$: slope $1.9694$, $R^2=0.999951$, largest residual $0.0253$. $C(n)=n^2$, $8\ldots256$: slope $2.0000$, residuals $0$. $C(n)=n^2+n$, $8\ldots4096$: slope $1.9854$, largest residual $0.0482$.
+:::
+::::
+
+The residuals alternate in sign because the correction is smooth and the fit line passes through the middle of the curve; their magnitude grows with the range because the fitted slope is not the true exponent. The $R^2$ value is close to $1$ even when the exponent is biased, so $R^2$ alone cannot certify the slope. The intercept absorbs the constant factor, which is why two implementations that differ by a constant have the same fitted exponent.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Slope $1.9694$; $R^2=0.999951$; largest residual $0.0253$. | The $+n$ term bends the log-log curve downward. |
+| Choose $n^2$. | Slope $2.0000$; every residual $0.0000$; $R^2=1.000000$. | An exact power law is a straight line in log-log space. |
+| Move the largest $n$ to $4{,}096$. | Slope $1.9854$; largest residual $0.0482$. | A wider range reduces the exponent bias but not the residual scale. |
+| Compare the residual signs with [](#fig-ratio). | The ratio approaches its limit from below at the same points where the residual is positive. | Both are the same lower-order correction. |
 :::
 
 ::: {.theorem #thm-empirical-bias title="Lower-order terms bias the fit"}
 Let $C(n)=c n^k+d n^{k-1}$ with $c,d>0$ and $k>0$. On a finite range $[n_1,n_2]$, the secant slope of $\ln C$ against $\ln n$ is strictly less than $k$.
 
 ::: {.proof}
-$\ln C(n)=k\ln n+\ln c+\ln(1+(d/c)n^{-1})$. The correction is strictly decreasing in $n$, so its secant slope over $[n_1,n_2]$ is negative; adding it to $k$ gives a slope below $k$. The least-squares slope is a weighted average of secant slopes and inherits the inequality. A negative lower-order term reverses the sign of the bias.
+$\ln C(n)=k\ln n+\ln c+\ln(1+(d/c)n^{-1})$. The correction is strictly decreasing in $n$, so its secant slope over $[n_1,n_2]$ is negative; adding it to $k$ gives a slope below $k$. The least-squares slope is a weighted average of secant slopes and inherits the inequality. A negative lower-order term reverses the sign of the bias. The gap between the fitted slope and $2$ in [](#fig-bias) is this correction made numerical.
 :::
+:::
+
+The size of the bias depends on the range and on the coefficient of the lower-order term. [](#fig-bias) holds the leading term at $n^2$ and varies the linear term and the fitting range. The fitted exponent can be far below $2$ while the points still lie almost on a line.
+
+:::: {.diagram #fig-bias module="dsa/analysis/empirical-panels" view="bias" title="A lower-order term biases the fitted exponent on a narrow range" height="520"}
+The upper controls choose $C(n)=n^2+n$ or $C(n)=n^2+100n$ and a fitting range; the chart shows the log-log points and the fitted line. The readouts compare the fitted exponent with the true leading exponent $2$ and report the bias and $R^2$. The default is $n^2+100n$ on $8\ldots32$: fitted $1.1448$, bias $-0.8552$.
+
+::: {.fallback}
+$n^2+100n$ on $8\ldots32$: slope $1.1448$, bias $-0.8552$, $R^2=0.999559$. On $8\ldots4096$: slope $1.5987$, bias $-0.4013$. $n^2+n$ on $8\ldots32$: slope $1.9372$, bias $-0.0628$.
+:::
+::::
+
+The heavy linear term dominates at small $n$, so the fitted exponent is close to $1$ even though the leading term is quadratic. Widening the range moves the estimate toward $2$ but does not reach it, because a finite range always leaves a residual correction. The $R^2$ readout is still above $0.99$; a high $R^2$ measures straightness, not correctness of the exponent.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Slope $1.1448$; bias $-0.8552$; $R^2=0.999559$. | The $100n$ term is larger than $n^2$ on most of $8\ldots32$. |
+| Widen the range to $8\ldots4{,}096$. | Slope $1.5987$; bias $-0.4013$. | The same correction weakens as $n$ grows. |
+| Switch to $n^2+n$ on $8\ldots32$. | Slope $1.9372$; bias $-0.0628$. | A smaller lower-order coefficient gives a smaller bias. |
+| Compare with [](#fig-fit). | Both fits are biased, but the residual pattern differs. | The bias depends on the coefficient and the range, not only on the model's leading term. |
+:::
+
+The fitted exponent is also a function of the range, not only of the model. [](#fig-convergence) refits $n^2+n$ and $n^2+100n$ as the right edge grows from $2^4$ to $2^{16}$. Both estimates climb toward $2$; the heavy lower-order term climbs much more slowly.
+
+:::: {.diagram #fig-convergence module="dsa/analysis/empirical-panels" view="convergence" title="The fitted exponent as the fitting range widens" height="480"}
+The horizontal axis is the largest fitted $n=2^e$; the vertical axis is the least-squares exponent of the same model on $8\ldots2^e$. The blue line is $n^2+n$, the purple line is $n^2+100n$, and the amber line is the leading exponent $2$. The selected $e$ is marked by a vertical guide. The default is $e=12$: fits $1.9854$ and $1.5987$.
+
+::: {.fallback}
+At $e=5$: $n^2+n$ fits $1.9372$, $n^2+100n$ fits $1.1448$. At $e=12$: $1.9854$ and $1.5987$. At $e=16$: $1.9917$ and $1.7512$. The gap of the heavy model is $0.8552$, $0.4013$, $0.2488$ at those three ranges.
+:::
+::::
+
+The light model is close to $2$ even on the smallest range; the heavy model needs a much wider range to approach the same limit. The gap readout is $2-\hat k$ for $n^2+100n$, and it shrinks but never reaches zero on a finite range. The curve in [](#fig-convergence) is the same correction as [](#fig-bias), viewed as a function of the range instead of as a single fit.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default $e=12$. | $n^2+n$ fits $1.9854$; $n^2+100n$ fits $1.5987$; gap $0.4013$. | The heavy linear term still contributes at $n=4096$. |
+| Move $e$ to 5 ($n=32$). | Fits $1.9372$ and $1.1448$; gap $0.8552$. | On a narrow low range the linear term is comparable to $n^2$. |
+| Move $e$ to 16 ($n=65{,}536$). | Fits $1.9917$ and $1.7512$; gap $0.2488$. | Wider ranges reduce the bias but do not prove the limit. |
+| Compare with [](#fig-bias). | The same bias appears as a point in one figure and a curve here. | The estimator is a function of the range, not a constant. |
 :::
 
 ## What the evidence cannot show {#limits}
@@ -68,11 +152,30 @@ $\ln C(n)=k\ln n+\ln c+\ln(1+(d/c)n^{-1})$. The correction is strictly decreasin
 For any finite set of sizes $n_1<\cdots<n_m$ and any measured values, there are infinitely many functions that agree with those values and have a different asymptotic growth. A finite experiment can refute a claimed bound on the tested inputs, but it cannot establish the bound for all $n$.
 
 ::: {.proof}
-Let $C$ be the measured function and $D$ any function with $D(n_i)=C(n_i)$ for $i=1,\dots,m$ and $D(n)=n^{k+1}$ for all other $n$. Then $D$ agrees with $C$ on the entire test set and grows faster than any $n^k$ bound. The measurement cannot distinguish $C$ from $D$; only an argument about the algorithm's structure can. This is the empirical analogue of the oracle-testing gap in [](../python-foundations/testing-and-benchmarking.qmd#thm-oracle).
+Let $C$ be the measured function and $D$ any function with $D(n_i)=C(n_i)$ for $i=1,\dots,m$ and $D(n)=n^{k+1}$ for all other $n$. Then $D$ agrees with $C$ on the entire test set and grows faster than any $n^k$ bound. The measurement cannot distinguish $C$ from $D$; only an argument about the algorithm's structure can. This is the empirical analogue of the oracle-testing gap in [](../python-foundations/testing-and-benchmarking.qmd#thm-oracle). [](#fig-limits) shows the same ambiguity for a logarithmic curve and a small power.
 :::
 :::
 
 Four specific limits matter in Python. Constants: a fit cannot compare implementations that differ by a fixed factor, because the factor is absorbed into the intercept. Hidden logarithms: $\log n$ grows slower than every positive power, so a finite range can assign it a small positive exponent that shrinks as the range grows. Cache effects: a list scan and a set lookup have different memory-access patterns; the operation counts can be equal while the wall-clock times differ by a large factor. Input distribution: a membership test on a list is linear in the worst case but can stop early on a present key; counting the worst case and counting the average present case measure different functions.
+
+:::: {.diagram #fig-limits module="dsa/analysis/empirical-panels" view="limits" title="A logarithm fitted as a power on a finite range" height="520"}
+The blue curve is $\log_2 n$; the amber curve is a power anchored at the left edge with the logarithm's fitted slope. The controls set the right edge $2^e$, with the left edge fixed at $256$. The readouts give both fitted slopes, the endpoint ratio, and the range width in doublings. The default is $256\ldots4{,}096$: both slopes $0.1459$, endpoint ratio $0.9992$.
+
+::: {.fallback}
+$256\ldots4{,}096$: log slope $0.1459$, power slope $0.1459$, endpoint ratio $0.9992$, width $4$ doublings. $256\ldots65{,}536$: $0.1237$, $0.1237$, $0.9929$, width $8$. $256\ldots1{,}048{,}576$: $0.1079$, $0.1079$, $0.9812$, width $12$.
+:::
+::::
+
+On the plotted range the two curves are nearly indistinguishable, and both fits return the same exponent. The exponent is not the logarithm's asymptotic class: it decreases as the range grows, from $0.1459$ to $0.1237$ to $0.1079$, while a true power would keep its slope. The endpoint ratio is the visible separation: it falls from $0.9992$ to $0.9812$ as the range widens. No single range can prove that the curve is logarithmic rather than a power; only the limiting behaviour or a structural argument can.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | Both slopes $0.1459$; endpoint ratio $0.9992$; width $4$. | The power is constructed from the logarithm's fitted slope. |
+| Raise the right edge to $2^{16}$. | Slopes $0.1237$; endpoint ratio $0.9929$; width $8$. | The logarithm flattens as the range grows, so the impostor exponent falls. |
+| Raise it to $2^{20}$. | Slopes $0.1079$; endpoint ratio $0.9812$; width $12$. | The fitted exponent keeps decreasing; a true power would not. |
+| Compare with [](#fig-bias). | Both figures show a high $R^2$ with a wrong exponent. | Straightness on a range does not identify the growth class. |
+:::
 
 ## Worked example {#example}
 
@@ -94,13 +197,26 @@ For $n=256,512,1024$, the counts are:
 The list ratios are $2,2$; the binary-search ratios are $10/9\approx1.111$ and $11/10=1.1$; the hash ratios are $1,1$. The implied exponents are $1$ for the list, $\log_2(10/9)\approx0.152$ and $\log_2(11/10)\approx0.138$ for the two binary-search intervals, and $0$ for the hash. The binary-search exponent is not zero on this range: a logarithmic function has a positive finite-range slope, which decreases as the range grows. A fit over $2^{10}$ to $2^{20}$ would give a smaller value; only the limit statement $\log n=o(n^\varepsilon)$ identifies it as sublinear.
 :::
 
-:::: {.diagram #fig-ratio module="dsa/analysis/doubling-ratio" title="Doubling ratios and fitted exponents for three membership implementations" height="620"}
-The plot shows the operation counts for the list scan, binary search and collision-free hash lookup on log-log axes; the table gives $n$, the count for the selected implementation, and the ratio to the previous size. The readouts report the fitted exponent of each series. The counts are formulas, not timings.
+[](#fig-members) compares the three implementations over the same range. The table reports the selected implementation's counts and the ratio to the previous size; the plot shows all three series on log-log axes, and the readouts report the fitted exponent of each series.
+
+:::: {.diagram #fig-members module="dsa/analysis/doubling-ratio" title="Doubling ratios and fitted exponents for three membership implementations" height="620"}
+The plot shows operation counts for the list scan, binary search and collision-free hash lookup on log-log axes; the table gives $n$, the count for the selected implementation, and the ratio to the previous size. The readouts report the fitted exponent of each series. The counts are formulas, not timings. The default selects the list scan with largest $n=1024$.
 
 ::: {.fallback}
 At $n=1024$: list count $1024$, fitted exponent $1.000$; binary-search count $11$ ($\lceil\log_2 1025\rceil$), fitted exponent $0.174$ over $32$ to $1024$; hash count $1$, fitted exponent $0$. The list ratio is $2$ at every doubling; the hash ratio is $1$; the binary-search ratio is between $1.1$ and $1.2$ on the displayed range.
 :::
 ::::
+
+The list's points lie on a line of slope $1$; the hash's points are flat at $1$; the binary-search curve is visibly sublinear but has a positive finite-range slope. The selected table in [](#fig-members) at $n=1024$ shows count $1024$ and ratio $2$ for the list, while the binary-search table shows count $11$ and ratio $1.1000$. The fitted exponents are estimates on this range, not a classification: the binary-search value $0.174$ would shrink if the range were extended.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default list table at $n=1024$. | Count $1024$; ratio $2.0000$; list fit $1.000$. | One comparison per element, doubling with $n$. |
+| Select binary search. | Count $11$; ratio $1.1000$; fit $0.174$. | $\lceil\log_2 1025\rceil=11$; the ratio is $11/10$. |
+| Select hash lookup. | Count $1$; ratio $1.0000$; fit $0.000$. | One probe per lookup on this collision-free model. |
+| Raise the largest $n$ to $4096$ and reselect binary search. | Count $13$; ratio $1.0833$; fit $0.157$. | A wider range lowers the apparent exponent of a logarithm. |
+:::
 
 ## Implementation {#implementation}
 
@@ -232,7 +348,7 @@ for n in [16, 64, 256, 1024]:
 :::
 
 ::: {.pitfall}
-**Measuring too small.** At small $n$, constants and lower-order terms dominate; a linear scan can look constant and a quadratic can look linear. Start where the leading term is visible and state the range.
+**Measuring too small.** At small $n$, constants and lower-order terms dominate; a linear scan can look constant and a quadratic can look linear. Start where the leading term is visible and state the range, as [](#fig-bias) shows.
 :::
 
 ::: {.pitfall}
@@ -240,7 +356,7 @@ for n in [16, 64, 256, 1024]:
 :::
 
 ::: {.pitfall}
-**Extrapolating from a narrow range.** A fitted exponent is a local summary. A logarithmic curve can look like a small power over one decade, and a function with a large constant can look linear until the constant is negligible.
+**Extrapolating from a narrow range.** A fitted exponent is a local summary. A logarithmic curve can look like a small power over one decade, and a function with a large constant can look linear until the constant is negligible. [](#fig-limits) makes the first failure explicit.
 :::
 
 ::: {.pitfall}
@@ -289,6 +405,7 @@ Both are consistent with the finite fit: a logarithmic function has a small posi
 | Bias | Positive lower-order terms bias the slope downward. |
 | Constants | Absorbed into the intercept; a fit cannot compare constant factors. |
 | Limits | Finite evidence cannot prove an asymptotic bound; range, distribution and cache matter. |
+| Hidden log | A logarithm can fit a small power whose exponent shrinks as the range grows. |
 
 ::: {.quiz title="Check: ratio"}
 ```json

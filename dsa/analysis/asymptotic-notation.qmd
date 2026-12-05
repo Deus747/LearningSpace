@@ -30,6 +30,26 @@ $$
 The pair $(c,n_0)$ is a **witness**. The statement is an upper bound: it says that $f$ is eventually at most a constant multiple of $g$, not that the constant is small or that the bound is tight.
 :::
 
+A one-sided bound is half of the two-sided picture. [](#fig-sandwich) draws a function between a lower and an upper multiple of a reference function; the constants are adjustable, so the picture shows exactly what the pair $(c_1,c_2)$ controls.
+
+:::: {.diagram #fig-sandwich module="dsa/analysis/asymptotic-panels" view="sandwich" title="The Theta sandwich c₁g ≤ f ≤ c₂g" height="470"}
+The solid blue line is $f(n)=n^2$; the two dashed envelopes are $c_1n^2$ and $c_2n^2$, with sliders for the constants. The readouts give the band and whether the sandwich holds for every `n = 1..16`. The initial state is `c₁ = 0.5`, `c₂ = 2`, where the band holds.
+
+::: {.fallback}
+With `c₁ = 0.5` and `c₂ = 2`, the sandwich `[0.5, 2]·n²` holds for every `n = 1..16`. Lowering `c₁` or raising `c₂` widens the band and keeps it holding; the band is the pair of constants in [](#def-big-theta).
+:::
+::::
+
+Reading the figure, the solid line is the function and the dashed lines are the two constant multiples. The claim $f=\Theta(g)$ is true exactly when the solid line stays inside the dashed band for every $n\ge n_0$, which is why the definition needs both constants and a threshold. The band can be wide; Theta says nothing about how tight it is.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `c₁ = 0.5`, `c₂ = 2` | Sandwich holds; band reads `[0.5, 2]·n²` | The solid line lies between the two envelopes at every plotted n |
+| Set `c₁ = 1`, `c₂ = 1` | Sandwich still holds; the band collapses onto the solid line | For $f=g=n^2$, the constants 1 and 1 are a valid witness |
+| Increase `c₂` to `3` | The upper envelope rises; the claim still holds | A larger upper constant only weakens the upper bound |
+:::
+
 ::: {.definition #def-big-omega title="Big-Omega"}
 $f=\Omega(g)$ if there exist $c>0$ and $n_0$ such that $f(n)\ge c\,g(n)\ge0$ for all $n\ge n_0$. Equivalently, $g=O(f)$.
 :::
@@ -99,6 +119,26 @@ For $\Omega$, the same algebra applies to the lower bounds. For $\Theta$, combin
 :::
 :::
 
+The sum rule is the statement that a smaller term cannot change the class. [](#fig-sumrule) plots $n^2+3n+5$ against $n^2$ and reports their ratio: the curves separate by a bounded factor, and the ratio tends to one.
+
+:::: {.diagram #fig-sumrule module="dsa/analysis/asymptotic-panels" view="sumrule" title="A lower-order term changes the constant, not the growth class" height="430"}
+The solid line is the full expression `n² + 3n + 5`; the dashed line is its dominant term `n²`. Readouts give the full value and the ratio at `n = 16`. The initial state is the whole range `n = 1..16`, where the ratio falls from `9.000` to `1.207`.
+
+::: {.fallback}
+At `n = 1`, total `9`, ratio `9.000`. At `n = 16`, total `309`, ratio `1.207`. The full expression is never more than a constant multiple of `n²`, and the ratio tends to `1`.
+:::
+::::
+
+Reading the figure, the two lines have the same shape and differ by the lower-order contribution; the vertical gap grows in absolute terms but shrinks relative to the value. That is exactly $f_1+f_2=\Theta(\max(f_1,f_2))$ in [](#thm-closure): the maximum is $n^2$ and the sum is within a constant factor of it for every $n\ge1$. The ratio readout is the constant factor made visible.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read `n = 1` | Total `9`, ratio `9.000` | The lower-order terms dominate at the smallest size |
+| Read `n = 16` | Total `309`, ratio `1.207` | `256 + 48 + 5`; the extra terms are under a quarter of the total |
+| Compare the two curves at the right edge | They are close but not equal | The ratio tends to one; it does not equal one at a finite n |
+:::
+
 The max in the sum rule is essential: $f_1=n$ and $f_2=n^2$ give $f_1+f_2=\Theta(n^2)$, not $\Theta(n)$. The rule also shows that a sum of $k$ terms is $O(k\cdot\max_i g_i)$ when the constants are uniform; when $k$ depends on $n$, the factor must be accounted for separately.
 
 ## The growth hierarchy {#hierarchy}
@@ -159,11 +199,51 @@ for $n\ge4$. The two bounds give $\Theta(n\log n)$.
 :::
 :::
 
+The hierarchy is a chain of eventual inequalities. [](#fig-ladder) lists each adjacent pair and the first `n` from which every larger index keeps the strict inequality.
+
+:::: {.diagram #fig-ladder module="dsa/analysis/asymptotic-panels" view="ladder" title="The dominance ladder with exact first-crossing values" height="400"}
+Six rows pair adjacent growth functions, with `≪` between them and the first all-later strict `n` on the right. The rows alternate blue and purple only to separate them; the value is the computed crossover, not a visual estimate. The initial state is the complete ladder.
+
+::: {.fallback}
+`log₂ n ≪ n` at `n = 1`; `√n ≪ n` at `n = 2`; `n ≪ n log₂ n` at `n = 3`; `n log₂ n ≪ n²` at `n = 2`; `n² ≪ 2ⁿ` at `n = 5`; `2ⁿ ≪ n!` at `n = 4`. Each value is the first n from which every larger index keeps the strict inequality.
+:::
+::::
+
+Reading the figure, the first column is the eventual ordering, not a claim at every index: for `n²` and `2ⁿ`, the inequality fails at `n = 2, 3, 4` and holds from `n = 5`. The crossover column makes that distinction explicit. The ladder stops at these reference functions; the hierarchy is not a total order, as the interval between `n` and `n^{1+ε}` shows.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the first row | `log₂ n ≪ n`, first n `1` | `log₂ 1 = 0 < 1`, and the gap only grows |
+| Read the `n² ≪ 2ⁿ` row | First n `5` | At `n = 4` both are 16; from 5 the exponential is strictly larger |
+| Count the rows | Six adjacent pairs | The chain connects the seven reference functions |
+:::
+
 The hierarchy is therefore
 $$
 \log n \;\ll\; n^\varepsilon \;\ll\; n^k \;\ll\; 2^n \;\ll\; n!,
 $$
 where $\ll$ means little-o. The ordering is not a total order on all functions: $n\log n$ lies strictly between $n$ and $n^{1+\varepsilon}$ for every $\varepsilon>0$, and $2^{\sqrt n}$ lies between every polynomial and every exponential with a linear exponent. The definitions decide each comparison; the hierarchy is a set of reference points.
+
+The same functions on log-log axes separate by slope. [](#fig-race) plots `n`, `n log n`, `n²` and `2ⁿ` for `n = 1..16`, with the exponential already curving away from the polynomial lines.
+
+:::: {.diagram #fig-race module="dsa/analysis/asymptotic-panels" view="race" title="A growth race on log-log axes" height="430"}
+Each line is one growth function on log₁₀ axes: blue `n`, amber `n log₂ n`, purple `n²`, red `2ⁿ`. Readouts are not needed; the status line gives the values at `n = 16`. The initial state is the full range.
+
+::: {.fallback}
+At `n = 16`: `n = 16`, `n log₂ n = 64`, `n² = 256`, `2ⁿ = 65536`. On log-log axes the three polynomial functions are straight lines with slopes 1, about 1.25 and 2; the exponential curves upward.
+:::
+::::
+
+Reading the figure, the vertical distance between the blue and purple lines grows with slope difference, while the red line starts below and ends far above. The straightness of a line on log-log axes is the power-law signature; the exponential is not straight, which is why a fitted exponent cannot describe it. This is the visual form of [](#thm-poly-exp).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the status line at `n = 16` | `16`, `64`, `256`, `65536` | The values are exact powers of two for this range |
+| Compare the blue and purple slopes | Purple rises twice as fast on log-log axes | `n²` doubles the exponent of `n` |
+| Follow the red line | It is below `n²` at `n = 4` and above it soon after | `2ⁿ` overtakes every fixed polynomial |
+:::
 
 ::: {.example #ex-witness title="Exact witnesses"}
 Let $f(n)=3n^2+5n+2$ and $g(n)=n^2$. With $c=10$ and $n_0=1$: at $n=1$, $f=10\le10$; for all $n\ge1$, $3n^2+5n+2\le10n^2$ because $7n^2-5n-2\ge0$. With $c=5$, the inequality is $3n^2+5n+2\le5n^2$, i.e. $2n^2-5n-2\ge0$. The positive root is $(5+\sqrt{41})/4\approx2.8508$, so $n_0=3$ works: at $n=3$, $f=44\le45$; at $n=2$, $f=24>20$. Thus $f=O(n^2)$ with witness $(5,3)$, and $f=\Theta(n^2)$ because $f\ge3n^2$ for $n\ge1$.
@@ -197,13 +277,26 @@ For the cubic bound, $f(n)\le n^3$ fails at $n=4$ ($70>64$) and holds from $n=5$
 **Dropping constants that set the threshold.** $1000n=O(n)$ and $n=O(1000n)$ are both true, but for $n<1000$ the constant dominates. Asymptotic notation says nothing about a fixed range; a threshold $n_0$ is part of the witness.
 :::
 
-:::: {.diagram #fig-witness module="dsa/analysis/witness-explorer" title="Witness search for f(n) ≤ c·g(n)" height="680"}
-Choose $f$, $g$, the constant $c$ and the starting index $n_0$. The plot shows $f$ and the envelope $c\,g$ on linear or log-log axes; the table gives exact values for every integer $n$ from $n_0$ to $16$ and marks each row as holding or failing. The readouts report whether the claim is witnessed on the range and the first $n$ from which every later row holds.
+A bound is a claim with witnesses, and the witnesses can be searched. [](#fig-witness) plots $f$ against the envelope $c\,g$ for chosen functions and constants, and lists the exact rows from $n_0$ to $16$.
+
+:::: {.diagram #fig-witness module="dsa/analysis/witness-explorer" title="Witness search for f(n) ≤ c·g(n)" height="640"}
+Choose $f$, $g$, the constant $c$ and the starting index $n_0$. The plot shows $f$ and the envelope $c\,g$ on linear or log-log axes; the table gives exact values for the first eight rows and marks each row as holding or failing. The readouts report whether the claim is witnessed on the range and the first $n$ from which every later row holds. The initial state is $f=3n+5$, $g=n$, $c=4$, $n_0=1$, where the first four rows fail.
 
 ::: {.fallback}
-Default $f(n)=3n+5$, $g(n)=n$, $c=4$, $n_0=1$. Rows $n=1,2,3,4$ fail ($8>4$, $11>8$, $14>12$, $17>16$); row $n=5$ holds with equality ($20\le20$), and every later row holds because $3n+5\le4n$ for $n\ge5$. The claim is not witnessed from $n_0=1$; the first $n$ from which every later row holds is $5$.
+Default $f(n)=3n+5$, $g(n)=n$, $c=4$, $n_0=1$. Rows $n=1,2,3,4$ fail ($8>4$, $11>8$, $14>12$, $17>16$); row $n=5$ holds with equality ($20\le20$), and every later row holds because $3n+5\le4n$ for $n\ge5$. The claim is not witnessed from $n_0=1$; the first $n$ from which every later row holds is $5$. Ticking `All rows` shows all sixteen.
 :::
 ::::
+
+Reading the figure, red rows are failures of the inequality and green rows are successes; the claimed witness requires every row from $n_0$ onward to be green, not merely the last. The table's cutoff is a display choice, marked by the line under it, and `All rows` removes the cutoff. The readout "First n with all later rows holding" is the smallest threshold that works on the sampled range, which is the witness's $n_0$ when the claim is true.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default preset | Rows `1..4` red, row `5` green; first holding n `5`; witnessed `No` | The claim with $n_0=1$ fails at $n=1$, while the inequality holds from 5 |
+| Press the `3n + 5 ≤ 4n` preset, then set `n₀ = 5` | Witnessed `Yes`; every row is green | From $n=5$, `3n+5 ≤ 4n` holds for every listed n |
+| Toggle `Log-log axes` | The two curves become straighter; the crossing at `n=5` remains | The inequality is unchanged by a monotone axis transform |
+| Tick `All rows` | Sixteen rows appear; the first failing rows and the crossover are unchanged | The extra rows are display, not new evidence |
+:::
 
 ## Implementation {#implementation}
 

@@ -1,0 +1,37 @@
+.dsa-cl-note { margin: 0; font-size: 0.86rem; color: var(--lab-ink-soft); line-height: 1.45; }
+.dsa-cl-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.dsa-cl-chain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.dsa-cl-lookup-card { border: 1px solid var(--lab-line); border-radius: 8px; padding: 0.7rem; display: grid; gap: 0.35rem; }
+.dsa-cl-lookup-card.role-success { border-color: var(--lab-success); }
+.dsa-cl-lookup-card.role-candidate { border-color: var(--lab-candidate); }
+.dsa-cl-lookup-card.role-inactive { opacity: 0.65; }
+.dsa-cl-lookup-name { font-size: 0.82rem; }
+.dsa-cl-lookup-step { font-family: var(--lab-mono, monospace); font-size: 0.78rem; }
+.dsa-cl-steps { display: grid; gap: 0.4rem; }
+.dsa-cl-step { border: 1px solid var(--lab-line); border-radius: 6px; padding: 0.5rem 0.65rem; display: grid; gap: 0.2rem; }
+.dsa-cl-step.is-current { box-shadow: inset 3px 0 0 var(--lab-active); }
+.dsa-cl-step.role-success { border-color: var(--lab-success); }
+.dsa-cl-step.role-extra { border-color: var(--lab-extra); }
+.dsa-cl-step.role-candidate { border-color: var(--lab-candidate); }
+.dsa-cl-step-label { font-family: var(--lab-mono, monospace); font-size: 0.82rem; }
+.dsa-cl-step-detail { font-size: 0.82rem; color: var(--lab-ink-soft); }
+.dsa-cl-buckets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
+.dsa-cl-bucket { border: 1px solid var(--lab-line); border-radius: 6px; padding: 0.5rem; min-height: 4.6rem; display: grid; align-content: start; gap: 0.25rem; }
+.dsa-cl-bucket.role-extra { border-color: var(--lab-extra); }
+.dsa-cl-bucket.is-lookup { outline: 2px solid var(--lab-active); outline-offset: 1px; }
+.dsa-cl-bucket-index { font-size: 0.64rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-cl-bucket-key { font-family: var(--lab-mono, monospace); font-size: 0.8rem; }
+.dsa-cl-tag { font-size: 0.66rem; color: var(--lab-extra); }
+.dsa-cl-tag.role-active { color: var(--lab-active); }
+.dsa-cl-verdict { margin: 0; font-size: 0.88rem; }
+.dsa-cl-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.dsa-cl-table th, .dsa-cl-table td { padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--lab-line); text-align: left; vertical-align: top; }
+.dsa-cl-table th { font-size: 0.66rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-cl-layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.dsa-cl-layout { border: 1px solid var(--lab-line); border-radius: 8px; padding: 0.7rem; display: grid; gap: 0.4rem; }
+.dsa-cl-layout-title { margin: 0; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lab-ink-soft); }
+.dsa-cl-layout-box { border: 1px solid var(--lab-line); border-radius: 5px; padding: 0.4rem 0.55rem; font-size: 0.82rem; margin-left: 0; }
+.dsa-cl-layout-box + .dsa-cl-layout-box { margin-left: 1.1rem; }
+.dsa-cl-layout-box.role-candidate { border-color: var(--lab-candidate); }
+.dsa-cl-layout-box.role-extra { border-color: var(--lab-extra); }
+@media (max-width: 720px) { .dsa-cl-chain { grid-template-columns: 1fr; } .dsa-cl-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dsa-cl-layouts { grid-template-columns: 1fr; } }

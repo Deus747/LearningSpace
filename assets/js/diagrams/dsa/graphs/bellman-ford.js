@@ -8,7 +8,9 @@
 
   Lab.diagram.define('dsa/graphs/bellman-ford', {
     requires: ['ui', 'tree-viz', 'dsa-graphs'],
+    styles: ['dsa/graphs/proofs'],
     mount: function (stage, ctx) {
+      stage.classList.add('dsa-graphs-proofs-managed-legend');
       const G = Lab.dsa.graphs;
       const el = Lab.el;
       const presets = {
@@ -34,7 +36,7 @@
       ]);
 
       function render(frame) {
-        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: true, caption: frame.status});
+        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: true});
         const head = el('tr', {}, el('th', {text: 'vertex'}));
         const dist = el('tr', {}, el('th', {text: 'distance'}));
         for (let i = 0; i < frame.dist.length; i += 1) {
@@ -42,7 +44,7 @@
           dist.append(el('td', {text: frame.dist[i] === null ? '∞' : String(frame.dist[i])}));
         }
         const round = el('tr', {}, el('th', {text: 'round'}), el('td', {colspan: String(frame.dist.length), text: String(frame.round) + (frame.changed.length ? '; updated ' + frame.changed.join(', ') : '; no update')}));
-        tableHost.replaceChildren(el('table', {class: 'lab-table'}, el('tbody', {}, head, dist, round)));
+        tableHost.replaceChildren(el('table', {class: 'dsa-graphs-proofs-table'}, el('tbody', {}, head, dist, round)));
       }
 
       function rebuild() {

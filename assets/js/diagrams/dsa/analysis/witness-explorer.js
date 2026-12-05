@@ -13,7 +13,7 @@
     mount: function (host) {
       const A = Lab.dsa.analysis;
       const el = Lab.el;
-      const state = {f: 'threeN', g: 'n', c: 4, n0: 1, nMax: 16, log: true};
+      const state = {f: 'threeN', g: 'n', c: 4, n0: 1, nMax: 16, log: true, showAll: false};
 
       function selectFor(id, label, value, onChange) {
         const select = el('select', {id: id, 'aria-label': label, on: {change: function () { onChange(select.value); }}},
@@ -39,6 +39,8 @@
         on: {change: function () { state.log = logBox.checked; update(); }}
       });
       const logLabel = el('label', {class: 'ui-check', for: 'dsa-witness-log'}, logBox, ' Log-log axes');
+      const allBox = el('input', {type: 'checkbox', id: 'dsa-witness-all', on: {change: function () { state.showAll = allBox.checked; update(); }}});
+      const allLabel = el('label', {class: 'ui-check', for: 'dsa-witness-all'}, allBox, ' All rows');
 
       const plotHost = el('div');
       const tableHost = el('div', {class: 'ui-scroll'});
@@ -71,7 +73,7 @@
         el('div', {class: 'ui-controls'},
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-witness-f', text: 'f'}), fSelect),
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-witness-g', text: 'g'}), gSelect),
-          cSlider.root, n0Slider.root, logLabel),
+          cSlider.root, n0Slider.root, logLabel, allLabel),
         presets,
         el('div', {class: 'lab-grid'}, witnessedRead.root, crossoverRead.root, rowsRead.root),
         plotHost,
@@ -94,12 +96,12 @@
         const table = A.witnessTable(state.f, state.g, state.c, state.n0, state.nMax);
         const fLabel = A.GROWTH_FUNCTIONS.filter(function (entry) { return entry.id === state.f; })[0].label;
         const gLabel = A.GROWTH_FUNCTIONS.filter(function (entry) { return entry.id === state.g; })[0].label;
-        const rawF = table.rows.map(function (row) { return {x: row.n, y: row.f}; });
-        const rawG = table.rows.map(function (row) { return {x: row.n, y: row.bound}; });
+        const rawF = table.rows.map(function (row) { return [row.n, row.f]; });
+        const rawG = table.rows.map(function (row) { return [row.n, row.bound]; });
         const series = state.log
           ? [
-            {name: 'f = ' + fLabel, points: rawF.map(function (p) { return {x: Math.log10(p.x), y: Math.log10(Math.max(1, p.y))}; }), role: 'active'},
-            {name: 'c·g = ' + state.c + '·' + gLabel, points: rawG.map(function (p) { return {x: Math.log10(p.x), y: Math.log10(Math.max(1, p.y))}; }), role: 'candidate', dashed: true}
+            {name: 'f = ' + fLabel, points: rawF.map(function (p) { return [Math.log10(p[0]), Math.log10(Math.max(1, p[1]))]; }), role: 'active'},
+            {name: 'c·g = ' + state.c + '·' + gLabel, points: rawG.map(function (p) { return [Math.log10(p[0]), Math.log10(Math.max(1, p[1]))]; }), role: 'candidate', dashed: true}
           ]
           : [
             {name: 'f = ' + fLabel, points: rawF, role: 'active'},
@@ -112,7 +114,8 @@
           caption: 'Values are exact for integer n in the table; the plot transforms them only for display.'
         });
 
-        const rows = table.rows.map(function (row) {
+        const visible = state.showAll ? table.rows : table.rows.slice(0, 8);
+        const rows = visible.map(function (row) {
           return el('tr', {class: row.holds ? 'role-success' : 'role-error'},
             el('td', {text: String(row.n)}),
             el('td', {text: fmtValue(row.f, state.f)}),
@@ -126,6 +129,9 @@
               el('th', {text: 'n'}), el('th', {text: 'f(n)'}), el('th', {text: 'g(n)'}), el('th', {text: 'c·g(n)'}), el('th', {text: 'test'}))),
             el('tbody', null, rows))
         );
+        if (!state.showAll && table.rows.length > 8) {
+          tableHost.appendChild(el('p', {class: 'lab-status', text: 'Table shows 8 of ' + table.rows.length + ' rows; tick “All rows” to show every n.'}));
+        }
 
         witnessedRead.set(table.witnessed ? 'Yes' : 'No', table.witnessed ? 'success' : 'error');
         crossoverRead.set(table.crossover === null ? 'none in range' : String(table.crossover), table.crossover === null ? 'inactive' : 'success');

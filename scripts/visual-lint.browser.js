@@ -21,6 +21,7 @@
    *   overlap          SVG labels whose boxes overlap by more than a third of the smaller one
    *   crowded          two same-role labels or values closer than 8px on one line, so they read as one (for example readout values)
    *   low-contrast     text with a contrast ratio below 3:1 against its background
+   *   control-offscreen a button, input or select beyond the right edge of its figure stage (clipped control bar on a narrow screen)
    *   small-target     a visible control smaller than 24px in either direction (matrix cells `.ui-cell` are exempt: dense grids are intentional)
    *   unlabeled        a control with no accessible name
    *   no-status        an interactive figure without a role="status" live region
@@ -30,15 +31,21 @@
    */
 
 
-  const ctx = document.createElement('canvas').getContext('2d');
+  const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+  const colorCache = new Map();
 
+  /** Parse any CSS colour through the canvas, once per distinct string (a page uses a few dozen colours, not thousands). */
   function rgba(css) {
+    const hit = colorCache.get(css);
+    if (hit) return hit;
     ctx.clearRect(0, 0, 1, 1);
     ctx.fillStyle = '#000';
     ctx.fillStyle = css;
     ctx.fillRect(0, 0, 1, 1);
     const d = ctx.getImageData(0, 0, 1, 1).data;
-    return {r: d[0], g: d[1], b: d[2], a: d[3] / 255};
+    const out = {r: d[0], g: d[1], b: d[2], a: d[3] / 255};
+    colorCache.set(css, out);
+    return out;
   }
 
   function lum(c) {
@@ -69,6 +76,25 @@
     if (bodyBg.a > 0) out = blend(bodyBg, out);
     for (let i = layers.length - 1; i >= 0; i -= 1) out = blend(layers[i], out);
     return out;
+  }
+
+  /**
+   * The fill drawn behind an SVG text element: the nearest earlier sibling shape with a paint (node circle, bar, cell).
+   * Returns a colour, 'unknown' for a pattern or gradient (hatching: not sampled), or null when nothing is behind it.
+   */
+  function underlyingFill(text) {
+    const shapes = /^(circle|rect|ellipse|polygon|path)$/;
+    for (let s = text.previousElementSibling; s; s = s.previousElementSibling) {
+      if (!shapes.test(s.tagName.toLowerCase())) continue;
+      const st = getComputedStyle(s);
+      if (!st.fill || st.fill === 'none') continue;
+      if (/^url\(/.test(st.fill)) return 'unknown';
+      const c = rgba(st.fill);
+      const op = parseFloat(st.fillOpacity);
+      const a = c.a * (Number.isNaN(op) ? 1 : op);
+      if (a > 0.05) return {r: c.r, g: c.g, b: c.b, a: a};
+    }
+    return null;
   }
 
   function describe(el) {
@@ -129,6 +155,9 @@
       const r = el.getBoundingClientRect();
       if (el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio' && !el.classList.contains('ui-cell') && (r.height < 24 || r.width < 24)) add('small-target', el, Math.round(r.width) + 'x' + Math.round(r.height) + 'px');
       if (!accessibleName(el)) add('unlabeled', el, 'no accessible name');
+      // A control beyond the right edge of its figure stage is out of sight (the stage scrolls, but nobody scrolls to find a Run button).
+      const stageBox = el.closest('.ls-stage');
+      if (stageBox && !el.closest('.ui-scroll, .lab-scroll') && r.right > stageBox.getBoundingClientRect().right + 2) add('control-offscreen', el, 'right edge ' + Math.round(r.right - stageBox.getBoundingClientRect().right) + 'px past the stage: "' + (el.textContent || el.getAttribute('aria-label') || el.type || '').trim().slice(0, 24) + '"');
     });
 
     const texts = [];
@@ -142,12 +171,13 @@
         const s = n.textContent;
         range.setStart(n, s.length - s.trimStart().length);
         range.setEnd(n, s.trimEnd().length);
-        const r = range.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) out.push({el: el, r: r, text: s.trim()});
+        // One rectangle per rendered line: a wrapped text node has a union box that overlaps its neighbours without any glyph doing so.
+        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) out.push({el: el, r: r, text: s.trim()});
       }
       return out;
     }
     scope.querySelectorAll('figure.ls-figure *, .ls-block *, main *').forEach((el) => {
+      if (el.tagName.startsWith('MJX-') || el.closest('mjx-container')) return;   // MathJax glyphs: thousands of nodes, never a layout problem of ours
       if (!visible(el)) return;
       const isSvgText = el.namespaceURI === 'http://www.w3.org/2000/svg' && el.tagName.toLowerCase() === 'text';
       if (!isSvgText && !hasOwnText(el)) return;
@@ -158,9 +188,15 @@
       if (px < 9 && !el.classList.contains('lab-legend-swatch')) add('tiny-text', el, px.toFixed(1) + 'px: "' + el.textContent.trim().slice(0, 30) + '"');
       const fg = rgba(isSvgText ? (st.fill && st.fill !== 'none' ? st.fill : st.color) : st.color);
       if (fg.a > 0.2 && !el.closest('[aria-hidden="true"]')) {
-        const bg = background(el);
+        let bg = background(el);
+        let skip = false;
+        if (isSvgText) {
+          const under = underlyingFill(el);
+          if (under === 'unknown') skip = true;
+          else if (under) bg = blend(under, bg);
+        }
         const c = ratio(blend(fg, bg), bg);
-        if (c < 3) add('low-contrast', el, c.toFixed(2) + ':1 "' + el.textContent.trim().slice(0, 30) + '"');
+        if (!skip && c < 3) add('low-contrast', el, c.toFixed(2) + ':1 "' + el.textContent.trim().slice(0, 30) + '"');
       }
       if (!isSvgText && (st.overflow === 'hidden' || st.overflowX === 'hidden') && el.scrollWidth > el.clientWidth + 2 && el.clientWidth > 0) add('clipped', el, 'scrollWidth ' + el.scrollWidth + ' > clientWidth ' + el.clientWidth);
       if (isSvgText) texts.push(el);
@@ -200,7 +236,7 @@
         if (w > 0 && (w * h) / Math.min(a.r.width * a.r.height, b.r.width * b.r.height) > 0.5) {
           seenPairs.add(key);
           add('overlap', a.el, '"' + a.text.slice(0, 16) + '" overlaps "' + b.text.slice(0, 16) + '"');
-        } else if (w <= 0 && -w < 8 && a.el.tagName === b.el.tagName && a.el.className === b.el.className) { // same-role neighbours (two labels, two values) closer than 8px on one line run together
+        } else if (w <= 0 && -w < 8 && a.el.tagName === b.el.tagName && a.el.className === b.el.className && !(a.el.closest('td, th') && b.el.closest('td, th') && a.el.closest('td, th') !== b.el.closest('td, th'))) { // same-role neighbours (two labels, two values) closer than 8px on one line run together
           seenPairs.add(key);
           add('crowded', a.el, '"' + a.text.slice(0, 16) + '" touches "' + b.text.slice(0, 16) + '" (gap ' + (-w).toFixed(1) + 'px)');
         }

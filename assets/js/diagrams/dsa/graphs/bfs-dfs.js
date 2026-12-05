@@ -9,6 +9,7 @@
 
   Lab.diagram.define('dsa/graphs/bfs-dfs', {
     requires: ['ui', 'tree-viz', 'dsa-graphs'],
+    styles: ['dsa/graphs/proofs'],
     mount: function (stage, ctx) {
       const G = Lab.dsa.graphs;
       const el = Lab.el;
@@ -20,9 +21,9 @@
       let source = 0;
       let frames = [];
       let graphView = null;
-      let queueView = null;
       let stepper = null;
 
+      stage.classList.add('dsa-graphs-proofs-managed-legend');
       const controls = el('div', {class: 'lab-controls'});
       const algoSeg = Lab.ui.seg({
         label: 'Traversal', value: 'bfs',
@@ -34,35 +35,22 @@
         el('option', {value: 'custom', text: 'Custom edge list'})
       );
       presetSelect.value = 'traversal';
-      presetSelect.addEventListener('change', function () {
-        presetKey = presetSelect.value;
-        if (presetKey === 'custom') return;
-        const p = G.PRESETS[presetKey];
-        edges = p.edges.map(function (e) { return e.slice(); });
-        positions = p.positions;
-        source = Math.min(source, p.n - 1);
-        rebuildSourceOptions(p.n);
-        editor.value = edgeText();
-        rebuild();
-      });
       const sourceSelect = el('select', {'aria-label': 'BFS source vertex'});
       for (let i = 0; i < N; i += 1) sourceSelect.append(el('option', {value: String(i), text: 'Source ' + i}));
       sourceSelect.addEventListener('change', function () { source = Number(sourceSelect.value); rebuild(); });
+
       const editor = el('textarea', {
-        class: 'ui-scroll', rows: '4', cols: '22',
-        'aria-label': 'Edge list, one "u v" pair per line',
-        style: {width: '100%', fontFamily: 'inherit'}
+        rows: '3', cols: '22', 'aria-label': 'Edge list, one "u v" pair per line',
+        style: {width: '100%', fontFamily: 'inherit', fontSize: '0.8rem'}
       });
       const apply = el('button', {type: 'button', text: 'Apply edge list'});
       const error = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const editorWrap = el('label', {class: 'ui-check'}, 'Edges (u v per line)');
-      const editorBox = el('div', {style: {flex: '1 1 18rem', minWidth: '0'}}, editor, apply, error);
+      const editorBox = el('details', {}, el('summary', {text: 'Custom edges (u v per line)'}), editor, el('div', {}, apply), error);
+      editorBox.style.flex = '1 1 100%';
 
       const graphHost = el('div');
-      const queueHost = el('div');
-      const table = el('table', {class: 'lab-table'});
-      const readoutHost = el('div', {class: 'ui-scroll'});
-      const lower = el('div', {class: 'lab-grid'}, el('div', {}, el('h3', {text: 'Frontier'}), queueHost), el('div', {}, el('h3', {text: 'Recorded values'}), readoutHost));
+      const side = el('div', {class: 'dsa-graphs-proofs-panel'});
+      const panels = el('div', {class: 'dsa-graphs-proofs-panels'}, el('div', {class: 'ui-scroll'}, graphHost), side);
       const legend = Lab.legend([
         {role: 'active', label: 'vertex being processed', glyph: '●'},
         {role: 'candidate', label: 'neighbour just examined', glyph: '◐'},
@@ -74,47 +62,41 @@
       function edgeText() {
         return edges.map(function (e) { return e.join(' '); }).join('\n');
       }
-      function rebuildSourceOptions(n) {
-        sourceSelect.replaceChildren();
-        for (let i = 0; i < n; i += 1) sourceSelect.append(el('option', {value: String(i), text: 'Source ' + i}));
-        if (source >= n) source = n - 1;
-        sourceSelect.value = String(source);
-      }
 
-      function tableRows(frame) {
-        const rows = [];
-        if (algorithm === 'bfs') {
-          const row = el('tr', {}, el('th', {text: 'distance'}), frame.dist.map(function (d) {
-            return el('td', {text: d === null ? '∞' : String(d)});
-          }));
-          rows.push(row);
-          const queueRow = el('tr', {}, el('th', {text: 'queue'}), el('td', {colspan: String(N), text: frame.queue.length ? frame.queue.join(', ') : 'empty'}));
-          rows.push(queueRow);
-        } else {
-          rows.push(el('tr', {}, el('th', {text: 'discovered'}), frame.disc.map(function (d) { return el('td', {text: d < 0 ? '–' : String(d)}); })));
-          rows.push(el('tr', {}, el('th', {text: 'finished'}), frame.fin.map(function (d) { return el('td', {text: d < 0 ? '…' : String(d)}); })));
-          rows.push(el('tr', {}, el('th', {text: 'stack'}), el('td', {colspan: String(N), text: frame.stack.length ? frame.stack.join(', ') : 'empty'})));
+      function table(frame) {
+        const n = frame.dist ? frame.dist.length : frame.disc.length;
+        const head = el('tr', {}, el('th', {text: 'v'}));
+        const first = el('tr', {}, el('th', {text: algorithm === 'bfs' ? 'd' : 'disc'}));
+        const second = el('tr', {}, el('th', {text: algorithm === 'bfs' ? 'queue' : 'fin'}));
+        for (let i = 0; i < n; i += 1) {
+          head.append(el('td', {class: 'num', text: String(i)}));
+          if (algorithm === 'bfs') {
+            const d = frame.dist[i];
+            first.append(el('td', {class: 'num', text: d === null ? '∞' : String(d)}));
+          } else {
+            first.append(el('td', {class: 'num', text: frame.disc[i] < 0 ? '–' : String(frame.disc[i])}));
+            second.append(el('td', {class: 'num', text: frame.fin[i] < 0 ? '…' : String(frame.fin[i])}));
+          }
         }
-        return rows;
+        const rows = el('tbody', {}, head, first);
+        if (algorithm === 'bfs') {
+          rows.append(el('tr', {}, el('th', {text: 'Q'}), el('td', {colspan: String(n), text: frame.queue.length ? frame.queue.join('  ') : 'empty'})));
+        } else {
+          rows.append(second);
+          rows.append(el('tr', {}, el('th', {text: 'stack'}), el('td', {colspan: String(n), text: frame.stack.length ? frame.stack.join('  ') : 'empty'})));
+        }
+        return el('table', {class: 'dsa-graphs-proofs-table'}, rows);
       }
 
       function render(frame) {
-        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: false, caption: frame.status});
-        if (algorithm === 'bfs') {
-          queueView.update({
-            items: frame.queue.map(function (v) { return String(v); }),
-            roles: frame.queue.length ? {0: 'active'} : {},
-            caption: 'Queue: front at the left.'
-          });
-        } else {
-          queueView.update({
-            items: frame.stack.map(function (v) { return String(v); }),
-            roles: frame.stack.length ? {[frame.stack.length - 1]: 'active'} : {},
-            caption: 'Stack: top at the right.'
-          });
-        }
-        table.replaceChildren(el('tbody', {}, tableRows(frame)));
-        readoutHost.replaceChildren(table);
+        graphView.update({nodes: frame.nodes, edges: frame.edges, directed: false});
+        side.replaceChildren(
+          el('p', {class: 'dsa-graphs-proofs-title', text: algorithm === 'bfs' ? 'Queue and distances' : 'Timestamps and stack'}),
+          el('div', {class: 'ui-scroll'}, table(frame)),
+          el('p', {class: 'dsa-graphs-proofs-note', text: algorithm === 'bfs'
+            ? 'The queue is listed front to back; a vertex enters it once and its distance is final on enqueue.'
+            : 'Grey stack vertices are listed bottom to top; disc/fin are the two clock readings.'})
+        );
       }
 
       function rebuild() {
@@ -125,11 +107,7 @@
         } else {
           frames = G.dfsFrames(n, edges, {positions: positions, directed: false, title: 'DFS'});
         }
-        if (algorithm === 'bfs') sourceSelect.disabled = false;
-        else sourceSelect.disabled = true;
-        if (queueView) queueView.destroy();
-        queueHost.replaceChildren();
-        queueView = new Lab.QueueStackView(queueHost, {kind: algorithm === 'bfs' ? 'queue' : 'stack', label: algorithm === 'bfs' ? 'BFS queue' : 'DFS stack'});
+        sourceSelect.disabled = algorithm !== 'bfs';
         if (!stepper) {
           stepper = Lab.Stepper(stage.querySelector('.dsa-graphs-bfs-stepper'), {
             frames: function () { return frames; },
@@ -146,27 +124,33 @@
         if (parsed.error) { error.textContent = parsed.error; return; }
         error.textContent = '';
         edges = parsed.edges;
-        positions = G.circlePositions(N, {width: 520, height: 330});
+        positions = G.circlePositions(N, {width: 520, height: 240});
         presetKey = 'custom';
         presetSelect.value = 'custom';
         rebuild();
       });
 
+      presetSelect.addEventListener('change', function () {
+        presetKey = presetSelect.value;
+        if (presetKey === 'custom') { editor.focus(); return; }
+        const p = G.PRESETS[presetKey];
+        edges = p.edges.map(function (e) { return e.slice(); });
+        positions = p.positions;
+        source = Math.min(source, p.n - 1);
+        editor.value = edgeText();
+        rebuild();
+      });
+
       editor.value = edgeText();
-      controls.append(algoSeg.root, el('label', {class: 'ui-check'}, 'Graph', presetSelect), el('label', {class: 'ui-check'}, 'BFS source', sourceSelect), editorWrap);
-      controls.append(editorBox);
+      controls.append(algoSeg.root, el('label', {class: 'ui-check'}, 'Graph', presetSelect), el('label', {class: 'ui-check'}, 'BFS source', sourceSelect));
       const stepperHost = el('div', {class: 'dsa-graphs-bfs-stepper'});
-      stage.append(controls, graphHost, lower, legend, stepperHost);
-      graphView = new Lab.GraphView(graphHost, {width: 560, height: 330, directed: false, nodeRadius: 18});
+      stage.append(controls, editorBox, panels, legend, stepperHost);
+      graphView = new Lab.GraphView(graphHost, {width: 520, height: 240, directed: false, nodeRadius: 16});
       rebuild();
 
       return {
         update: function () { if (frames.length) render(frames[frames.length - 1]); },
-        destroy: function () {
-          if (stepper) stepper.destroy();
-          if (graphView) graphView.destroy();
-          if (queueView) queueView.destroy();
-        }
+        destroy: function () { if (stepper) stepper.destroy(); if (graphView) graphView.destroy(); }
       };
     }
   });

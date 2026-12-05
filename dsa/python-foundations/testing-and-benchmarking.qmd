@@ -8,6 +8,26 @@ toc-depth: 2
 
 A claim about an implementation is useful only when it is checked. The checks in this track are deterministic: an oracle computes the expected answer, an invariant asserts a structural property after every operation, and a counter records comparisons, moves or probes. Wall-clock measurement is mentioned only to explain why it is not the basis of any complexity claim. This page defines the testing vocabulary, proves the oracle and slope-estimator results, and builds a small harness that tests an implementation, checks an invariant and fits an exponent. The cost model and asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](../analysis/asymptotic-notation.qmd); the object and container costs are assumed from [Built-in Collections and Their Costs](builtin-collections.qmd).
 
+The first test set is not random: it is the boundary cases. [](#fig-edge) runs four implementations over the empty input, a singleton, duplicates and extremes, so a missing case is visible as a column with no coverage rather than a silent success.
+
+:::: {.diagram #fig-edge module="dsa/python-foundations/testing-panels" view="edge" title="Edge-case grid: empty, singleton, duplicates and extremes" height="400"}
+Rows are inputs; columns are implementations. A green `✓` cell is the value the case should produce, and a red `✗` cell is an implementation that fails on that case. The naive maximum raises `ValueError` on the empty row; every other cell is computed. The initial state is the complete grid.
+
+::: {.fallback}
+Empty `[]`: len `0`; naive max `ValueError`; safe max `None`; unique sorted `[]`. Single `[1]`: `1`, `1`, `1`, `[1]`. Duplicates `[2, 1, 2]`: `3`, `2`, `2`, `[1, 2]`. Extremes `[-5, 0, 5]`: `3`, `5`, `5`, `[-5, 0, 5]`.
+:::
+::::
+
+Reading the figure, the red cell is confined to the empty row, which is the input that a hand-picked example usually omits. The duplicates row is the one that separates `unique sorted` from the input: its result is `[1, 2]`, not `[2, 1, 2]`. The grid is a coverage device: a test suite that never touches the empty row cannot claim the empty case.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the empty row | Naive max cell is red `✗ ValueError`; safe max reads `None` | `max()` has no value for an empty sequence; the sentinel version has a defined answer |
+| Read the duplicates row | len `3`, max `2`, unique `[1, 2]` | Length counts positions; the set-based function collapses the duplicate |
+| Compare the singleton and extremes rows | Values are computed, not copied from the input | The grid checks an expected value per cell |
+:::
+
 ## Tests and oracles {#tests}
 
 ::: {.definition #def-test title="Test, oracle and invariant"}
@@ -18,7 +38,7 @@ A **test** is a program that compares an observed value with an expected value a
 Let $I$ be an implementation and $O$ an oracle for the same specification. If there is an input $x$ in the test set for which $I(x)\neq O(x)$, the test fails. Passing every test in a finite set does not prove agreement on inputs outside the set.
 
 ::: {.proof}
-The test evaluates both functions on $x$ and compares the results. If they differ, the comparison is false and the test reports failure. The converse is not a proof: a finite set of inputs can miss a counterexample, so passing the set establishes only the absence of disagreement on that set. This is the standard gap between testing and verification; randomised testing reduces the chance of missing a defect but does not eliminate it.
+The test evaluates both functions on $x$ and compares the results. If they differ, the comparison is false and the test reports failure. The converse is not a proof: a finite set of inputs can miss a counterexample, so passing the set establishes only the absence of disagreement on that set. This is the standard gap between testing and verification; randomised testing reduces the chance of missing a defect but does not eliminate it. [](#fig-edge) shows the finite set as a grid: every cell is checked, and the unchecked inputs are everything outside it.
 :::
 :::
 
@@ -33,10 +53,50 @@ A `unittest.TestCase` is a class whose `test_*` methods are tests. `setUp` runs 
 ## Randomised testing and invariants {#random}
 
 ::: {.definition #def-seeded title="Seeded randomised test"}
-A **seeded randomised test** constructs inputs with a pseudorandom generator initialised to a fixed seed. The sequence of inputs is a deterministic function of the seed and the generator's algorithm, so a failing case can be replayed exactly. The test compares the implementation with an oracle on each input and checks the invariant after every operation.
+A **seeded randomised test** constructs inputs with a pseudorandom generator initialised to a fixed seed. The sequence of inputs is a deterministic function of the seed and the generator's algorithm, so a failing case can be replayed exactly; [](#fig-fuzz) replays one and shrinks it. The test compares the implementation with an oracle on each input and checks the invariant after every operation.
 :::
 
 The invariant is often stronger than the oracle for intermediate states. A sorting algorithm can produce the correct final array while corrupting an auxiliary structure; a balanced tree can return the right search result while violating its height bound. The checker is called after every insertion, deletion or rotation, not only at the end. A checker that only inspects the final state can miss a transient violation that a later operation repairs by accident.
+
+A failing random case is more useful once it is small. [](#fig-fuzz) starts from a seeded six-element failure of a deliberately broken membership scan and deletes elements while the failure persists.
+
+:::: {.diagram #fig-fuzz module="dsa/python-foundations/testing-panels" view="fuzz" title="Shrinking a seeded failing input to a one-minimal case" height="420"}
+The array is drawn as indexed cells; cells the bug examines (even indices) are amber, the target is red, and the step note states which element was removed. The initial state is the one-minimal input `[7, 3, 9, 5]`, reached after two removals; Reset returns to the seeded array.
+
+::: {.fallback}
+Seeded array `[7, 3, 9, 5, 11, 4]` with target `5`: the bug scans indices `0, 2, 4` and misses the target at index `3`. Removing `11` leaves `[7, 3, 9, 5, 4]`; removing `4` leaves `[7, 3, 9, 5]`. Removing any single element of the last array moves the target to an even index and hides the bug.
+:::
+::::
+
+Reading the figure, every removal keeps the target at an odd index, so the failure survives; the amber even-index cells are the only ones the broken scan reads. The final array is one-minimal, not necessarily globally smallest: no single deletion preserves the failure. This is the property that makes a shrunk case worth adding as a regression test, and it is stronger than a random case that merely fails.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Reset, then step once | `[7, 3, 9, 5, 4]`; target still at index `3`; failure persists | Removing `11` does not change which indices the bug reads |
+| Step once more | `[7, 3, 9, 5]`; no further removal is accepted | Removing `7`, `3`, `9` or `5` moves the target to an even index or deletes it |
+| Try to remove `7` by reasoning | `[3, 9, 5]` would put `5` at index `2`, which the bug scans | The target would be found, so the failure would disappear |
+:::
+
+The checker runs after every operation, not only at the end. [](#fig-invariants) inserts values into a sorted-list model and evaluates the ordering predicate after each insertion; the broken variant appends without ordering.
+
+:::: {.diagram #fig-invariants module="dsa/python-foundations/testing-panels" view="invariants" title="Invariant checks after every insert" height="440"}
+Values are drawn as boxes in stored order; an inversion is red, and the readout reports whether the predicate holds after the current operation. The checkbox switches between the correct insertion and the broken append; the initial state is the correct model after the last insert, with values `[1, 2, 3, 5]`.
+
+::: {.fallback}
+Correct insert: states `[3]`, `[1, 3]`, `[1, 2, 3]`, `[1, 2, 3, 5]`; the invariant holds at every step. Broken append: `[3]`, `[3, 1]` (violated), `[3, 1, 2]`, `[3, 1, 2, 5]`; the final checker reports a violation.
+:::
+::::
+
+Reading the figure, the green readout holds until the first inversion appears; in the broken model that is the insertion of `1` after `3`, which produces `[3, 1]`. The later operations do not repair it, so a check that ran only at the end would still catch this defect, but a check after every operation catches it at the operation that caused it. That is the difference between a final-state assertion and an invariant checker.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the correct insert | Every state is ordered; the readout reads `holds` at the last step | The insertion finds the first larger element and inserts before it |
+| Tick the broken insert | State after `insert 1` is `[3, 1]` with `1` red; readout `violated at this step` | Appending ignores the order relation |
+| Step through the broken model to the end | Final state `[3, 1, 2, 5]`; the invariant is still violated | Later inserts do not move the out-of-order pair |
+:::
 
 ## Measuring cost {#measuring}
 
@@ -58,7 +118,7 @@ $$
 If $T_i=c\,n_i^k$ exactly for all $i$, then $\hat{k}=k$ and the fitted intercept is $\ln c$. If $T_i=c\,n_i^k\,(1+o(1))$ and the measurements span a range in which the correction is negligible, the slope approximates $k$.
 
 ::: {.proof}
-For the exact power law, $y_i=\ln c+k x_i$, so $y_i-\bar y=k(x_i-\bar x)$. Substituting into the numerator gives $k\sum_i(x_i-\bar x)^2$, and dividing by the denominator gives $\hat k=k$. The intercept is $\bar y-\hat k\bar x=\ln c$. For the asymptotic form, write $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero as the range grows and the correction becomes negligible.
+For the exact power law, $y_i=\ln c+k x_i$, so $y_i-\bar y=k(x_i-\bar x)$. Substituting into the numerator gives $k\sum_i(x_i-\bar x)^2$, and dividing by the denominator gives $\hat k=k$. The intercept is $\bar y-\hat k\bar x=\ln c$. For the asymptotic form, write $y_i=kx_i+\ln c+\epsilon_i$ with $\epsilon_i\to0$; the estimator is $k$ plus the least-squares slope of the $\epsilon_i$, which tends to zero as the range grows and the correction becomes negligible. [](#fig-scaling) reports the estimator on exact formulas, including one that is not a power law.
 :::
 :::
 
@@ -71,8 +131,28 @@ $$
 \frac{\ln T(n_2)-\ln T(n_1)}{\ln n_2-\ln n_1}
 = k+\frac{\phi(n_2)-\phi(n_1)}{\ln n_2-\ln n_1}<k .
 $$
-The least-squares slope is a weighted average of secant slopes over the same monotone correction, so it is also below $k$. A positive lower-order term therefore makes a finite-range fit underestimate the exponent; a negative lower-order term biases it upward.
+The least-squares slope is a weighted average of secant slopes over the same monotone correction, so it is also below $k$; [](#fig-bias) shows a fit of `1.042` for a true exponent of `1.5`. A positive lower-order term therefore makes a finite-range fit underestimate the exponent; a negative lower-order term biases it upward.
 :::
+:::
+
+A finite-range fit can report the wrong exponent even when the data are exact. [](#fig-bias) plots $T(n)=n^{1.5}+50n$ at seven sizes and fits a log-log line; the fitted slope is compared with the true exponent.
+
+:::: {.diagram #fig-bias module="dsa/python-foundations/testing-panels" view="bias" title="A lower-order term biases the fitted exponent on a narrow range" height="460"}
+The amber points are the exact counts at `n = 10, 15, …, 40`; the dashed red line is the least-squares fit and the dashed green line has the true slope through the first point. The readouts give the fitted and true exponents. The initial state shows the complete plot.
+
+::: {.fallback}
+Fitted exponent `1.042`; true exponent `1.500`. The seven points are `531.62`, `808.09`, `1089.44`, `1375`, `1664.32`, `1957.06`, `2252.98` at `n = 10, 15, 20, 25, 30, 35, 40`. The `50n` term is large at these sizes and flattens the fitted line.
+:::
+::::
+
+Reading the figure, the amber points sit close to the red line, which is why the fit looks good by $R^2$, yet the red and green lines diverge visibly. The red slope is `1.042`, well below `1.5`, because the $50n$ term contributes a large constant-like component over this narrow range. A wider range would move the fit toward the true exponent, which is the limitation proved in [](#thm-lower-order).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the two exponents | Fitted `1.042`, true `1.500` | The lower-order term distorts the finite-range slope |
+| Compare the red and green lines at the right edge | They separate as `n` grows | The `n^1.5` term increasingly dominates, but the range ends at 40 |
+| Read the first count | `531.62` at `n = 10` | `10^1.5 = 31.62`; the `50·10 = 500` term is most of the value |
 :::
 
 The estimator has four practical limits. First, a constant factor disappears in the slope, so the fit cannot compare implementations that differ only by a constant. Second, a logarithmic factor is invisible asymptotically: $\log n$ grows more slowly than any positive power, so a fit over a finite range can assign it a small positive exponent that shrinks as the range grows. Third, the range matters: a fit over $n=8$ to $64$ can differ substantially from a fit over $n=2^{10}$ to $2^{20}$. Fourth, the fit is only as good as the counts: if the counter omits a dominant operation, the fitted exponent describes the wrong cost.
@@ -86,6 +166,8 @@ $$
 both below $2$. The positive lower-order term biases the slope downward on this finite range, as [](#thm-lower-order) predicts.
 :::
 
+The fit is a tool for checking a derivation, not a substitute for it. [](#fig-scaling) plots a chosen count model and reports its fitted exponent, so a model that is not a power law produces a slope that does not match any simple bound.
+
 :::: {.diagram #fig-scaling module="dsa/python-foundations/counter-scaling" title="Operation counts and fitted exponent as n grows" height="560"}
 Choose a count model and the largest $n$. The plot shows the counts, on linear or log-log axes, and the readouts give the least-squares exponent, $R^2$ and the count at the largest size. The models are exact formulas: a linear scan costs $n$, all unordered pairs cost $n(n-1)/2$, binary search costs $\lceil\log_2(n+1)\rceil$, and a hash probe costs $1$.
 
@@ -93,6 +175,17 @@ Choose a count model and the largest $n$. The plot shows the counts, on linear o
 Default linear model with largest $n=512$: the counts are $8,16,32,64,128,256,512$; the fitted exponent is $1.000$ with $R^2=1.00000$, and the count at $n=512$ is $512$. The quadratic model at the same size has count $130816$ and fitted exponent $2.028$ (the negative lower-order term biases it above $2$); the binary-search model has count $10$ and fitted exponent $0.217$; the constant model has exponent $0$.
 :::
 ::::
+
+Reading the figure, the linear and constant models are exact power laws, so their log-log points lie on a line and $R^2 = 1$. The quadratic model is also exact but its `n(n-1)/2` form has a negative lower-order term, so the fitted exponent is `2.028`, slightly above `2`; the binary-search model is not a power law at all and reports `0.217`. A high $R^2$ therefore measures the fit to the sampled points, not agreement with a derived bound.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the linear model at largest `n = 512` | Count `512`; fitted exponent `1.000`; $R^2$ `1.00000` | The model is exactly $T(n)=n$ |
+| Choose the quadratic model | Count `130816`; fitted exponent `2.028` | `n(n-1)/2` is quadratic with a negative lower-order term |
+| Choose the binary-search model | Count `10`; fitted exponent `0.217` | `ceil(log2(n+1))` is not a power law over this range |
+:::
+
 
 ## Implementation {#implementation}
 

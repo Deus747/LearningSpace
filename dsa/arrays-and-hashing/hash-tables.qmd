@@ -6,16 +6,32 @@ toc: true
 toc-depth: 2
 ---
 
-A hash table stores a set of keys from a universe $U$ in $m$ slots and uses a function $h:U\to\{0,\dots,m-1\}$ to decide where a key belongs. Lookup then needs no search over $n$ keys if $h$ spreads them: the cost is the number of collisions on the key's probe path. This page derives that cost under two explicit randomness assumptions, proves why collisions cannot be avoided when $\lvert U\rvert>m$, and analyses deletion and resizing. The cost model is the word-RAM with unit-cost hashing of one key; $n$ is the number of live keys and $\alpha=n/m$ is the load factor. The results are averages over the stated hash model, not worst-case bounds; adversarial keys can force $\Theta(n)$ per operation.
+A hash table stores a set of keys from a universe $U$ in $m$ slots and uses a function $h:U\to\{0,\dots,m-1\}$ to decide where a key belongs. Lookup then needs no search over $n$ keys if $h$ spreads them: the cost is the number of collisions on the key's probe path. The page derives that cost under two explicit randomness assumptions, proves that collisions cannot be avoided when $\lvert U\rvert>m$, and analyses deletion and resizing. The cost model is the word-RAM with unit-cost hashing; $n$ is the number of live keys and $\alpha=n/m$ is the load factor. All expectations are over the stated hash model, never worst-case bounds.
+
+The two collision policies store the same keys very differently, and [](#fig-probe) runs both on one operation sequence so the probe paths can be compared before the expected-cost theorems are stated.
+
+:::: {.diagram #fig-probe module="dsa/arrays-and-hashing/hash-probe" title="Chaining and linear probing on the same operation sequence" height="580"}
+The sequence inserts $10,22,31,4,15,28,17$ into capacity $7$, looks up $17$, deletes $31$, then looks up $31$ and $17$. Amber is the current probe path, green a match, red a tombstone; readouts give size, load, probes and capacity. The policy switch redraws buckets against slots.
+
+::: {.fallback}
+Chaining after the sequence: $B_0=[28]$, $B_1=[22,15]$, $B_3=[10,17]$, $B_4=[4]$ with six live keys after deleting $31$. Linear probing: slots $0$–$6$ are $28,22,15,10,\dagger,4,17$; the final lookup of $17$ takes four probes and finds it, while $31$ is absent after seven probes that include the tombstone.
+:::
+::::
+
+Reading the figure. Chaining keeps the seven keys in four buckets, so $17$ costs three comparisons in $[10,31,17]$. Linear probing places the same keys in slots $3,4,5,6$; the lookup walks that run and costs four probes. After $31$ is deleted, a dagger keeps the run open: $31$ costs seven probes and is absent, while $17$ is still found.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the first lookup of $17$ in chaining mode. | 3 probes, found $17$. | Bucket $3$ is $[10,31,17]$; the match is last. |
+| Switch to linear probing at the same step. | 4 probes, found $17$. | The run $3,4,5,6$ must be scanned to slot $6$. |
+| Delete $31$ and look it up. | Chaining: 2 probes, absent. Linear: 7 probes, absent via slot $4$'s tombstone. | A tombstone keeps the probe path open; the key is gone either way. |
+:::
 
 ## Definitions {#definitions}
 
 ::: {.definition #def-hash title="Hash table and load factor"}
-A **hash table** is a tuple $(U,m,h)$ with universe $U$, slot count $m\ge1$ and hash function $h:U\to\{0,\dots,m-1\}$. A table holding $n$ distinct keys has **load factor**
-$$
-\alpha=\frac{n}{m}.
-$$
-The table is **static** if $m$ is fixed and **dynamic** if $m$ changes by rehashing.
+A **hash table** is a tuple $(U,m,h)$ with universe $U$, $m\ge1$ slots and $h:U\to\{0,\dots,m-1\}$. With $n$ distinct keys its **load factor** is $\alpha=n/m$, the horizontal axis of [](#fig-load-probes). It is **static** if $m$ is fixed, **dynamic** if $m$ changes by rehashing.
 :::
 
 ::: {.definition #def-suh title="Simple uniform hashing (SUHA)"}
@@ -31,28 +47,44 @@ In **separate chaining** each slot $j$ owns a secondary container $B_j$ (a list)
 :::
 
 ::: {.definition #def-open title="Open addressing and probe sequences"}
-In **open addressing** every key is stored in the slot array itself. For a key $k$ the table defines a **probe sequence**
-$$
-p(k,0),\,p(k,1),\,\dots,\,p(k,m-1),
-$$
-a permutation of the slots for each $k$. Insertion places $k$ in the first empty slot on its sequence; lookup follows the same sequence until it finds $k$ or an empty slot. Linear probing uses $p(k,i)=(h(k)+i)\bmod m$; quadratic probing uses $(h(k)+c_1i+c_2i^2)\bmod m$; double hashing uses $(h_1(k)+i\,h_2(k))\bmod m$ with $h_2(k)$ coprime to $m$.
+In **open addressing** every key is stored in the slot array, and each $k$ has a **probe sequence** $p(k,0),\dots,p(k,m-1)$ that permutes the slots. Insertion uses the first empty slot; lookup follows the same sequence until a match or an empty slot. Linear probing uses $(h(k)+i)\bmod m$; quadratic probing $(h(k)+c_1i+c_2i^2)\bmod m$; double hashing $(h_1(k)+i\,h_2(k))\bmod m$ with $h_2$ coprime to $m$.
 :::
 
 ::: {.definition #def-uniform title="Uniform hashing"}
-**Uniform hashing** assumes that for each key the probe sequence is a uniformly random permutation of the $m$ slots, independently of the other keys. It is the model in which open-addressing costs are usually derived. Linear probing does not satisfy it: its sequences are cyclic shifts of one another and form clusters.
+**Uniform hashing** assumes each key's probe sequence is an independent uniformly random permutation of the slots. Linear probing violates it: its sequences are cyclic shifts and form clusters.
 :::
 
 ## Collisions are unavoidable {#pigeonhole}
 
 ::: {.theorem #thm-pigeonhole title="Pigeonhole bound"}
-If $\lvert U\rvert>m$, no function $h:U\to\{0,\dots,m-1\}$ is injective. For every $h$ some slot receives at least $\lceil \lvert U\rvert/m\rceil$ keys, and if $n$ distinct keys are placed in $m$ slots some slot receives at least $\lceil n/m\rceil$ of them.
+If $\lvert U\rvert>m$, no $h:U\to\{0,\dots,m-1\}$ is injective: some slot receives at least $\lceil\lvert U\rvert/m\rceil$ keys, and $n$ stored keys give a slot with at least $\lceil n/m\rceil$.
 
 ::: {.proof title="Proof"}
-Partition $U$ into the $m$ preimages $h^{-1}(j)$. The preimages are disjoint and their union is $U$, so their sizes sum to $\lvert U\rvert$. If every preimage had size at most $\lceil\lvert U\rvert/m\rceil-1<\lvert U\rvert/m$, the sum would be strictly less than $\lvert U\rvert$, a contradiction. The same counting argument applied to the $n$ stored keys gives the second statement.
+Partition $U$ into the $m$ preimages $h^{-1}(j)$. The preimages are disjoint and their union is $U$, so their sizes sum to $\lvert U\rvert$. If every preimage had size at most $\lceil\lvert U\rvert/m\rceil-1<\lvert U\rvert/m$, the sum would be strictly less than $\lvert U\rvert$, a contradiction. The same argument on the $n$ stored keys gives the second statement. [](#fig-bad-hash) shows how far a particular hash can be from this bound.
 :::
 :::
 
-The bound is tight: a hash that assigns keys to slots as evenly as possible attains it. A hash table therefore cannot promise collision-free storage when the universe is larger than the table; it can only make collisions rare *on the keys that occur*. The expected analyses below quantify "rare".
+The counting bound says collisions are unavoidable; it does not say they must be frequent. [](#fig-bad-hash) holds the ten keys $10,100,\dots,20000$ fixed and changes only the hash, so the spread can be attributed to the function rather than to the keys.
+
+:::: {.diagram #fig-bad-hash module="dsa/arrays-and-hashing/bad-hash" title="One key family under three hashes (m = 7)" height="430"}
+The stage lists the seven buckets with the keys that land in each and the bucket size. Blue keys sit in buckets of size at most three; red keys sit in buckets of four or more; an empty bucket shows $\varnothing$. The switch chooses $k\bmod 7$, the decimal digit sum modulo $7$, or a multiplicative mix. The readouts give occupied buckets, the largest bucket and the key count.
+
+::: {.fallback}
+$k\bmod 7$: buckets hold $1,2,1,2,2,2$ keys, six occupied, largest $2$. Digit sum: bucket $1$ holds $10,100,1000,10000,100000$ and bucket $2$ holds $2,20,200,2000,20000$, so two buckets are occupied and the largest holds five. The mix: six occupied buckets, largest three.
+:::
+::::
+
+Reading the figure. The digit-sum hash ignores position, so the five powers of ten share bucket $1$ and their shifted versions share bucket $2$; every lookup there scans five keys. The modulus spreads the same ten keys over six buckets, and the mix over six with a largest bucket of three. All three functions are legal: the spread is a property of the hash, not of the key count.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Choose `digit sum mod 7`. | Two occupied buckets; bucket $1$ lists $10,100,1000,10000,100000$, bucket $2$ lists $2,20,200,2000,20000$. | Powers of ten all have digit sum $1$; adding a trailing zero multiplies the key by ten but does not change its digit sum. |
+| Choose `key mod 7`. | Six occupied buckets; the largest holds $2$ keys. | $10\equiv3$, $100\equiv2$, $1000\equiv6$ modulo $7$, so powers of ten cycle through residues. |
+| Choose `multiplicative mix`. | Six occupied buckets; the largest holds $3$ keys. | The mix destroys the decimal structure before the modulus. |
+:::
+
+The bound is tight for an even spread, and [](#fig-bad-hash) is the opposite extreme: a legal hash sending half the keys into one bucket. A table cannot promise collision-free storage, only rare collisions on the keys that occur; the analyses below quantify "rare".
 
 ## Chaining {#chaining}
 
@@ -74,8 +106,28 @@ $$
 =1+\frac{n-1}{2m}
 \le 1+\frac{\alpha}{2}.
 $$
-The expectation is exact under SUHA with append-to-tail insertion; the inequality $1+(n-1)/(2m)\le1+\alpha/2$ uses $n-1<n$.
+The expectation is exact under SUHA with append-to-tail insertion, and $n-1<n$ gives the stated bound. [](#fig-load-probes) plots both expressions in $\alpha$.
 :::
+:::
+
+The bound is a curve in $\alpha$, and [](#fig-load-probes) puts the two analytical expressions on the same axes as seeded linear and double hashing, so the gaps between model and mechanism are visible.
+
+:::: {.diagram #fig-load-probes module="dsa/arrays-and-hashing/load-probes" title="Successful-search probes against the load factor (m = 97)" height="470"}
+The slider chooses the number of keys $n$; the dashed vertical line marks the resulting $\alpha=n/97$. Green is the chaining bound $1+\alpha/2$, blue the uniform-hashing bound $\frac1\alpha\ln\frac1{1-\alpha}$, amber the measured mean for linear probing and purple the measured mean for double hashing over seeded keys. The readouts give $\alpha$, the uniform bound and both measured means at the marker.
+
+::: {.fallback}
+At $n=72$, $\alpha=0.742$: chaining $1.333$, uniform $1.827$, linear $1.972$, double $1.958$ probes. At $n=87$, $\alpha=0.897$: linear $2.690$, double $2.621$, uniform $2.533$.
+:::
+::::
+
+Reading the figure. The measured curves track the uniform bound until about $\alpha=0.6$, then separate: linear probing rises faster as runs grow, while double hashing stays close to the model. At $\alpha=0.742$ linear costs $1.972$ probes against the uniform $1.827$, the clustering effect measured in [](#fig-clustering).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=72$ ($\alpha=0.742$). | Uniform $1.827$, linear $1.972$, double $1.958$. | Linear probing is above the uniform model; double hashing nearly matches it. |
+| Set $n=87$ ($\alpha=0.897$). | Linear $2.690$, double $2.621$, uniform $2.533$. | The gap widens as runs lengthen. |
+| Set $n=8$ ($\alpha=0.082$). | All three measured means read $1.000$; the maximum linear probe count is $1$. | With eight keys in 97 slots no key collides. |
 :::
 
 When $\alpha$ is bounded by a constant, both searches are $O(1)$ in expectation. Chaining tolerates $\alpha>1$: buckets grow, and the expected cost grows linearly with $\alpha$. The price is the memory for bucket nodes and the indirection of following a list.
@@ -99,7 +151,7 @@ $$
 $$
 The exact expression truncates the sum at $i=n$, after which the product is zero.
 
-*Successful.* Suppose the searched key was inserted when the table held $i$ keys, $i=0,\dots,n-1$, and that each insertion position is equally likely among the $n$ keys. Finding that key requires the probes of an unsuccessful search at load $i/m$, followed by the successful comparison, so its expected cost is $1/(1-i/m)=m/(m-i)$. Averaging,
+*Successful.* A searched key inserted when the table held $i$ keys costs the unsuccessful-search probes at load $i/m$, plus the successful comparison: $1/(1-i/m)=m/(m-i)$. Averaging,
 $$
 \frac{1}{n}\sum_{i=0}^{n-1}\frac{m}{m-i}
 =\frac{m}{n}\sum_{i=0}^{n-1}\frac{1}{m-i}
@@ -115,29 +167,70 @@ $$
 :::
 :::
 
-The theorem is conditional on uniform hashing. Linear probing violates independence: a full run of occupied slots lengthens every probe sequence that enters it, producing **primary clustering**. The variance is much larger than under uniform hashing, and the formula above underestimates the cost. The exact analysis of linear probing is a separate result and is not used on this page; the implementation's counters measure the actual probes.
+The theorem is conditional on uniform hashing. Linear probing violates independence: a run of occupied slots lengthens every probe sequence that enters it, producing **primary clustering**, so the formula underestimates the cost. The exact linear-probing analysis is not used here; the implementation's counters measure actual probes.
 
 ::: {.proposition #prop-resize title="Amortised cost of doubling"}
 Start with capacity $1$ and double the capacity whenever an insertion would make the load exceed a fixed constant $\beta<1$. Under SUHA, a sequence of $n$ insertions costs $O(n)$ expected time in total, hence $O(1)$ amortised per insertion. The rehash moves number at most $2n$.
 
 ::: {.proof title="Proof"}
-Between two doublings the table holds between $\beta m/2$ and $\beta m$ keys for capacity $m$, so the number of insertions charged to a rehash of $m$ slots is at least $\beta m/2$. Moving $m$ keys therefore costs $O(1)$ per insertion charged to that growth. Summing the geometric series of capacities $1,2,4,\dots\le n$ gives total moves
+Between doublings the table holds between $\beta m/2$ and $\beta m$ keys, so a rehash of $m$ slots is charged to at least $\beta m/2$ insertions; moving $m$ keys is $O(1)$ each. The capacities $1,2,4,\dots$ give total moves
 $$
 1+2+4+\cdots+n<2n.
 $$
-Each insertion also performs $O(1)$ expected probes by [](#thm-chain) or [](#thm-open), so the total is $O(n)$.
+Each insertion also costs $O(1)$ expected probes, so the total is $O(n)$.
 :::
 :::
 
 With a fixed $\beta$ the load stays bounded away from $1$, which is what makes the expected probe bounds constant. A table that grows only when full ($\beta=1$) reaches the regime where the open-addressing bounds diverge.
 
+The reduction in cost is not uniform across policies: linear probing's occupied runs are visible, and [](#fig-clustering) measures them for linear probing against double hashing on the same seeded keys.
+
+:::: {.diagram #fig-clustering module="dsa/arrays-and-hashing/clustering" title="Occupied runs: linear probing against double hashing (m = 97)" height="520"}
+The strip shows all 97 slots left to right; squares are occupied and dots empty, so a run is a maximal block of squares. The policy switch rebuilds the same $n$ seeded keys under linear probing or double hashing. The bar panel ranks the longest runs, and the readouts give load factor, number of runs, longest run and mean run length.
+
+::: {.fallback}
+At $n=75$: linear probing has $9$ runs, longest $39$, mean $8.33$; double hashing has $17$ runs, longest $20$, mean $4.41$. At $n=25$ the longest runs are $4$ and $3$.
+:::
+::::
+
+Reading the figure. At $n=75$ linear probing has one run of $39$ slots, so a lookup inside it may scan far more than the load suggests; double hashing splits the same keys into $17$ runs with longest $20$. Both panes share load $0.773$, so the difference is the probe policy. Bars are normalised to the longest run.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the default linear probing at $n=75$. | 9 runs; longest $39$; mean $8.33$; load $0.773$. | A long run is a cluster that every probe entering it must cross. |
+| Switch to double hashing. | 17 runs; longest $20$; mean $4.41$; load unchanged. | Different step sizes split the keys into more, shorter runs. |
+| Move $n$ to $25$ in linear probing. | Longest $4$; 17 runs; mean $1.47$. | At low load the probability of adjacent collisions is small. |
+:::
+
 ### Deletion and tombstones {#deletion}
+
+
+The deletion rule is a precondition on the table's state, not a detail: [](#fig-tombstone) runs the proposition's five operations with a tombstone and with a cleared slot, one operation at a time.
+
+:::: {.diagram #fig-tombstone module="dsa/arrays-and-hashing/tombstone" title="Deleting 17 with a tombstone and with an empty slot" height="400"}
+The operation sequence is fixed: insert $10,17,24$, delete $17$, look up $24$. Slots are numbered $0$–$6$; blue is an occupied slot, amber a slot on the current probe path, a dagger a tombstone, red the empty slot that terminates a failed probe, and green a matching key. The switch chooses whether deletion writes a tombstone or clears the slot.
+
+::: {.fallback}
+With a tombstone, deleting $17$ leaves $\dagger$ at slot $4$ and the lookup of $24$ probes $3,4,5$ and finds it. With a cleared slot, slot $4$ becomes empty and the lookup probes $3,4$ and reports $24$ absent.
+:::
+::::
+
+Reading the figure. All three keys hash to slot $3$ and occupy $3,4,5$. The tombstone at $4$ is skipped, so $24$ is found at slot $5$ after three probes. A cleared slot at $4$ stops the same search after two probes and reports $24$ absent although it is stored at $5$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| With tombstones, step to the delete of $17$. | Slot $4$ shows $\dagger$; live keys $2$, tombstones $1$. | The slot is marked, not emptied. |
+| Step to the final lookup of $24$. | Found after 3 probes; path $3,4,5$. | The probe skips the tombstone and reaches the live key. |
+| Switch to `clear the slot` and repeat. | After the delete, slot $4$ is empty; the lookup reports absent after probes $3,4$. | The empty slot terminates the probe sequence before slot $5$. |
+:::
 
 ::: {.proposition #proposition-tomb title="Why open addressing needs tombstones"}
 In linear probing, replacing a deleted key's slot by an empty slot can make a live key unreachable. Example: $m=7$, $h(k)=k\bmod 7$, insert $10,17,24$, then delete $17$. The slot for $10$ is $3$, for $17$ is $4$, and for $24$ is $5$ because $3$ and $4$ are occupied.
 
 ::: {.proof title="Counterexample"}
-After inserting in that order the slots are $3\mapsto10$, $4\mapsto17$, $5\mapsto24$. Setting slot $4$ to empty and searching for $24$ starts at $3$, finds $10\ne24$, then sees slot $4$ empty and concludes that $24$ is absent, although it is at slot $5$. Marking slot $4$ as a **tombstone** keeps the probe sequence intact: the search skips it and continues to $5$. Insertion may reuse the first tombstone on the path, but only after scanning to an empty slot to be sure the key is absent.
+After inserting in that order the slots are $3\mapsto10$, $4\mapsto17$, $5\mapsto24$. Setting slot $4$ to empty and searching for $24$ starts at $3$, finds $10\ne24$, then sees slot $4$ empty and concludes that $24$ is absent, although it is at slot $5$; the red terminating slot in [](#fig-tombstone) is this false stop. Marking slot $4$ as a **tombstone** keeps the probe sequence intact: the search skips it and continues to $5$. Insertion may reuse the first tombstone on the path, but only after scanning to an empty slot to be sure the key is absent.
 :::
 :::
 
@@ -147,27 +240,13 @@ Tombstones accumulate. A table with many deletions has a low live load but long 
 
 Take $m=7$, $h(k)=k\bmod 7$ and insert $10,22,31,4,15,28,17$ in that order. Their buckets are $3,1,3,4,1,0,3$.
 
-**Chaining.** The buckets after all insertions are
-$$
-B_0=[28],\quad B_1=[22,15],\quad B_3=[10,31,17],\quad B_4=[4],
-$$
-with $B_2,B_5,B_6$ empty and $n=7$, so $\alpha=1$. Successful comparison counts are $1,1,2,1,2,1,3$ for the seven keys in insertion order, averaging $11/7\approx1.5714$; the bound of [](#thm-chain) is $1+\alpha/2=1.5$. An unsuccessful search examines $1+\alpha=2$ keys on average.
+**Chaining.** The buckets are $B_0=[28]$, $B_1=[22,15]$, $B_3=[10,31,17]$, $B_4=[4]$ with $B_2,B_5,B_6$ empty; $n=7$ and $\alpha=1$. Successful comparisons are $1,1,2,1,2,1,3$, averaging $11/7\approx1.5714$ against the bound $1+\alpha/2=1.5$; a miss examines $1+\alpha=2$ keys.
 
-**Linear probing.** The slots are
-$$
-0\mapsto28,\;1\mapsto22,\;2\mapsto15,\;3\mapsto10,\;4\mapsto31,\;5\mapsto4,\;6\mapsto17.
-$$
-The successful probe counts are $1,1,2,2,2,1,4$, averaging $13/7\approx1.857$; this instance is above the uniform-hashing bound, which illustrates clustering rather than contradicting it. Deleting $17$ would create a tombstone at slot $6$; deleting $31$ creates one at slot $4$, and a later lookup of $17$ still probes $3,4,5,6$ and finds it.
+**Linear probing.** The slots are $28,22,15,10,31,4,17$. Successful probe counts are $1,1,2,2,2,1,4$, averaging $13/7\approx1.857$, above the uniform bound: clustering, not a contradiction. Deleting $31$ leaves a tombstone at slot $4$; $17$ is still found by probing $3,4,5,6$.
 
-Resizing by doubling from capacity $4$: inserting nine keys causes rehashes at the fifth and ninth insertions, moving $4$ and $8$ keys, for $12$ moves; the geometric bound is $4+8<2\cdot8$.
+Resizing by doubling from capacity $4$: nine inserts rehash at the fifth and ninth, moving $4$ and $8$ keys ($12$ moves); the bound is $4+8<2\cdot8$.
 
-:::: {.diagram #fig-probe module="dsa/arrays-and-hashing/hash-probe" title="Chaining and linear probing on the same operation sequence" height="680"}
-The default sequence inserts the seven keys above, looks up $17$, deletes $31$, then looks up $31$ and $17$. Amber marks the probe path, green a matched key, red a tombstone, and the readouts show size, load factor, probes for the current operation and capacity.
-
-::: {.fallback}
-Chaining after the sequence: $B_0=[28]$, $B_1=[22,15]$, $B_3=[10,17]$, $B_4=[4]$ with six live keys after deleting $31$. Linear probing: slots $0$–$6$ are $28,22,15,10,\dagger,4,17$; the final lookup of $17$ takes four probes and finds it, while $31$ is absent after seven probes that include the tombstone.
-:::
-::::
+The figure at the top of the page runs exactly this sequence: [](#fig-probe) shows the two layouts after the same seven inserts and the two lookups that follow the deletion.
 
 ## Implementation {#implementation}
 
@@ -425,19 +504,15 @@ All expected bounds assume independent uniform hashing; none is a worst-case gua
 :::
 
 ::: {.pitfall}
-**Deleting by emptying.** As [](#proposition-tomb) shows, replacing a deleted open-addressing slot with `None` breaks probe chains and loses live keys. A tombstone must be a distinct state, skipped by searches and reused only by insertion.
+**Deleting by emptying.** As [](#proposition-tomb) shows, replacing a deleted open-addressing slot with `None` breaks probe chains and loses live keys; the red slot in [](#fig-tombstone) is that premature stop. A tombstone must be a distinct state, skipped by searches and reused only by insertion.
 :::
 
 ::: {.pitfall}
-**Tombstone accumulation.** After many deletions the live load can be small while almost every slot is a tombstone. Searches then take the cost of a nearly full table. Rehash when `(size + tombstones)/m` crosses the threshold, not only when `size/m` does.
+**Tombstone accumulation.** After many deletions almost every slot can be a tombstone, so searches pay for a nearly full table. Rehash when `(size + tombstones)/m` crosses the threshold, not only `size/m`.
 :::
 
 ::: {.pitfall}
-**Adversarial collisions.** If an attacker knows the hash and can choose keys, all keys can be sent to one bucket or one probe path, making every operation $\Theta(n)$. The expected bounds rely on keys being independent of the hash; a public deterministic hash does not provide that. Randomised hashing restores the model, at the cost of a seed per table.
-:::
-
-::: {.pitfall}
-**Assuming a worst-case guarantee.** `dict.get` is documented as average $O(1)$; it can degrade to $O(n)$ when hashes collide. Code that must bound the worst case needs a different structure or a hash with a proved bound on the key set.
+**Adversarial collisions.** An attacker who knows the hash can send all keys down one probe path, making every operation $\Theta(n)$; the digit-sum hash in [](#fig-bad-hash) collapses ten keys into two buckets. Randomised hashing restores the model with a per-table seed.
 :::
 
 ## Practice {#practice}
@@ -445,13 +520,13 @@ All expected bounds assume independent uniform hashing; none is a worst-case gua
 **Problem 1 — Pigeonhole instance.** A hash maps $50$ keys into $7$ slots. What is the least possible maximum bucket size, and what is the maximum number of keys that can be placed with no bucket exceeding $7$?
 
 ::: {.solution title="Solution"}
-The least possible maximum is $\lceil50/7\rceil=8$ by [](#thm-pigeonhole), attained by distributing $8,7,7,7,7,7,7$. With all buckets at most $7$ the table holds at most $7\cdot7=49$ keys, so $50$ cannot fit; the two statements agree.
+$\lceil50/7\rceil=8$ by [](#thm-pigeonhole), attained by $8,7,7,7,7,7,7$. Seven buckets of at most $7$ hold $49$ keys, so $50$ cannot fit.
 :::
 
 **Problem 2 — Chaining expectation.** A chaining table has $m=100$ and $n=150$. Under SUHA, give the expected comparisons for a miss and for a hit, and state which hypothesis the hit bound uses.
 
 ::: {.solution title="Solution"}
-$\alpha=1.5$. A miss costs $1+\alpha=2.5$ comparisons. A hit costs $1+\alpha/2=1.75$ under the model that the key is uniformly random among the $n$ keys and the bucket position is uniform; the insertion-order argument of [](#thm-chain) gives the slightly weaker $1+(n-1)/(2m)=1+149/200=1.745$.
+$\alpha=1.5$. A miss costs $1+\alpha=2.5$. A hit costs $1+\alpha/2=1.75$ for a uniform key; the insertion-order argument gives $1+149/200=1.745$.
 :::
 
 **Problem 3 — Open addressing at load 0.8.** Under uniform hashing with $\alpha=0.8$, bound the expected probes for a miss and a hit.
@@ -463,7 +538,7 @@ Miss: $1/(1-0.8)=5$. Hit: $(1/0.8)\ln(1/0.2)=1.25\ln5\approx1.25\cdot1.6094=2.01
 **Problem 4 — Deletion counterexample.** With $m=5$ and linear probing, insert $0,5,10$ and then delete $5$, marking the slot empty. Which live key becomes unreachable?
 
 ::: {.solution title="Solution"}
-All three hash to slot $0$: the slots are $0\mapsto0$, $1\mapsto5$, $2\mapsto10$. Deleting $5$ at slot $1$ and setting it to empty makes a search for $10$ stop at slot $1$ and report absence. A tombstone at slot $1$ lets the search continue to slot $2$ and find $10$.
+All three hash to slot $0$, filling slots $0,1,2$ with $0,5,10$. Clearing slot $1$ makes a search for $10$ stop there and report absence; a tombstone lets it reach slot $2$.
 :::
 
 ## Quick revision {#quick-revision}

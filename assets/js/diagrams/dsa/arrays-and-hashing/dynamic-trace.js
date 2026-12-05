@@ -10,7 +10,7 @@
 
   Lab.diagram.define('dsa/arrays-and-hashing/dynamic-trace', {
     requires: ['core', 'ui', 'dsa-arrays-hash', 'dsa-arrays-python'],
-    styles: ['dsa/arrays-and-hashing/arrays'],
+    styles: ['dsa/arrays-and-hashing/arrays', 'dsa/arrays-and-hashing/arrpy-figures'],
     mount: function (host) {
       const H = Lab.dsa.hashing;
       const D = Lab.dsa.arraysPython;
@@ -77,7 +77,7 @@
           else if (slot.tomb) { text = '\u2020'; role = path.has(index) ? 'error' : 'inactive'; }
           else { text = slot.key + ':' + slot.value; if (slot.key === frame.key) role = 'success'; }
           mapCells.append(el('div', {class: 'dsa-arr-slot role-' + role + (slot && slot.tomb ? ' is-tomb' : '')},
-            el('small', {text: String(index)}), text));
+            el('small', {text: String(index)}), el('span', {class: 'arrpy-slot-value', text: text})));
         });
         mapSize.set(frame.size + ' / ' + frame.capacity);
         mapProbes.set(String(frame.probes));
@@ -105,10 +105,10 @@
         el('div', {class: 'dsa-arr-stage'},
           el('div', {class: 'dsa-arr-panel'},
             el('h4', {text: 'DynamicArray'}), arrayCells,
-            el('div', {class: 'dsa-arr-row'}, arrSize.root, arrMoves.root), arrStepHost),
+            el('div', {class: 'dsa-arr-row dsa-arr-readouts'}, arrSize.root, arrMoves.root), arrStepHost),
           el('div', {class: 'dsa-arr-panel'},
             el('h4', {text: 'HashMap (linear probing)'}), mapCells,
-            el('div', {class: 'dsa-arr-row'}, mapSize.root, mapProbes.root), mapStepHost)),
+            el('div', {class: 'dsa-arr-row dsa-arr-readouts'}, mapSize.root, mapProbes.root), mapStepHost)),
         status,
         Lab.legend([
           {role: 'active', label: 'new element / inserted key', glyph: '+'},

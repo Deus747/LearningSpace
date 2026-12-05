@@ -39,11 +39,10 @@
       function rebuild() {
         const p = patInput.value.slice(0, 12);
         const t = textInput.value.slice(0, 24);
-        if (!p.length) { status.textContent = 'The pattern must not be empty.'; return; }
+        if (!p.length) { formula.textContent = 'The pattern must not be empty.'; return; }
         text = t; pattern = p;
         frames = S.kmpTrace(text, pattern);
         stepper.setFrames(frames);
-        status.textContent = 'KMP with pi = ' + JSON.stringify(S.prefixFunction(pattern)) + '; matches ' + JSON.stringify(S.kmpSearch(text, pattern)) + '.';
       }
 
       function render(frame) {
@@ -76,7 +75,7 @@
         el('span', {class: 'ui-seg-label', text: 'Presets'}),
         el('button', {type: 'button', text: 'ababaca', on: {click: function () { textInput.value = 'abababacaba'; patInput.value = 'ababaca'; rebuild(); }}}),
         el('button', {type: 'button', text: 'aaaa', on: {click: function () { textInput.value = 'aaaaaaaa'; patInput.value = 'aa'; rebuild(); }}}),
-        el('button', {type: 'button', text: 'no match', on: {click: function () { textInput.value = 'abcabcabd'; patInput.value = 'abd'; rebuild(); }}})
+        el('button', {type: 'button', text: 'no match', on: {click: function () { textInput.value = 'abcabcabc'; patInput.value = 'abd'; rebuild(); }}})
       );
 
       const stepHost = el('div');
@@ -87,8 +86,8 @@
           el('h4', {text: 'Text'}), textCells,
           el('h4', {text: 'Pattern'}), patCells,
           el('h4', {text: 'Failure table'}), piCells,
-          el('div', {class: 'dsa-adv-row'}, compareOut.root, shiftOut.root, matchOut.root), formula),
-        stepHost, status,
+          el('div', {class: 'dsa-adv-readouts'}, compareOut.root, shiftOut.root, matchOut.root), formula),
+        stepHost,
         Lab.legend([
           {role: 'active', label: 'current text index i', glyph: '\u25cf'},
           {role: 'candidate', label: 'matched prefix of length q', glyph: '\u25ac'},

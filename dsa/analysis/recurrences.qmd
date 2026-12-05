@@ -6,7 +6,30 @@ toc: true
 toc-depth: 2
 ---
 
-A divide-and-conquer algorithm has a running time that satisfies an equation in its own value on smaller inputs. The equation is not a solution: it must be solved, either by guessing a closed form and proving it by induction, by summing the levels of a recursion tree, or by applying a theorem whose hypotheses are checked. This page sets up the common recurrences, proves the merge-sort and linear-recurrence solutions, derives the recursion-tree level costs, and proves the master theorem for polynomial driving functions, including the regularity condition in the third case. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the divide-and-conquer algorithms themselves are in [Divide and Conquer](../paradigms/divide-and-conquer.qmd).
+A divide-and-conquer algorithm has a running time that satisfies an equation in its own value on smaller inputs. The equation is not a solution: it must be solved, either by guessing a closed form and proving it by induction, by summing the levels of a recursion tree, or by applying a theorem whose hypotheses are checked. This page sets up the common recurrences, proves the merge-sort and linear-recurrence solutions, derives the recursion-tree level costs, and proves the master theorem for polynomial driving functions, including the regularity condition in the third case.
+
+Every result is drawn before it is proved. The recursion tree in [](#fig-tree) is the object the whole page manipulates: one level per recursion depth, one bar per level's total cost. The asymptotic definitions are assumed from [Asymptotic Notation and Cost Models](asymptotic-notation.qmd); the divide-and-conquer algorithms themselves are in [Divide and Conquer](../paradigms/divide-and-conquer.qmd).
+
+The recursion tree for $T(n)=aT(n/b)+f(n)$ has $a^i$ nodes at depth $i$, each of size $n/b^i$, so depth $i$ costs $a^i f(n/b^i)$. [](#fig-tree) makes that accounting visible for merge sort at $n=8$: four bars of height $8$, a node table, and the master parameters computed from the preset.
+
+:::: {.diagram #fig-tree module="dsa/analysis/recursion-tree" title="Recursion-tree levels, per-level cost and master-theorem classification" height="640"}
+Choose a preset recurrence and a tree depth $L$ with $n=b^L$. The bars are the total cost at each depth, the table gives node counts, subproblem sizes and cumulative cost, and the readouts report $p=\log_b a$, the master case and the whole-tree total. The default is merge sort at $n=8$: four bars of height $8$ and a total of $32$.
+
+::: {.fallback}
+Default merge sort, $a=2$, $b=2$, $f(n)=n$, $n=2^3=8$: four levels with costs $8,8,8,8$ and total $32$. The master parameters are $p=\log_2 2=1$ and $q=1$, so case 2 applies and $T(n)=\Theta(n\log n)$. For binary search at $n=16$: five levels of cost $1$, total $5$, case 2, $T(n)=\Theta(\log n)$. For Karatsuba at $n=8$: level costs $8,12,18,27$, total $65$, case 1, $T(n)=\Theta(n^{\log_2 3})$.
+:::
+::::
+
+The four amber bars are equal because $a f(n/b)=2\cdot(n/2)=n$ at every level; the blue bar is the level currently expanded by the stepper. The readout $p=1.0000$ is the exponent of the leaf count $a^L=n$, and the case-2 label follows because $f(n)=n^1$ has the same exponent. Changing the preset to Strassen keeps the tree shape but makes the bars grow: depth $i$ then costs $7^i(8/2^i)^2$, so the leaves are the largest level.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default frame. | Costs $8,8,8,8$; total $32$; `p = 1.0000`; case 2. | Merge sort's level cost is $2^i\cdot 8/2^i=8$. |
+| Move *Tree depth L* to 4. | Five bars of height $16$; total $80$; case 2 unchanged. | $T(2n)=2T(n)+2n$ adds one level of cost $2n$. |
+| Select *Karatsuba*, depth 3. | Costs $8,12,18,27$; total $65$; case 1. | Level $i$ costs $3^i\cdot 8/2^i=8(3/2)^i$, a growing geometric series. |
+| Select *Strassen*, depth 3. | Costs $64,112,196,343$; total $715$; case 1. | $7>2^2$, so the $7^L$ leaves dominate the $n^2$ combine cost. |
+:::
 
 ## Setting up a recurrence {#setup}
 
@@ -20,15 +43,15 @@ where $a\ge1$ is the number of subproblems, $b>1$ is the factor by which the inp
 
 The standard reductions are:
 
-| Algorithm | Recurrence | Parameters |
-|:--|:--|:--|
-| Merge sort | $T(n)=2T(n/2)+\Theta(n)$ | $a=2,b=2,f(n)=n$ |
-| Binary search | $T(n)=T(n/2)+\Theta(1)$ | $a=1,b=2,f(n)=1$ |
-| Karatsuba multiplication | $T(n)=3T(n/2)+\Theta(n)$ | $a=3,b=2,f(n)=n$ |
-| Strassen multiplication | $T(n)=7T(n/2)+\Theta(n^2)$ | $a=7,b=2,f(n)=n^2$ |
-| Linear decrease | $T(n)=T(n-1)+n$ | not of divide-and-conquer form |
+| Algorithm | Recurrence | Parameters | Master case |
+|:--|:--|:--|:--|
+| Merge sort | $T(n)=2T(n/2)+\Theta(n)$ | $a=2,b=2,f(n)=n$ | 2 |
+| Binary search | $T(n)=T(n/2)+\Theta(1)$ | $a=1,b=2,f(n)=1$ | 2 |
+| Karatsuba multiplication | $T(n)=3T(n/2)+\Theta(n)$ | $a=3,b=2,f(n)=n$ | 1 |
+| Strassen multiplication | $T(n)=7T(n/2)+\Theta(n^2)$ | $a=7,b=2,f(n)=n^2$ | 1 |
+| Linear decrease | $T(n)=T(n-1)+n$ | not of divide-and-conquer form | — |
 
-The last recurrence is included because it is common in iterative algorithms and because it shows the boundary of the master theorem: the subproblem size decreases by one, not by a factor.
+The last recurrence is included because it is common in iterative algorithms and because it shows the boundary of the master theorem: the subproblem size decreases by one, not by a factor. Strassen's row is the one where a larger $a$ beats a larger driving function: $p=\log_2 7\approx2.807$ exceeds the exponent $2$ of $f$, so [](#fig-tree) shows the leaf level as the tallest bar.
 
 ## Substitution {#substitution}
 
@@ -36,6 +59,27 @@ The substitution method guesses a closed form and proves it by induction, with t
 $$
 T(n)=2T(n/2)+n.
 $$
+
+[](#fig-substitution) runs the induction as a stepper: the induction hypothesis at $n/2$ is substituted into the recurrence, and the algebra is carried out at each $k$ until the closed form appears on both sides. The first frame is the base case; each later frame uses the previous value.
+
+:::: {.diagram #fig-substitution module="dsa/analysis/recurrence-panels" view="substitution" title="The substitution induction for T(n) = 2T(n/2) + n" height="420"}
+The default frame is $k=0$, $n=1$, $T(1)=1$. The equation box shows the substitution at the current $k$; the readouts give $k$, $n=2^k$ and $T(n)$. *Next k* advances one induction step; *Back to the base case* resets.
+
+::: {.fallback}
+$k=0$: $T(1)=1$. $k=1$: $T(2)=2T(1)+2=4=2\cdot1+2$. $k=2$: $T(4)=2T(2)+4=12=4\cdot2+4$. $k=3$: $T(8)=2T(4)+8=32=8\cdot3+8$.
+:::
+::::
+
+The active blue readout is $n=2^k$; the green readout is the value $T(n)$ computed from the recurrence, not from the guess. At $k=3$ the equation reads $T(8)=2T(4)+8=2\cdot12+8=32=8\cdot3+8$, so the two sides agree at $n=8$. The induction is not a proof by example: the algebra in the note is the general step, and the frames only instantiate it at four sizes.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the first frame. | $k=0$, $n=1$, $T(1)=1$. | The base case satisfies $n\log_2 n+n=0+1$. |
+| Press *Next k* three times. | $T(2)=4$, $T(4)=12$, $T(8)=32$. | Each step replaces $T(n/2)$ by the hypothesis and adds $f(n)=n$. |
+| Compare with [](#fig-tree) at depth 3. | The tree total is $32$, the same value. | Summing the four level costs is the same recurrence evaluated by unrolling. |
+| Press *Back to the base case*. | The equation returns to $1=1\cdot0+1$. | The stepper keeps the induction state explicit; it does not derive the guess. |
+:::
 
 ::: {.theorem #thm-merge title="Merge-sort recurrence"}
 For $n=2^k$ with $k\ge0$, the solution of $T(1)=1$, $T(n)=2T(n/2)+n$ is
@@ -45,7 +89,7 @@ $$
 Consequently $T(n)=\Theta(n\log n)$.
 
 ::: {.proof}
-Induction on $k$. For $k=0$, $n=1$ and $T(1)=1=1\cdot0+1$. Assume the formula for $n/2=2^{k-1}$. Then
+Induction on $k$, with the substitution step shown in [](#fig-substitution). For $k=0$, $n=1$ and $T(1)=1=1\cdot0+1$. Assume the formula for $n/2=2^{k-1}$. Then
 $$
 T(n)=2\left(\frac n2\log_2\frac n2+\frac n2\right)+n
 =n(\log_2 n-1)+n+n
@@ -79,7 +123,7 @@ $$
 f(n)+a\sum_{i=0}^{L-2}a^i f\!\left(\frac{n}{b^{i+1}}\right)+a\cdot a^{L-1}
 =\sum_{i=0}^{L-1}a^i f\!\left(\frac{n}{b^i}\right)+a^L.
 $$
-The node count at depth $i$ is $a^i$ because each node has exactly $a$ children.
+The node count at depth $i$ is $a^i$ because each node has exactly $a$ children. The table under [](#fig-tree) is this induction at $n=8$: nodes $1,2,4,8$, sizes $8,4,2,1$, and level costs $8,8,8,8$.
 :::
 :::
 
@@ -95,13 +139,47 @@ Let $a\ge1$, $b>1$, let $f$ be eventually positive, and let $T(n)=aT(n/b)+f(n)$ 
 3. if $f(n)=\Omega(n^{p+\varepsilon})$ for some $\varepsilon>0$ and there is a constant $k<1$ with $a f(n/b)\le k f(n)$ for all sufficiently large $n$, then $T(n)=\Theta(f(n))$.
 
 The condition in case 3 is the **regularity condition**. It is automatic for $f(n)=n^q$ with $q>p$, because $a f(n/b)/f(n)=a/b^q<1$.
+:::
+
+The three cases are three shapes of the same level-cost sequence $a^i f(n/b^i)=n^q r^i$, with $r=a/b^q$. [](#fig-level-cases) plots all three at $n=8$: a growing geometric series (case 1), a flat series (case 2), and a shrinking geometric series (case 3). The largest level is the leaves in case 1, every level in case 2, and the root in case 3.
+
+:::: {.diagram #fig-level-cases module="dsa/analysis/recurrence-panels" view="cases" title="Per-level costs for the three master cases at the same n" height="520"}
+Three panels at $n=8$: case 1 ($4T(n/2)+n$), case 2 ($2T(n/2)+n$) and case 3 ($2T(n/2)+n^2$). Each bar is one depth's total cost; the green bar is the largest level and the blue bar is the root. The slider changes $n=2^k$; the totals and the largest-to-smallest ratio are read out under each panel.
+
+::: {.fallback}
+At $n=8$: case 1 costs $8,16,32,64$, total $120$, ratio $8$; case 2 costs $8,8,8,8$, total $32$, ratio $1$; case 3 costs $64,32,16,8$, total $120$, ratio $8$. At $n=16$ the corresponding sequences are $16,32,64,128,256$ (total $496$), five $16$s (total $80$), and $256,128,64,32,16$ (total $496$).
+:::
+::::
+
+All three panels use $a=2$ except the first, so the node counts are $1,2,4,8,16$; the difference is the per-node cost. In case 2 every level has the same height and the total is the level cost times the number of levels, which is where the extra $\log n$ comes from. In case 1 the ratio is $r=2>1$, so the leaf level dominates; in case 3 the ratio is $r=1/2<1$, so the root dominates. [](#fig-master-plane) turns this comparison into a picture of the parameters.
+
+The master theorem compares $f$'s exponent $q$ with $p=\log_b a$. The plane in [](#fig-master-plane) has $p$ on the horizontal axis and $q$ on the vertical axis; the diagonal is $q=p$. The marker is at $(p,q)$, so its side of the diagonal is the case.
+
+:::: {.diagram #fig-master-plane module="dsa/analysis/recurrence-panels" view="plane" title="The master-theorem plane: which term dominates" height="640"}
+The marker sits at $(p,q)$ with $p=\log_b a$; the dashed guides drop to the axes. The blue shaded region above the diagonal is $q>p$ (root dominates, case 3); the purple region below is $q<p$ (leaves dominate, case 1); the diagonal is $q=p$ (case 2). The default is Strassen, $a=7$, $b=2$, $q=2$, so the marker is below the diagonal at $p\approx2.807$.
+
+::: {.fallback}
+Default $a=7$, $b=2$, $q=2$: $p=\log_2 7\approx2.807$, growth ratio $a/b^q=7/4=1.75$, case 1. Setting $a=2$, $b=2$, $q=1$ gives $p=1$, ratio $1$, case 2. Setting $a=2$, $b=2$, $q=3$ gives $p=1$, ratio $0.25$, case 3.
+:::
+::::
+
+The dashed vertical guide marks $p$; the dashed horizontal guide marks $q$. Strassen's marker is in the leaf region because $q=2<2.807$, and the readout $a/b^q=1.75>1$ says the same thing: each level of the tree costs $1.75$ times the previous one. Moving $q$ down to $2$ for $a=7,b=2$ does not change the case; moving $a$ down to $2$ with $q=1$ puts the marker on the diagonal; raising $q$ above $p$ moves it into the root region.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default marker. | $p=2.807$, $a/b^q=1.750$, case 1. | Strassen has $7$ subproblems against $b^q=4$, so leaves dominate. |
+| Set $a=2$, $q=1$. | Marker on the diagonal; $p=1.000$, ratio $1.000$, case 2. | Equal work at every level gives the extra $\log n$. |
+| Set $q=3$ with $a=2$. | Marker above the diagonal; ratio $0.250$, case 3. | $q>p$ makes the root's level the largest. |
+| Return to Strassen and read [](#fig-level-cases). | Case 1 bars grow; case 3 bars shrink. | The plane's side of the diagonal predicts the bar shape. |
+:::
 
 ::: {.proof title="Proof for polynomial driving functions"}
 Let $f(n)=n^q$ and $r=a/b^q=b^{p-q}$. The level cost is
 $$
 a^i\left(\frac{n}{b^i}\right)^q=n^q r^i.
 $$
-There are $L=\log_b n$ internal levels and $a^L=n^p$ leaves.
+There are $L=\log_b n$ internal levels and $a^L=n^p$ leaves. The three panels of [](#fig-level-cases) are the cases $r>1$, $r=1$ and $r<1$; the plane in [](#fig-master-plane) locates each by $(p,q)$.
 
 *Case 1: $q<p$.* Then $r>1$ and the level costs increase geometrically. The internal sum is
 $$
@@ -128,16 +206,52 @@ $$
 $$
 
 ::: {.example #ex-master title="The standard parameters"}
-Merge sort: $a=2,b=2,f(n)=n$, $p=1$, case 2 gives $\Theta(n\log n)$. Binary search: $a=1,b=2,f(n)=1$, $p=0$, case 2 gives $\Theta(\log n)$. Karatsuba: $a=3,b=2,f(n)=n$, $p=\log_2 3\approx1.585$, case 1 gives $\Theta(n^{1.585})$. Strassen: $a=7,b=2,f(n)=n^2$, $p=\log_2 7\approx2.807$, case 1 gives $\Theta(n^{2.807})$. A recurrence with $a=2,b=2,f(n)=n^{1.5}$ has $p=1$ and $q=1.5>p$, so case 3 gives $\Theta(n^{1.5})$.
+Merge sort: $a=2,b=2,f(n)=n$, $p=1$, case 2 gives $\Theta(n\log n)$. Binary search: $a=1,b=2,f(n)=1$, $p=0$, case 2 gives $\Theta(\log n)$. Karatsuba: $a=3,b=2,f(n)=n$, $p=\log_2 3\approx1.585$, case 1 gives $\Theta(n^{1.585})$. Strassen: $a=7,b=2,f(n)=n^2$, $p=\log_2 7\approx2.807$, case 1 gives $\Theta(n^{2.807})$; its level costs are in [](#fig-strassen). A recurrence with $a=2,b=2,f(n)=n^{1.5}$ has $p=1$ and $q=1.5>p$, so case 3 gives $\Theta(n^{1.5})$.
 :::
 
-:::: {.diagram #fig-tree module="dsa/analysis/recursion-tree" title="Recursion-tree levels, per-level cost and master-theorem classification" height="680"}
-Choose a preset recurrence and a tree depth $L$ with $n=b^L$. The stepper expands one level at a time; the bars show the total cost at each depth, the table gives node counts, subproblem sizes and cumulative cost, and the readouts report $p=\log_b a$, the master case and the whole-tree total. The default is merge sort at $n=8$.
+Strassen's recurrence is the case where the leaf count wins outright. [](#fig-strassen) fixes $a=7$, $b=2$ and $f(n)=n^2$ and plots the level costs for a chosen $n=2^L$. The root's $n^2$ is smaller than the leaves' $7^L$ at every depth beyond the root, so the tree's total is dominated by the bottom level.
+
+:::: {.diagram #fig-strassen module="dsa/analysis/recurrence-panels" view="levels" preset="strassen" title="Strassen's level costs: seven subproblems against an n-squared combine" height="500"}
+The preset is Strassen, $a=7$, $b=2$, $f(n)=n^2$; the slider sets $n=2^L$. The bars are the total cost at each depth, and the readouts give $p=\log_2 7$, the master case and the total tree cost. The default is $n=8$: costs $64,112,196,343$ and total $715$.
 
 ::: {.fallback}
-Default merge sort, $a=2$, $b=2$, $f(n)=n$, $n=2^3=8$: four levels with costs $8,8,8,8$ and total $32$. The master parameters are $p=\log_2 2=1$ and $q=1$, so case 2 applies and $T(n)=\Theta(n\log n)$. For binary search at $n=16$: five levels of cost $1$, total $5$, case 2, $T(n)=\Theta(\log n)$. For Karatsuba at $n=8$: level costs $8,12,18,27$, total $65$, case 1, $T(n)=\Theta(n^{\log_2 3})$.
+$n=8$: costs $64,112,196,343$, total $715$, largest-to-smallest ratio $5.36$, case 1. $n=16$: costs $256,448,784,1372,2401$, total $5261$, ratio $9.38$. $n=4$: costs $16,28,49$, total $93$.
 :::
 ::::
+
+The bars multiply by $7/4=1.75$ at each level, which is $a/b^q$ with $q=2$; the ratio is above $1$, so the geometric sum is dominated by its last term. The readout $p=2.8074$ is larger than $q=2$, and the case-1 label is the same inequality read as exponents. At $n=16$ the leaves cost $2401$ against the root's $256$, a factor of $9.38$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default $n=8$. | Costs $64,112,196,343$; total $715$; case 1. | Each level is $1.75$ times the previous one. |
+| Move $L$ to 4 ($n=16$). | Costs $256,448,784,1372,2401$; total $5261$; ratio $9.38$. | The leaf level $7^4=2401$ dominates the root $16^2=256$. |
+| Move $L$ to 2 ($n=4$). | Costs $16,28,49$; total $93$; case 1 unchanged. | The same geometric ratio holds at every size. |
+| Switch the preset to merge sort, $n=8$. | Costs $8,8,8,8$; total $32$; case 2. | A flat level profile is the boundary case $q=p$. |
+:::
+
+## Karatsuba's multiplication count {#karatsuba}
+
+Karatsuba replaces four half-size multiplications by three. At recursion depth $L$, with $n=2^L$ digits, schoolbook multiplication performs $4^L$ base multiplications and Karatsuba performs $3^L$; the combine step adds $O(n)$ work per level, which is not counted in the bars. [](#fig-karatsuba) plots both sequences against $L$.
+
+:::: {.diagram #fig-karatsuba module="dsa/analysis/recurrence-panels" view="karatsuba" title="Base multiplications: schoolbook 4^L against Karatsuba 3^L" height="500"}
+The horizontal axis is recursion depth $L$, with $n=2^L$ one-digit subproblems; the vertical axis is the number of base multiplications. The red series is schoolbook $4^L$, the green series is Karatsuba $3^L$; the slider chooses the largest depth. The default is $L=4$: $256$ against $81$.
+
+::: {.fallback}
+At $L=4$: schoolbook $4^4=256$, Karatsuba $3^4=81$, ratio $256/81\approx3.160$. At $L=6$: $4^6=4096$ against $3^6=729$, ratio $\approx5.619$. At $L=0$ both are $1$.
+:::
+::::
+
+The gap is the factor $(4/3)^L$, so it grows without bound in $L$. The recurrence for the base multiplications alone is $M(L)=3M(L-1)$ with $M(0)=1$, whose solution is $3^L$; the full running time is $T(n)=3T(n/2)+\Theta(n)$, whose master parameters are $p=\log_2 3\approx1.585$ and $q=1$. Case 1 applies, and the exact counts at $L=4$ are $256$ schoolbook and $81$ Karatsuba.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default. | $256$ and $81$, ratio $3.160$. | $4^4/3^4=(4/3)^4$. |
+| Move depth to 6. | $4096$ and $729$, ratio $5.619$. | The ratio is $(4/3)^L$, increasing with $L$. |
+| Move depth to 0. | Both series meet at $1$. | One digit needs one base multiplication in either method. |
+| Compare with [](#fig-tree) for Karatsuba. | The tree's leaves are $3^3=27$ at $n=8$. | The leaf count of the recurrence is the base-multiplication count. |
+:::
 
 ## Beyond the master theorem {#beyond}
 
@@ -256,7 +370,7 @@ assert strassen == [1, 11, 93, 715, 5261, 37851]
 :::
 
 ::: {.pitfall}
-**Master theorem without regularity.** Case 3 requires $a f(n/b)\le k f(n)$ for some $k<1$. A driving function whose ratio approaches $1$ does not satisfy the hypothesis, even if it is $\Omega(n^{p+\varepsilon})$.
+**Master theorem without regularity.** Case 3 requires $a f(n/b)\le k f(n)$ for some $k<1$. A driving function whose ratio approaches $1$ does not satisfy the hypothesis, even if it is $\Omega(n^{p+\varepsilon})$. The plane in [](#fig-master-plane) shows the side of the diagonal, not whether regularity holds.
 :::
 
 ::: {.pitfall}
@@ -264,7 +378,7 @@ assert strassen == [1, 11, 93, 715, 5261, 37851]
 :::
 
 ::: {.pitfall}
-**Constants absorbed into a false equality.** The master theorem gives $\Theta$, not an exact count. Merge sort's exact value at $n=8$ is $32$, while $n\log n=24$; the extra $n$ is part of the $\Theta(n\log n)$ class.
+**Constants absorbed into a false equality.** The master theorem gives $\Theta$, not an exact count. Merge sort's exact value at $n=8$ is $32$, while $n\log n=24$; the extra $n$ is part of the $\Theta(n\log n)$ class, and [](#fig-tree) shows the four level-$8$ bars.
 :::
 
 ::: {.pitfall}
@@ -309,6 +423,8 @@ Unroll: $T(n)=1+2\sum_{k=2}^{n}k=1+n(n+1)-2=n^2+n-1$. Check $n=3$: $T(1)=1$, $T(
 | Case 1 | $f=O(n^{p-\varepsilon})$: leaves dominate, $\Theta(n^p)$. |
 | Case 2 | $f=\Theta(n^p)$: all levels balance, $\Theta(n^p\log n)$. |
 | Case 3 | $f=\Omega(n^{p+\varepsilon})$ plus regularity: root dominates, $\Theta(f(n))$. |
+| Strassen | $a=7,b=2,f=n^2$: $p\approx2.807>2$, leaves dominate, $\Theta(n^{2.807})$. |
+| Karatsuba | $3^L$ base multiplications against $4^L$; $p=\log_2 3\approx1.585$. |
 | Not covered | $T(n)=T(n-1)+n$; unequal splits; oscillating $f$. |
 | Akra–Bazzi | Integral form for unequal splits; master is the equal-split case. |
 
@@ -365,6 +481,8 @@ Unroll: $T(n)=1+2\sum_{k=2}^{n}k=1+n(n+1)-2=n^2+n-1$. Check $n=3$: $T(1)=1$, $T(
     {"front": "Master case 1?", "back": "f = O(n^{p−ε}): leaves dominate, T = Θ(n^p)."},
     {"front": "Master case 2?", "back": "f = Θ(n^p): every level balances, T = Θ(n^p log n)."},
     {"front": "Master case 3?", "back": "f = Ω(n^{p+ε}) plus regularity: root dominates, T = Θ(f)."},
+    {"front": "Strassen's parameters and case?", "back": "a = 7, b = 2, f = n²; p = log₂7 ≈ 2.807, so q = 2 < p and case 1 applies."},
+    {"front": "Karatsuba base multiplications at depth L?", "back": "3^L, against 4^L for schoolbook; the ratio is (4/3)^L."},
     {"front": "Why doesn't the master theorem solve T(n) = T(n−1) + n?", "back": "The subproblem size decreases by 1, not by a factor b."}
   ]
 }

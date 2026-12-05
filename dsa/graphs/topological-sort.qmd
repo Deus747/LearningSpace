@@ -38,6 +38,27 @@ If $G$ has a cycle $v_0\to v_1\to\cdots\to v_k=v_0$, a topological order would g
 :::
 :::
 
+The only obstruction to an order is a cycle, and [](#fig-back-edge) exhibits the certificate: a back edge found by the DFS of the traversal page.
+
+:::: {.diagram #fig-back-edge module="dsa/graphs/topo-proof" view="cycle" title="A back edge destroys every topological order" height="390"}
+The default is the six-vertex build DAG of the worked example. Green edges are DFS tree edges, red edges lie on a cycle, amber vertices lie on that cycle. Ticking *Add edge 3→1* inserts one edge; the initial state has it unticked and the graph acyclic.
+
+::: {.fallback}
+The default DAG has no back edge and seven topological orders. Adding $3\to1$ creates the cycle $1\to3\to1$; the DFS finds the back edge $3\to1$, and Kahn's queue empties after fewer than six removals.
+:::
+::::
+
+With the edge unticked, every edge points from an earlier discovery to a later one, and the readout reports that an order exists. Ticking the box adds $3\to1$, which returns to the grey ancestor 1; the cycle $1\to3\to1$ is highlighted and the readout reports no order. This is the contrapositive of [](#thm-dag-topo) made concrete: one back edge is enough to make the order impossible, and the DFS certificate is exactly the cycle.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the box unticked. | Readout: `No back edge`; seven tree edges; all six vertices discovered. | The build DAG is acyclic, so [](#thm-dag-topo) guarantees an order. |
+| Tick *Add edge 3→1*. | Readout: `Back edge 3→1; cycle 1 → 3 → 1`; edges 1→3 and 3→1 are red. | The added edge closes a two-cycle, the smallest possible directed cycle. |
+| Untick the box again. | The red cycle disappears and the readout returns to `No back edge`. | Removing one edge of a cycle breaks that cycle; no other cycle exists. |
+| Compare with [](#fig-topo). | Kahn's queue on the cyclic graph is empty before six removals; DFS does not return all six finish times. | Both algorithms refuse exactly when the back-edge certificate exists. |
+:::
+
 Kahn's algorithm implements this induction with a queue: it counts in-degrees, enqueues every source, and when a vertex is removed it decrements the in-degree of each out-neighbour, enqueuing any that reach zero.
 
 ::: {.algorithm #alg-kahn title="Kahn's topological sort"}
@@ -92,6 +113,27 @@ A directed graph is acyclic if and only if a depth-first search finds no back ed
 
 The recursive implementation records finish times on return; the reverse of the finish sequence is the order. On a graph with a cycle, the back edge is reported and no order is returned.
 
+[](#fig-topo) runs both constructions on the six-vertex build DAG, so the in-degree table can be read against the finish times it replaces.
+
+:::: {.diagram #fig-topo module="dsa/graphs/topological-sort" title="Kahn's in-degree peeling and DFS reverse finishing order" height="620"}
+The same DAG under both algorithms. Kahn shows the in-degree table, the ready queue, and the removed prefix; DFS shows discovery/finish times and the decreasing-finish order being assembled. Blue is the vertex processed at this step, amber a newly ready vertex, green removed or finished, purple queued, grey untouched. The initial state is Kahn at the source.
+
+::: {.fallback}
+Default DAG: Kahn removes $0,1,2,3,4,5$; DFS finish times are $11,6,10,5,4,9$ for vertices $0,\dots,5$, so reverse finish order is $0,2,5,1,3,4$. The seven orders listed in the worked example are all of them. On the four-vertex cyclic preset every vertex has positive in-degree, so Kahn's queue starts empty and no order exists.
+:::
+::::
+
+In Kahn mode the in-degree row starts $(0,1,1,2,1,1)$ and the queue holds only 0; each step decrements the out-neighbours of the removed vertex, and a vertex turns amber exactly when its count reaches zero. In DFS mode the finish row fills from the bottom of the recursion, and the order at the right is built by taking the largest finish time first. Both final rows are valid orders; they differ because Kahn's lexicographic tie-breaking and DFS's adjacency order are different choices, not different proofs.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* twice in Kahn mode. | Removed `0,1`; in-degree row `0 0 0 1 0 1`; queue `2, 4`. | Removing 0 and 1 decrements their out-neighbours; 4 becomes ready. |
+| Press *Run* to the last frame. | Order `0 1 2 3 4 5`; all in-degrees 0; seven valid orders exist. | Kahn's invariant never appends a vertex with a surviving predecessor. |
+| Switch to DFS and press *Run*. | Order `0 2 5 1 3 4`; finish times `11,6,10,5,4,9`. | Decreasing finish order reverses every edge. |
+| Choose the cyclic preset. | Kahn's queue starts empty; DFS reports a back edge; no order. | A nonempty remaining graph with no source contains a cycle. |
+:::
+
 ## Counting topological orders {#counting}
 
 Let $P(v)=\{u:(u,v)\in E\}$ be the predecessor set of $v$. A subset $S\subseteq V$ is *downward closed* when $v\in S$ implies $P(v)\subseteq S$. A topological order is exactly a chain of downward-closed subsets, each obtained by adding one vertex whose predecessors are already present.
@@ -122,13 +164,65 @@ Take $V=\{0,\dots,5\}$ and edges $0\to1,0\to2,1\to3,2\to3,1\to4,3\to4,2\to5$. Th
 so [](#thm-count-topo) evaluates $N(V)=7$. Adding the edge $5\to0$ creates the cycle $0\to2\to5\to0$. Vertex 0 was the only source of the original DAG; the new edge gives it in-degree 1, so Kahn's queue is empty at the start and no vertex is removed.
 :::
 
-:::: {.diagram #fig-topo module="dsa/graphs/topological-sort" title="Kahn's in-degree peeling and DFS reverse finishing order" height="700"}
-The same DAG under both algorithms. Kahn shows the in-degree table and the ready queue; the DFS mode shows finish times and the order in which vertices are placed. The cyclic preset replaces the DAG with a three-cycle plus a sink.
+The count is a property of the shape, not of the labels. [](#fig-topo-orders) evaluates the subset recurrence on four small DAGs and lets the reader switch between them.
+
+:::: {.diagram #fig-topo-orders module="dsa/graphs/topo-proof" view="orders" title="Exact topological-order counts for four DAGs" height="360"}
+Four preset DAGs with their exact counts as horizontal bars: a chain, a fork, a diamond, and the six-vertex build DAG. The selected DAG is highlighted, and one order returned by Kahn is printed below the bars. Counts are integer evaluations of [](#thm-count-topo), not estimates.
 
 ::: {.fallback}
-Default DAG: Kahn removes $0,1,2,3,4,5$; DFS finish times are $11,6,10,5,4,9$ for vertices $0,\dots,5$, so reverse finish order is $0,2,5,1,3,4$. The seven orders listed in the worked example are all of them. On the four-vertex cyclic preset every vertex has positive in-degree, so Kahn's queue starts empty and no order exists.
+Chain 0→1→2: 1 order. Fork 0→{1,2,3}: 6 orders. Diamond 0→{1,2}→3: 2 orders. Six-vertex build DAG: 7 orders.
 :::
 ::::
+
+The chain has one order because every vertex has a unique predecessor; the fork has $3!=6$ because the three children are incomparable; the diamond has two because 1 and 2 can appear in either order; the build DAG has the seven orders listed in the worked example. The bar lengths compare the counts, while the printed order shows that the recurrence returns a count and Kahn returns one witness.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Select *Fork 0→{1,2,3}*. | Count 6; one order `0 → 1 → 2 → 3`. | Three mutually incomparable vertices have $3!$ linear extensions. |
+| Select *Diamond*. | Count 2; one order `0 → 1 → 2 → 3`. | Only the relative order of 1 and 2 is free. |
+| Select *Build DAG*. | Count 7; one order `0 → 1 → 2 → 3 → 4 → 5`. | The worked example lists all seven; the recurrence returns 7 exactly. |
+| Select *Chain*. | Count 1. | Every pair is comparable, so the linear extension is unique. |
+:::
+
+## Longest paths in a DAG {#dag-dp}
+
+A topological order turns a path recurrence into a one-pass scan. Let $L(v)$ be the maximum number of edges on a path from a fixed source $s$ to $v$, with $L(s)=0$ and $L(v)=-\infty$ before it is reached. Because every predecessor of $v$ precedes $v$ in the order, $L(v)$ can be computed when $v$ is processed.
+
+::: {.proposition #prop-dag-longest title="Longest path by topological relaxation"}
+If $G$ is a DAG and $s$ is a source, the recurrence
+
+$$
+L(v)=\max_{(u,v)\in E}\bigl(L(u)+1\bigr)
+$$
+
+evaluated in any topological order gives the length of a longest path from $s$ to every reachable $v$, and $-\infty$ for every unreachable $v$. The cost is $\Theta(n+m)$.
+
+::: {.proof title="Proof by induction on the topological position"}
+For the first vertex $s$ (or any vertex before the first relaxable edge), the only path is the empty path, so $L(s)=0$. Suppose every predecessor of $v$ has been assigned its correct longest-path length. Any path to $v$ ends with an edge $(u,v)$, and its length is at most $L(u)+1$; taking the maximum over predecessors gives the best such path. No path can use a successor of $v$, because a topological order has no edge into an earlier position. Induction over the order proves all values; each edge is relaxed once when its tail is processed, so the total is $\Theta(n+m)$.
+:::
+:::
+
+[](#fig-dag-dp) runs the recurrence on the build DAG and shows the distance row after each vertex, so the proof's induction step is visible as one column of the table becoming final at a time.
+
+::::: {.diagram #fig-dag-dp module="dsa/graphs/topo-proof" view="dagdp" title="Longest path by relaxation in topological order" height="460"}
+Vertices are processed left to right in the topological order `0, 1, 2, 3, 4, 5`. A blue vertex is being processed, green edges are the current best predecessor edges, grey vertices are already processed. The table shows the longest distance from source 0 and the chosen parent; the initial state has only the source at distance 0.
+
+::: {.fallback}
+The final distances are $0,1,1,2,3,2$ for vertices $0$–$5$; the longest path is $0\to1\to3\to4$ of length 3, and vertex 5 is at distance 2 through 2.
+:::
+:::::
+
+Read the table top to bottom: at the frame for vertex 3 its predecessors 1 and 2 both have final values, so `dist[3] = max(1,1) + 1 = 2`. Vertex 4 then takes `dist[3] + 1 = 3`, and vertex 5 takes the smaller `dist[2] + 1 = 2`. The green predecessor edges form the longest-path tree; they are not a shortest-path tree, because vertex 5 is farther from 0 through 3 but the path through 2 is shorter in this DAG.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once from the start. | Vertex 0 processed; `dist[1]=1`, `dist[2]=1`; parent of both is 0. | The source relaxes its two out-edges. |
+| Press *Next* twice more. | Vertex 2 processed; `dist[5]=2`; `dist[3]` stays 2. | Vertex 3 already has a best value from 1; the edge 2→3 cannot improve it. |
+| Press *Run* to the last frame. | Final `dist = 0,1,1,2,3,2`; longest path `0 → 1 → 3 → 4`. | The last relaxation of 4 uses the maximum over its predecessors. |
+| Compare with [](#fig-topo). | The same DAG has Kahn order 0,1,2,3,4,5 and DFS order 0,2,5,1,3,4; both give the same distances. | The recurrence is independent of which valid topological order is used. |
+:::
 
 ## Implementation {#implementation}
 

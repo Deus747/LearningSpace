@@ -22,6 +22,28 @@ With $n$ vertices and $m$ directed edges, the adjacency map uses $\Theta(n+m)$ d
 
 The protocol methods make the class usable with `len(g)`, `for v in g`, and `v in g`. `__iter__` must not expose the live dictionary iterator if the caller may mutate the graph during iteration; returning `iter(self.adj)` is acceptable only when mutation is forbidden, which the docstring states.
 
+The adjacency map is a row of dictionaries. [](#fig-adjacency) lays out the seven-vertex traversal graph in that form and counts the entries against the edge count.
+
+:::: {.diagram #fig-adjacency module="dsa/graphs/py-views" view="adjacency" title="Adjacency map layout for a seven-vertex graph" height="320"}
+One dictionary row per vertex, each listing its neighbours. The row for vertex 2 is highlighted; the readouts count vertices, dictionary entries, the maximum row length and the lookup d[2]. The initial state is the undirected traversal graph with 8 edges.
+
+::: {.fallback}
+Seven vertices, 16 list entries (two per undirected edge), maximum degree 4 (vertex 2), and `len(d[2]) = 4`. A neighbour lookup is an average $O(1)$ dictionary access, while iterating the row is $\Theta(\deg(2))$.
+:::
+::::
+
+The row lengths sum to 16, exactly $2m$ for the eight undirected edges, which is the $\Theta(n+m)$ space claim with constants made visible. Vertex 2 has four neighbours, so a neighbour scan over that row performs four dictionary steps; an adjacency test such as `3 in d[2]` is one average-constant lookup. The distinction matters for BFS: it iterates rows, not all pairs.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the entries readout. | 16 list entries for 8 undirected edges. | Every edge is inserted in both directions. |
+| Read the row for vertex 2. | `[0, 1, 3, 4]`; `len(d[2]) = 4`. | The row length is the degree. |
+| Compare with a matrix. | 16 entries against $7^2=49$ matrix cells. | The adjacency map spends space on edges, not on all pairs. |
+| Read the max degree readout. | 4, at vertex 2. | The most expensive neighbour scan visits four entries. |
+:::
+
+
 ## BFS and iterative DFS {#traversal-python}
 
 BFS uses `deque`. A list used as a queue with `pop(0)` shifts every remaining element, so one BFS on a star graph moves $\Theta(n^2)$ elements; `deque.popleft()` is $O(1)$.
@@ -40,7 +62,52 @@ The recursion stack of the recursive version and the frame stack of the iterativ
 :::
 :::
 
+The correspondence is a stack of frames. [](#fig-iterative-dfs) runs the iterative version on a seven-vertex path and shows the explicit stack beside the two timestamp arrays.
+
+:::: {.diagram #fig-iterative-dfs module="dsa/graphs/py-views" view="dfs-stack" title="Explicit DFS stack on a seven-vertex path" height="400"}
+The path $0-1-2-3-4-5-6$, source 0. Blue is the vertex just discovered, amber vertices are on the explicit stack, green vertices are finished, grey vertices are undiscovered. The side panel lists the stack bottom to top and the discovery/finish times. The initial state is the empty stack before the root is pushed.
+
+::: {.fallback}
+Discovery times are $0,1,2,3,4,5,6$ and finish times $13,12,11,10,9,8,7$; the stack reaches depth 7 and empties at the end. These equal the recursive timestamps on the same path.
+:::
+::::
+
+The stack depth is the recursion depth: at the moment vertex 6 is discovered the stack is `0 1 2 3 4 5 6`, seven frames, and each frame remembers the next neighbour to inspect. Finishing 6 pops it and writes finish time 7; the process unwinds in reverse. An explicit list can grow to $n$ frames without touching the interpreter's recursion limit, which is the engineering reason for the conversion.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* until vertex 3 is discovered. | Stack `0 1 2 3`; disc `0 1 2 3 …`. | Each new white neighbour pushes one frame. |
+| Continue to vertex 6. | Stack `0 1 2 3 4 5 6`; depth 7. | A path graph reaches the maximum depth. |
+| Step through the returns. | finish times `7, 8, 9, 10, 11, 12, 13` appear in that order. | Finishing pops the top frame. |
+| Run to the end. | Stack empty; disc/fin equal the recursive arrays. | The simulation in [](#thm-iterative-dfs) is exact. |
+:::
+
 The iterative form uses $O(n)$ explicit frames, each holding a vertex and an iterator; this is the same asymptotic space as the recursion stack but is allocated on the heap and is not limited by `sys.setrecursionlimit`.
+
+## Union-find arrays {#union-find-python}
+
+The `UnionFind` class stores `parent` and `rank` as two parallel lists. `find` walks parent pointers and compresses the path; `union` links the lower-rank root under the higher. The arrays are the whole state, which is why a union-find can be serialised and tested by comparing the two lists.
+
+:::: {.diagram #fig-uf-array module="dsa/graphs/py-views" view="union-find" title="Parent and rank arrays during four unions" height="380"}
+Two array views. The parent row shows each vertex's parent; green cells are roots (`parent[i] = i`), amber cells are the endpoints of the current union. The rank row gives the rank of each root. The readout counts components and roots. The initial state is six singletons before any union.
+
+::: {.fallback}
+After unions 0–1, 2–3, 1–2 and 4–5, the parent array is `0 0 0 2 4 4` and the rank array `2 0 1 0 1 0`; components 2, roots {0,4}. The four unions reduce six components to two.
+:::
+::::
+
+The parent array is a forest in array form: following `parent[i]` leads to a root, and the green cells are exactly the roots. After the four unions, 0 is the root of the first four vertices and 4 is the root of the last two; the rank array records that 0 and 4 each won one tie. Path compression has not yet been exercised on a long chain, so the parent pointers are still short.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial frame. | Parent `0 1 2 3 4 5`; rank all 0; components 6. | Every vertex is a singleton root. |
+| Press *Next* once. | Union 0–1; parent[1]=0; rank[0]=1; components 5. | A tie links one root under the other and raises the rank. |
+| Press *Next* twice more. | Union 2–3 then 1–2; parent[3]=2, parent[2]=0; components 3. | The second union links root 2 under root 0. |
+| Run to the end. | Parent `0 0 0 2 4 4`; rank `2 0 1 0 1 0`; components 2. | Four unions reduce six components to two. |
+:::
+
 
 ## Dijkstra with lazy deletion {#dijkstra-python}
 
@@ -72,6 +139,17 @@ The history lists queued, settled and stale entries in order. Switch between the
 Layered graph from 0: nine pushes, three stale pops, final distances $0,2,5,6,8,9$. The stale entries are $(10,2)$, $(10,3)$ and $(17,5)$; the settled order is $0,1,2,3,4,5$.
 :::
 ::::
+
+The heap history is a ledger of every push and pop. The first entry for vertex 2 is $(10,2)$ from the direct edge; it becomes stale when the path through 1 gives 5, and the later pop is discarded. The same happens to 3 (10 becomes 6) and 5 (17 becomes 9). The readout's stale count is therefore the number of improvements that arrived after an older entry, not a correctness failure.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* until vertex 2 is settled. | Heap history shows `(10, 2)` marked stale and `(5, 2)` settled. | Lazy deletion discards the older entry after the improvement. |
+| Count the stale entries at the end. | Three: `(10,2)`, `(10,3)`, `(17,5)`. | Each corresponds to one superseded relaxation. |
+| Read the final distances. | `0 2 5 6 8 9`; settled order `0,1,2,3,4,5`. | The first pop at the final distance settles the vertex. |
+| Switch to the weighted network and run. | Distances `0 3 1 8 11 11`; stale count changes. | The number of stale entries depends on the relaxation order, not on the algorithm's correctness. |
+:::
 
 ## Implementation {#implementation}
 

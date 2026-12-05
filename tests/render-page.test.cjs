@@ -38,6 +38,25 @@ test('a stale lock from a dead owner is taken over', () => {
   assert.equal(fs.existsSync(dir), false);
 });
 
+test('a lock whose owner process has exited is taken over at once, even when it is recent', () => {
+  const dir = freshDir();
+  const dead = require('node:child_process').spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], {encoding: 'utf8'});
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'owner'), `${dead.stdout} 2026-01-01T00:00:00Z\n`);
+  const recent = new Date(Date.now() - 5000);
+  fs.utimesSync(dir, recent, recent);
+  assert.equal(withLock(dir, () => 'took over', {timeoutMs: 2000, pollMs: 20}), 'took over');
+});
+
+test('a lock held by a live process is not taken over', () => {
+  const dir = freshDir();
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'owner'), `${process.pid} 2026-01-01T00:00:00Z\n`);
+  const recent = new Date(Date.now() - 5000);
+  fs.utimesSync(dir, recent, recent);
+  assert.throws(() => withLock(dir, () => 'never', {timeoutMs: 300, pollMs: 50}), /timed out/);
+});
+
 test('page URLs map a .qmd path to the preview server and normalise separators', () => {
   assert.equal(pageUrl('dsa/trees/heaps.qmd', 'http://127.0.0.1:8765/'), 'http://127.0.0.1:8765/dsa/trees/heaps.html');
   assert.equal(pageUrl('dsa\\trees\\heaps.qmd', 'http://localhost:9/x'), 'http://localhost:9/x/dsa/trees/heaps.html');

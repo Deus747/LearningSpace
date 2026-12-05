@@ -1,0 +1,119 @@
+/* Monotonic-stack figures: layout and SVG marks. Colours from --lab-* only. */
+.mono-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: flex-start;
+  margin: 0.45rem 0;
+}
+.mono-panel {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.mono-panel h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--lab-muted);
+}
+.mono-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 300px;
+  overflow: visible;
+}
+.mono-node {
+  fill: var(--lab-surface);
+  stroke: var(--lab-border);
+  stroke-width: 1.2;
+}
+.mono-node-active {
+  fill: var(--lab-active-fill);
+  stroke: var(--lab-active);
+  stroke-width: 2;
+}
+.mono-node-candidate {
+  fill: var(--lab-candidate-fill);
+  stroke: var(--lab-candidate);
+  stroke-width: 1.6;
+}
+.mono-node-success {
+  fill: var(--lab-success-fill);
+  stroke: var(--lab-success);
+  stroke-width: 1.6;
+}
+.mono-node-inactive {
+  fill: var(--lab-inactive-fill);
+  stroke: var(--lab-inactive);
+  stroke-width: 1;
+}
+.mono-arc {
+  fill: none;
+  stroke: var(--lab-inactive);
+  stroke-width: 1.2;
+}
+.mono-arc-active {
+  stroke: var(--lab-active);
+  stroke-width: 2.2;
+}
+.mono-svg-label {
+  fill: var(--lab-muted);
+  font-size: 10px;
+  font-family: var(--ls-mono);
+}
+.mono-svg-index {
+  fill: var(--lab-muted);
+  font-size: 9px;
+  font-family: var(--ls-mono);
+}
+.mono-svg-value {
+  fill: var(--lab-fg);
+  font-size: 11px;
+  font-family: var(--ls-mono);
+}
+.mono-bar {
+  fill: var(--lab-inactive-fill);
+  stroke: var(--lab-border);
+  stroke-width: 1;
+}
+.mono-bar-stack {
+  fill: var(--lab-extra-fill);
+  stroke: var(--lab-extra);
+  stroke-width: 1.4;
+}
+.mono-bar-current {
+  stroke: var(--lab-active);
+  stroke-width: 2.4;
+}
+.mono-best {
+  fill: var(--lab-success-fill);
+  stroke: var(--lab-success);
+  stroke-width: 1.6;
+}
+.mono-popped {
+  fill: var(--lab-candidate-fill);
+  stroke: var(--lab-candidate);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+}
+.mono-readouts .lab-readout {
+  min-width: 4.4rem;
+}
+
+/* Keep preset groups on one line; they scroll inside the stage instead of
+   wrapping into a ragged block at 390px. */
+.lab .ui-seg {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .lab .ui-seg-label {
+    display: none;
+  }
+}

@@ -6,7 +6,27 @@ toc: true
 toc-depth: 2
 ---
 
-A comparison sort reads two elements at a time, decides their relative order, and permutes the input until the sequence is nondecreasing. Every algorithm in this family is judged by the same two quantities: the number of comparisons and the number of element moves. This page derives the correctness of insertion, selection, merge, quick and heap sort from explicit invariants, proves the decision-tree lower bound $\Omega(n\log n)$ that applies to all of them, and solves the average-case recurrence for quicksort. Heapsort is presented here only as a sorting algorithm; its heap invariants and the linear-time `build_heap` are derived in [](../trees/heaps.qmd), and that page refers back to this one for the lower bound. The cost model is the comparison model with unit-cost moves; the recurrence analysis uses the methods of [](../analysis/recurrences.qmd).
+A comparison sort learns about the input only through pairwise comparisons. This page derives insertion, selection, merge, quick and heap sort from explicit invariants, proves the decision-tree bound $\Omega(n\log n)$, and solves quicksort's average-case recurrence. Heapsort's heap invariants are in [](../trees/heaps.qmd). Costs are comparison-model units: one comparison or one element write.
+
+The four invariant pictures are the whole correctness argument: each sort differs only in which region it certifies and how. [](#fig-sort-invariants) places them side by side before the formal definitions.
+
+::::: {.diagram #fig-sort-invariants module="dsa/searching-and-sorting/sort-invariants" title="The invariant regions of four comparison sorts" height="500"}
+Each row is one array of eight cells. Green cells are fixed or already sorted, amber marks the key, boundary or write position, blue is the active subproblem, purple is a left run or the pivot, and dashed grey is unexamined. The tags under each row name the regions; selecting a row prints its invariant. The initial selection is insertion sort with a sorted prefix of three cells.
+
+:::: {.fallback}
+Insertion sort keeps a sorted prefix and inserts one key. Selection sort keeps a final prefix and scans the suffix. Merge sort keeps two individually sorted runs and writes the smaller front to the output. Lomuto partition keeps `≤ pivot`, `> pivot` and unprocessed regions with the pivot at `hi`.
+::::
+:::::
+
+**Reading the figure.** The green region expands by exactly one cell per outer iteration in the first two rows, but for different reasons: insertion shifts the key into the prefix, while selection swaps in the minimum of the suffix. The merge row has two green-free runs because neither run is final; only the written output prefix is certified. The quick row's purple pivot is the element that is in its final position after the partition swap, which is why the recursion excludes it.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Select *Insertion sort*. | Green prefix of length 3, amber key at index 3, four grey cells. | The key is the only element outside the certified prefix. |
+| Select *Selection sort*. | Green final prefix, no green suffix; one amber candidate inside a blue scan. | The suffix is searched, not sorted; only the minimum is certified per round. |
+| Select *Quicksort (Lomuto)*. | Green `≤ pivot` cells, amber boundary, purple pivot, blue unprocessed cells. | The pivot separates the two regions and is never compared again. |
+:::
 
 ## Definitions {#definitions}
 
@@ -24,7 +44,7 @@ Let each element carry a key and a payload, and let the order relation compare k
 A sort is **in-place** if it uses $O(1)$ auxiliary words beyond the input array and a constant number of indices; recursion stack space is counted separately. It is **adaptive** if its running time improves on inputs that are already partly ordered.
 :::
 
-The algorithms below exchange the roles of comparisons and moves: selection sort minimises moves, insertion sort is adaptive, merge sort guarantees the bound and stability, and quicksort has the best constants on average but no worst-case guarantee without a pivot strategy.
+The algorithms trade comparisons against moves: selection minimises writes, insertion is adaptive, merge guarantees the bound and stability, quicksort has the best average constants but no worst-case guarantee.
 
 ## Elementary sorts {#elementary}
 
@@ -36,12 +56,32 @@ Insertion sort returns a sorted permutation of its input. It performs at most $n
 ::: {.proof title="Proof by loop invariant"}
 *Invariant.* Before iteration $i$, the prefix $a_0,\dots,a_{i-1}$ is sorted and contains exactly the first $i$ input elements (as a multiset). Initially $i=1$ and the one-element prefix is sorted.
 
-*Maintenance.* The key $k=a_i$ is saved. The inner loop scans left from $i-1$ while the element is greater than $k$, shifting each such element one position right. Every shifted element is larger than $k$ and every unshifted element is at most $k$; the scan stops at the first position where the element is not greater than $k$. Placing $k$ immediately after that position keeps the prefix sorted and adds exactly the element $k$.
+*Maintenance.* The key $k=a_i$ is saved. The inner loop scans left from $i-1$ while the element is greater than $k$, shifting each such element one position right. Every shifted element is larger than $k$ and every unshifted element is at most $k$; the scan stops at the first position where the element is not greater than $k$. Placing $k$ immediately after that position keeps the prefix sorted and adds exactly the element $k$; each shift is a blue cell in [](#fig-insertion).
 
 *Termination.* After iteration $n-1$ the prefix is the whole array and is sorted, and because the algorithm only permutes elements, it is a permutation of the input.
 
 *Cost.* On iteration $i$ the inner loop performs at most $i$ comparisons and at most $i$ shifts, plus one final write of the key. Summing $i=1,\dots,n-1$ gives $n(n-1)/2$ comparisons and $n(n-1)/2+(n-1)$ writes. On a sorted input each iteration performs one comparison that fails immediately, so the total is $n-1$.
 :::
+:::
+
+The proof is a moving green prefix. [](#fig-insertion) executes one insertion per step on the default array.
+
+::::: {.diagram #fig-insertion module="dsa/searching-and-sorting/sort-stepper" algorithm="insertion" title="Insertion sort: one key per step" height="560"}
+Green cells are the sorted prefix, amber is the key being placed, and a blue cell is the position being written. `Sorted prefix length`, `Comparisons` and `Writes` are read from the frame. The initial array is $[5,2,9,1,5,6,3,8]$ with a one-element sorted prefix.
+
+:::: {.fallback}
+On $[5,2,9,1,5,6,3,8]$ insertion sort performs $16$ comparisons and $18$ writes. The comparison counts per insertion are $1,1,3,1,3,4,3$; on the already sorted array of length 8 it performs $7$ comparisons and $7$ writes.
+::::
+:::::
+
+**Reading the figure.** The green prefix is the invariant of [](#thm-insertion): before iteration $i$ it is sorted and holds the first $i$ input elements. The amber key at index $i$ is saved, and each blue cell is a shift of a larger element one place right; the key is written after the last shift.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the mixed preset and run to the end. | Comparisons $16$, writes $18$, sorted prefix length $8$. | The per-insertion counts $1,1,3,1,3,4,3$ sum to $16$; shifts plus seven placements give $18$. |
+| Choose the reversed preset. | Comparisons $28$, writes $35$. | Every key shifts across the whole prefix: $1+2+\cdots+7=28$ comparisons and $28+7$ writes. |
+| Choose the duplicates preset. | Comparisons $23$, writes $24$; equal keys are not shifted. | The inner loop uses strict $>$, so a key equal to the element on its left stops the scan. |
 :::
 
 Selection sort finds the minimum of the unsorted suffix and swaps it into the next final position. Its comparison count is data-independent; its move count is at most $n-1$ swaps.
@@ -58,8 +98,6 @@ For instability, take $(2,a),(2,b),(1,c)$. The first iteration selects the $1$ a
 :::
 :::
 
-The swap is what destroys stability. A stable variant would remove the minimum and shift the suffix left, which costs $\Theta(n)$ writes per iteration and turns the method into a quadratic-move algorithm.
-
 ## Divide-and-conquer sorts {#divide}
 
 Merge sort splits the array into two halves, sorts each recursively, and merges the two sorted runs. The merge is stable because ties are taken from the left run.
@@ -70,10 +108,30 @@ Merge sort returns a sorted permutation. For $n=2^k$ it performs at most $n\log_
 ::: {.proof title="Correctness by induction; cost by the merge recurrence"}
 *Correctness.* The base case $n\le1$ is sorted. For $n>1$, the two recursive calls return sorted permutations of the two halves by induction. The merge repeatedly compares the fronts of the two sorted runs and appends the smaller; when one run is exhausted, the remainder of the other is appended. The output is sorted because each appended element is no larger than every remaining element of either run, and it is a permutation because every element is appended exactly once.
 
-*Stability.* When the fronts are equal, the merge takes the left front (`<=`), so equal keys retain their input order; the recursive calls are stable by induction.
+*Stability.* When the fronts are equal, the merge takes the left front (`<=`), so equal keys retain their input order; the recursive calls are stable by induction. The tie decision is the `≤` branch visible in [](#fig-stability-failure).
 
 *Cost.* Merging two runs of total length $m$ performs at most $m-1$ comparisons and $m$ writes. With $n=2^k$, the recursion tree has $k=\log_2 n$ levels; level $d$ has $2^d$ subproblems of size $n/2^d$, and merging at that level costs at most $n-2^d$ comparisons. Summing over levels, the comparison count is at most $kn-(1+2+\cdots+2^{k-1})=n\log_2 n-n+1$. The recurrence $T(n)=2T(n/2)+\Theta(n)$ has solution $\Theta(n\log n)$ by the master theorem or by the recursion tree in [](../analysis/recurrences.qmd).
 :::
+:::
+
+The induction is visible one run at a time. [](#fig-merge) executes the bottom-up merge on the same default array.
+
+::::: {.diagram #fig-merge module="dsa/searching-and-sorting/sort-stepper" algorithm="merge" title="Bottom-up merge sort: one merged run at a time" height="560"}
+Green cells are outside the current merge, blue cells are the two runs being merged, and amber is the write position. `Run width` is the current half-width, doubling after each pass; `Comparisons` and `Writes` accumulate. The initial array is $[5,2,9,1,5,6,3,8]$ at run width $1$.
+
+:::: {.fallback}
+On $[5,2,9,1,5,6,3,8]$ bottom-up merge sort performs $17$ comparisons and $24$ writes. Width 1 costs $4$ comparisons, width 2 costs $6$, and width 4 costs $7$. On an already sorted array of length 8 it performs $12$ comparisons and the same $24$ writes.
+::::
+:::::
+
+**Reading the figure.** The green cells are already outside the pair of runs, so they carry no claim; the invariant is local to the two blue runs, each sorted by induction. The amber cell is the destination, not a value being compared, which is why a write can occur without a new comparison when a run is exhausted.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the mixed preset and run to the end. | Comparisons $17$, writes $24$; run width reaches $8$. | $4+6+7=17$ comparisons over the three passes; every element is written once per pass, $3\cdot8=24$. |
+| Choose the sorted preset. | Comparisons $12$, writes $24$. | Each merge of sorted runs stops comparing after the shorter run is exhausted; the remaining copies are writes without comparisons. |
+| Choose the duplicates preset. | Comparisons $15$, writes $24$; equal keys keep their relative order. | The merge uses `≤` on the left front, so ties are taken from the left run. |
 :::
 
 Quicksort partitions around a pivot and recurses on the two sides. The Lomuto partition scans left to right and maintains a boundary: everything before the boundary is at most the pivot, everything between the boundary and the scan pointer is greater.
@@ -82,8 +140,28 @@ Quicksort partitions around a pivot and recurses on the two sides. The Lomuto pa
 After `partition(a, lo, hi)` with pivot $p=a_{hi}$, there is an index $q$ with $a_q=p$, every element of $a_{lo:q}$ is at most $p$, and every element of $a_{q+1:hi+1}$ is greater than $p$. The partition performs $hi-lo$ comparisons and at most $hi-lo+1$ swaps.
 
 ::: {.proof title="Proof by loop invariant"}
-At the start of each scan step $j$, the invariant is: $a_{lo:i}$ consists of elements at most $p$, and $a_{i:j}$ consists of elements greater than $p$. Initially $i=j=lo$ and both ranges are empty. If $a_j\le p$, swapping $a_i$ with $a_j$ moves an element at most $p$ to the end of the first region and an element greater than $p$ (or $a_j$ itself when $i=j$) into the second region; then $i$ and $j$ advance. If $a_j>p$, only $j$ advances, extending the second region. At the end $j=hi$, and the final swap puts the pivot at $i$, with the two regions on either side. The scan makes exactly $hi-lo$ comparisons; each step performs at most one swap, plus the final swap.
+At the start of each scan step $j$, the invariant is: $a_{lo:i}$ consists of elements at most $p$, and $a_{i:j}$ consists of elements greater than $p$. Initially $i=j=lo$ and both ranges are empty. If $a_j\le p$, swapping $a_i$ with $a_j$ moves an element at most $p$ to the end of the first region and an element greater than $p$ (or $a_j$ itself when $i=j$) into the second region; then $i$ and $j$ advance. If $a_j>p$, only $j$ advances, extending the second region. At the end $j=hi$, and the final swap puts the pivot at $i$, with the two regions on either side. The scan makes exactly $hi-lo$ comparisons; each step performs at most one swap, plus the final swap. The boundary and the two regions are drawn in [](#fig-quick).
 :::
+:::
+
+The boundary $i$ is the whole proof. [](#fig-quick) runs Lomuto on the default array and reports the pivot of the active subarray.
+
+::::: {.diagram #fig-quick module="dsa/searching-and-sorting/sort-stepper" algorithm="quick-lomuto" title="Lomuto partition: the ≤ and > regions" height="560"}
+Purple is the pivot at `hi`, blue is the active subarray, amber is the index currently compared, and green is outside the subarray. `Pivot value` names the pivot of the current call; `Comparisons` and `Writes` count the whole run. The initial array is $[5,2,9,1,5,6,3,8]$ with pivot $8$.
+
+:::: {.fallback}
+On $[5,2,9,1,5,6,3,8]$ Lomuto quicksort performs $15$ comparisons and $20$ writes. On the already sorted array it performs $28$ comparisons and no writes, the worst case for a last-element pivot; on the reversed array it also performs $28$ comparisons.
+::::
+:::::
+
+**Reading the figure.** The purple cell is excluded from the next call, so the recursion makes progress. The amber index is the scan pointer $j$; the cells left of the boundary are all at most the pivot and the cells between the boundary and $j$ are all greater. When the scan ends, the final swap of $a_i$ with $a_{hi}$ places the pivot on the boundary, exactly the statement of [](#thm-partition).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the mixed preset and run to the end. | Comparisons $15$, writes $20$. | The first partition compares every non-pivot once; subsequent calls are smaller. |
+| Choose the sorted preset. | Comparisons $28$, writes $0$; each pivot is the maximum. | The first partition produces an empty left region, so the recurrence is $T(n)=T(n-1)+n-1$. |
+| Choose the reversed preset. | Comparisons $28$, writes $8$; the pivot is the minimum. | Every element is greater than the pivot, so the left region is empty again. |
 :::
 
 ::: {.theorem #thm-quick-average title="Expected comparisons of quicksort with a random pivot"}
@@ -127,7 +205,7 @@ The base cases $n=0,1$ hold. The identity therefore solves the recurrence by ind
 :::
 :::
 
-The worst case is a pivot that is always the minimum or maximum: the recurrence becomes $T(n)=T(n-1)+\Theta(n)$, hence $\Theta(n^2)$. A deterministic median-of-three pivot or a random pivot makes this event unlikely but does not remove it; [](selection.qmd) uses the same partition for selection, where only one side is recursed into.
+The worst case is a pivot that is always the minimum or maximum: $T(n)=T(n-1)+\Theta(n)=\Theta(n^2)$. Random or median-of-three pivots make it unlikely but not impossible; [](selection.qmd) recurses into one side only.
 
 ## The lower bound {#lower-bound}
 
@@ -139,7 +217,7 @@ Every comparison sort performs at least $\lceil\log_2(n!)\rceil$ comparisons in 
 ::: {.proof title="Proof via leaves and Stirling's inequality"}
 There are $n!$ possible permutations of $n$ distinct keys. For the algorithm to be correct, two different input permutations must reach different leaves: if they reached the same leaf, the algorithm would apply the same permutation to both, and at least one of the two would not be sorted. Therefore the decision tree has at least $n!$ leaves.
 
-A binary tree of height $h$ has at most $2^h$ leaves, so $2^h\ge n!$, i.e. $h\ge\log_2(n!)$. Since $h$ is an integer, $h\ge\lceil\log_2(n!)\rceil$.
+A binary tree of height $h$ has at most $2^h$ leaves, so $2^h\ge n!$, i.e. $h\ge\log_2(n!)$; [](#fig-decision) is the complete tree for $n=3$ and [](#fig-sort-cost) plots the resulting bound against measured counts. Since $h$ is an integer, $h\ge\lceil\log_2(n!)\rceil$.
 
 For the asymptotic bound, group the factors of $n!$. If $n=2m$, then
 $$
@@ -153,6 +231,26 @@ $$
 :::
 
 The bound is tight: merge sort attains $O(n\log n)$ comparisons, and for $n=2^k$ its count $n\log_2 n-n+1$ differs from $\log_2(n!)$ by a lower-order term. The decision tree for $n=3$ has $3!=6$ leaves and height at least $\lceil\log_2 6\rceil=3$; the tree in [](#fig-decision) attains height $3$.
+
+The lower bound is a floor under every curve, not an equality. [](#fig-sort-cost) plots measured counts for one algorithm and input family against $\lceil\log_2 n!\rceil$.
+
+::::: {.diagram #fig-sort-cost module="dsa/searching-and-sorting/sort-cost" title="Measured comparisons against the decision-tree lower bound" height="580"}
+Blue discs are the measured comparison count at $n=8,16,32,\dots$; the dashed green line is $\lceil\log_2 n!\rceil$. Selects choose the algorithm and input family; the slider sets the largest $n$. The readouts give the count at the largest $n$, comparisons per element, and the bound. The initial state is insertion sort on seeded random input with $n=64$.
+
+:::: {.fallback}
+At $n=64$ insertion sort on the seeded random family performs $1125$ comparisons ($17.58$ per element) against the bound $296$. Merge sort on the same family performs $311$, and an already sorted input costs insertion sort $63$ comparisons.
+::::
+:::::
+
+**Reading the figure.** The dashed line rises like $n\log_2 n$ and no blue disc can fall below it; the vertical gap is the algorithm's constant factor. Insertion sort bends upward on random input; merge sort stays parallel. The sorted family isolates the adaptive effect: insertion sort costs $n-1$, far below the worst-case bound.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Insertion sort, random family, largest $n=64$. | Comparisons $1125$, per element $17.58$, bound $296$, ratio $3.80$. | Insertion sort is quadratic on average; the bound is only a lower bound. |
+| Switch to merge sort on the same family. | Comparisons $311$, ratio $1.05$. | Merge sort attains the $n\log n$ order; its constant is close to one. |
+| Set insertion sort and the sorted family at $n=64$. | Comparisons $63=n-1$, far below $296$. | The lower bound is worst case; one easy input does not contradict it. |
+:::
 
 :::: {.diagram #fig-decision module="dsa/searching-and-sorting/decision-tree" title="Decision tree for sorting three elements" height="560"}
 Each internal node compares the two positions named in it. A **yes** branch follows $a_i<a_j$; a **no** branch follows $a_i\ge a_j$. The six leaves are the six possible sorted orders of the three values; the highlighted path shows the comparisons for the selected input order.
@@ -176,13 +274,25 @@ Stability is decided by what an algorithm does with equal keys, not by the compa
 
 Insertion sort and merge sort are stable because they never move an element past an equal one: insertion shifts only on strict $>$, and merge takes the left front on $\le$. Selection sort fails as shown in [](#thm-selection). Quicksort fails because a partition can move an element across an equal pivot; heapsort fails because the heap layout and the final swap ignore input order. A stable sort can be obtained from an unstable one by attaching the original index as a tie-breaker, at the cost of $O(n)$ extra space for the keys.
 
-:::: {.diagram #fig-race module="dsa/searching-and-sorting/sort-race" title="Two comparison sorts on the same input" height="720"}
-Both panels receive the same array and advance one frame per step. The readouts give the comparison and write counts for each side; the final frame names the algorithm with fewer comparisons. The default pair is insertion sort against merge sort on $[5,2,9,1,5,6,3,8]$. Presets and a seeded random button change the input; the array is editable up to 12 integers.
+The smallest witness is three labelled records. [](#fig-stability-failure) sorts the same records with both algorithms and shows the output order of equal keys.
 
-::: {.fallback}
-On $[5,2,9,1,5,6,3,8]$, insertion sort performs $16$ comparisons and $18$ writes; merge sort performs $17$ comparisons and $24$ writes. Both produce $[1,2,3,5,5,6,8,9]$. On this small input insertion sort wins on comparisons because the array is short and partly ordered; the asymptotic advantage of merge sort appears as $n$ grows.
-:::
+::::: {.diagram #fig-stability-failure module="dsa/searching-and-sorting/stability-failure" title="Stability: insertion preserves ties, selection reverses them" height="480"}
+Each record is drawn as its key followed by its payload letter (`2a` is key 2, payload a). The input row is grey; the output rows are green for insertion sort and red for selection sort. A green badge marks an output that preserves the input order of equal keys; a red badge marks a reversal. The initial input is `2a, 2b, 1c`.
+
+:::: {.fallback}
+For `2a, 2b, 1c`, insertion sort returns `1c, 2a, 2b` (stable) and selection sort returns `1c, 2b, 2a` (the two equal keys reversed). For `2a, 1b, 2c, 1d`, insertion returns `1b, 1d, 2a, 2c` and selection returns `1b, 1d, 2c, 2a`.
 ::::
+:::::
+
+**Reading the figure.** Both panels sort by key; only the payload order distinguishes them. Insertion shifts only on a strict greater-than, so equal keys never cross. Selection's swap moves the suffix minimum to the front and can carry one equal-key record past the other, exactly the counterexample in the proof of [](#thm-selection). The left panel is the definition of stability; the right panel violates it on a valid input.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the three-record preset. | Insertion `1c 2a 2b` (✓); selection `1c 2b 2a` (✗). | The first selection swap moves `1c` to index 0 and shifts `2b` ahead of `2a`. |
+| Choose the four-record preset. | Insertion `1b 1d 2a 2c`; selection `1b 1d 2c 2a`. | Both pairs of equal keys are reversed by selection, while insertion preserves each pair. |
+| Compare the key sequences of the two outputs. | Both are `1,1,2,2` (or `1,2,2`). | Stability is about payload order; the sorted key sequence alone cannot detect the failure. |
+:::
 
 ## Heapsort {#heapsort}
 
@@ -196,7 +306,7 @@ After `build_heap`, the array satisfies $a_i\ge a_{2i+1}$ and $a_i\ge a_{2i+2}$ 
 :::
 :::
 
-Heapsort is the comparison sort with the best worst-case space profile: $\Theta(n\log n)$ time and $O(1)$ extra space. Its constants are worse than merge sort's on typical arrays because sift-down accesses memory in a pattern that is not sequential, but that is an implementation effect, not a comparison-count effect.
+Heapsort is the only family here with $\Theta(n\log n)$ worst-case time and $O(1)$ extra space; its larger constants are an access-pattern effect, not a comparison-count effect.
 
 ## Worked example {#worked-example}
 
@@ -206,7 +316,7 @@ Take $a=(5,2,9,1,5,6,3,8)$.
 
 **Merge sort (bottom-up).** Width $1$ merges pairs: $[2,5],[1,9],[5,6],[3,8]$ in $4$ comparisons and $8$ writes. Width $2$: $[2,5]$ with $[1,9]$ costs $3$ comparisons to produce $[1,2,5,9]$; $[5,6]$ with $[3,8]$ costs $3$ comparisons to produce $[3,5,6,8]$. Width $4$: the two halves merge in $7$ comparisons. Total $4+6+7=17$ comparisons; the writes are $8+8+8=24$, including the copies of exhausted runs.
 
-**Stability.** Sort the pairs $(2,a),(1,b),(2,c),(1,d)$ by key with insertion sort. The comparisons shift only when the earlier key is strictly greater, so the output is $(1,b),(1,d),(2,a),(2,c)$: the equal-key pairs keep their relative order. Selection sort on $(2,a),(2,b),(1,c)$ swaps $1$ with the first position and returns $(1,c),(2,b),(2,a)$, reversing the two equal keys.
+**Stability.** On $(2,a),(1,b),(2,c),(1,d)$, insertion returns $(1,b),(1,d),(2,a),(2,c)$ and selection returns $(1,b),(1,d),(2,c),(2,a)$; [](#fig-stability-failure) shows the differing payload order.
 
 ## Implementation {#implementation}
 
@@ -483,15 +593,7 @@ assert expected_quick(4) == Fraction(29, 6)
 :::
 
 ::: {.pitfall}
-**Assuming an unstable sort is stable.** Selection sort on $(2,a),(2,b),(1,c)$ returns $(1,c),(2,b),(2,a)$, reversing the equal keys. Composing it with a second key pass produces the wrong lexicographic order even though each individual sort is correct on keys.
-:::
-
-::: {.pitfall}
 **A comparator that is not a strict weak ordering.** A comparator returning true for equal elements, or one that is inconsistent (for example comparing floating-point NaN), makes merge and quicksort produce outputs that are not permutations or not sorted. The relation must be irreflexive and transitive on equivalence classes.
-:::
-
-::: {.pitfall}
-**Counting swaps as one move.** The comparison counts in the table and in the code assume a swap is two writes. A counter that increments once per swap reports roughly half the true move count; either convention is usable, but it must be stated and used consistently.
 :::
 
 ## Practice {#practice}
@@ -514,12 +616,6 @@ For $n=8$, $8\log_2 8-8+1=24-7=17$ comparisons. The lower bound is $\lceil\log_2
 There are $5!=120$ input permutations, so the decision tree has at least $120$ leaves. A binary tree of height $6$ has at most $2^6=64$ leaves, which is insufficient; height $7$ allows $128$ leaves. Hence the worst-case comparison count is at least $\lceil\log_2 120\rceil=7$.
 :::
 
-**Problem 4 — Stability counterexample.** Give three records for which selection sort reverses the order of two equal keys, and state the swap responsible.
-
-::: {.solution title="Solution"}
-Take $(2,a),(2,b),(1,c)$. The first iteration selects index $2$ (key $1$) as the minimum and swaps it with index $0$, giving $(1,c),(2,b),(2,a)$. The equal keys $2,a$ and $2,b$ have exchanged order, so the sort is not stable. Insertion sort on the same input shifts only on strict $>$, so it returns $(1,c),(2,a),(2,b)$ and is stable.
-:::
-
 ## Quick revision {#quick-revision}
 
 | Item | Statement |
@@ -527,10 +623,8 @@ Take $(2,a),(2,b),(1,c)$. The first iteration selects index $2$ (key $1$) as the
 | Comparison sort | Uses only pairwise comparisons; decision tree has at least $n!$ leaves. |
 | Lower bound | Worst-case comparisons $\ge\lceil\log_2(n!)\rceil=\Omega(n\log n)$. |
 | Insertion sort | Sorted prefix invariant; $O(n^2)$ comparisons, $n-1$ on sorted input, stable, in-place. |
-| Selection sort | Exactly $n(n-1)/2$ comparisons, at most $n-1$ swaps, unstable, in-place. |
 | Merge sort | $\Theta(n\log n)$ comparisons, $O(n)$ extra space, stable. |
 | Quicksort | Lomuto partition; expected $2(n+1)H_n-4n=\Theta(n\log n)$, worst $\Theta(n^2)$, unstable. |
-| Heapsort | $\Theta(n\log n)$ worst case, $O(1)$ extra space, unstable; see [](../trees/heaps.qmd). |
 | Stability | Insertion and merge are stable; selection, quicksort and heapsort are not. |
 
 ::: {.quiz title="Check: the lower bound"}

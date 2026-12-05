@@ -313,6 +313,45 @@
     return frames;
   }
 
+  /**
+   * Sort labelled records by key with insertion sort and with selection sort,
+   * for the stability comparison. Returns the two output orders and whether each
+   * preserves the input order of equal keys.
+   */
+  function stabilityDemo(records) {
+    const input = records.map(function (r) { return {key: r.key, payload: r.payload}; });
+    const insertion = input.slice();
+    for (let i = 1; i < insertion.length; i += 1) {
+      const key = insertion[i];
+      let j = i - 1;
+      while (j >= 0 && insertion[j].key > key.key) { insertion[j + 1] = insertion[j]; j -= 1; }
+      insertion[j + 1] = key;
+    }
+    const selection = input.slice();
+    for (let i = 0; i < selection.length; i += 1) {
+      let min = i;
+      for (let j = i + 1; j < selection.length; j += 1) if (selection[j].key < selection[min].key) min = j;
+      if (min !== i) { const tmp = selection[i]; selection[i] = selection[min]; selection[min] = tmp; }
+    }
+    function stable(out) {
+      const keys = input.map(function (r) { return String(r.key); }).filter(function (key, index, all) { return all.indexOf(key) === index; });
+      for (const key of keys) {
+        const inputOrder = input.filter(function (r) { return String(r.key) === key; }).map(function (r) { return r.payload; });
+        const outputOrder = out.filter(function (r) { return String(r.key) === key; }).map(function (r) { return r.payload; });
+        if (inputOrder.join('') !== outputOrder.join('')) return false;
+      }
+      return true;
+    }
+    return {input: input, insertion: insertion, selection: selection, insertionStable: stable(insertion), selectionStable: stable(selection)};
+  }
+
+  /** Final comparison and write counts of one trace, without retaining the frames. */
+  function counts(kind, values) {
+    const frames = trace(kind, values);
+    const last = frames[frames.length - 1];
+    return {comparisons: last.comparisons, moves: last.moves};
+  }
+
   function sort(kind, values) {
     const frames = trace(kind, values);
     return frames[frames.length - 1].array;
@@ -394,6 +433,8 @@
   dsa.sorts = {
     KINDS: KINDS,
     trace: trace,
+    counts: counts,
+    stabilityDemo: stabilityDemo,
     sort: sort,
     parseValues: parseValues,
     traceInsertion: traceInsertion,

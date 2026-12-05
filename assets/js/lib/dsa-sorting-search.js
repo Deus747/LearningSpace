@@ -213,11 +213,88 @@
     return {values: values, error: ''};
   }
 
+  /**
+   * Replay one update convention on a sorted array, with a step cap so that a
+   * non-progressing convention terminates. `variant` is 'correct' | 'discard-mid'
+   * | 'stall'; the result is compared with the lower-bound oracle.
+   */
+  function runVariant(a, x, variant, maxSteps) {
+    const cap = Number.isInteger(maxSteps) && maxSteps > 0 ? maxSteps : 32;
+    let lo = 0;
+    let hi = a.length;
+    const trace = [];
+    let steps = 0;
+    const target = lowerBound(a, x).index;
+    while (lo < hi && steps < cap) {
+      const mid = (lo + hi) >>> 1;
+      steps += 1;
+      const value = a[mid];
+      const before = [lo, hi];
+      if (value < x) {
+        lo = mid + 1;
+      } else if (variant === 'discard-mid') {
+        hi = mid - 1;
+      } else if (variant === 'stall') {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+      trace.push({lo: before[0], hi: before[1], mid: mid, value: value, afterLo: lo, afterHi: hi, step: steps});
+      if (variant === 'stall' && lo === before[0] && hi === before[1]) {
+        return {index: null, steps: steps, target: target, status: 'no-progress', trace: trace};
+      }
+    }
+    if (variant === 'stall' && lo < hi) {
+      return {index: null, steps: cap, target: target, status: 'no-progress', trace: trace};
+    }
+    const status = lo === target ? 'ok' : 'wrong';
+    return {index: lo, steps: steps, target: target, status: status, trace: trace};
+  }
+
+  /**
+   * Worst-case lower-bound comparisons for n = 1..maxN on the all-equal array
+   * queried with a value below every element. Each entry:
+   * {n, comparisons, bound: floor(log2 n) + 1}.
+   */
+  function worstCaseSeries(maxN) {
+    const requested = Number(maxN);
+    const base = maxN === undefined || !Number.isFinite(requested) ? 64 : Math.max(1, requested);
+    const limit = Math.min(4096, Math.floor(base));
+    const out = [];
+    for (let n = 1; n <= limit; n += 1) {
+      const comparisons = lowerBound(new Array(n).fill(0), -1).comparisons;
+      out.push({n: n, comparisons: comparisons, bound: Math.floor(Math.log2(n)) + 1});
+    }
+    return out;
+  }
+
+  /**
+   * Exact average and worst lower-bound comparisons for n distinct keys, averaging
+   * over the n + 1 insertion positions x = -1..n-1 of the array [0..n-1].
+   * Entry: {n, average, worst, bound}.
+   */
+  function averageCaseSeries(maxN) {
+    const requested = Number(maxN);
+    const base = maxN === undefined || !Number.isFinite(requested) ? 64 : Math.max(1, requested);
+    const limit = Math.min(4096, Math.floor(base));
+    const out = [];
+    for (let n = 1; n <= limit; n += 1) {
+      const a = Array.from({length: n}, function (_, i) { return i; });
+      let sum = 0;
+      for (let x = -1; x <= n - 1; x += 1) sum += lowerBound(a, x).comparisons;
+      out.push({n: n, average: sum / (n + 1), worst: Math.floor(Math.log2(n)) + 1, bound: Math.floor(Math.log2(n)) + 1});
+    }
+    return out;
+  }
+
   dsa.search = {
     checkSorted: checkSorted,
     lowerBound: lowerBound,
     upperBound: upperBound,
     membership: membership,
+    runVariant: runVariant,
+    worstCaseSeries: worstCaseSeries,
+    averageCaseSeries: averageCaseSeries,
     traceLowerBound: traceLowerBound,
     traceUpperBound: traceUpperBound,
     traceMembership: traceMembership,

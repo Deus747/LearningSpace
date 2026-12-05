@@ -9,7 +9,7 @@
 
   Lab.diagram.define('dsa/linear-structures/window-max', {
     requires: ['core', 'ui', 'dsa-arrays', 'dsa-linear-monotonic'],
-    styles: ['dsa/linear-structures/linear'],
+    styles: ['dsa/linear-structures/linear', 'dsa/linear-structures/mono'],
     mount: function (host) {
       const A = Lab.dsa.arrays;
       const M = Lab.dsa.monotonic;
@@ -26,7 +26,7 @@
       let stepper = null;
 
       const input = el('input', {
-        type: 'text', value: values.join(', '), size: '24',
+        type: 'text', value: values.join(', '), size: '30',
         'aria-label': 'Array values, at most 12 integers', on: {change: function () { rebuild(); }}
       });
       const kInput = el('input', {
@@ -36,17 +36,16 @@
 
       function rebuild() {
         const parsed = A.parseIntList(input.value, {min: -99, max: 99, maxLen: 12});
-        if (!parsed.ok) { status.textContent = parsed.error; return; }
+        if (!parsed.ok) { formula.textContent = parsed.error; return; }
         const width = Number(kInput.value);
         if (!Number.isInteger(width) || width < 1 || width > parsed.values.length) {
-          status.textContent = 'k must be an integer in [1, ' + parsed.values.length + '].';
+          formula.textContent = 'k must be an integer in [1, ' + parsed.values.length + '].';
           return;
         }
         values = parsed.values;
         k = width;
         frames = M.windowMaxTrace(values, k);
         stepper.setFrames(frames);
-        status.textContent = 'Window maxima for k = ' + k + ': ' + JSON.stringify(M.windowMax(values, k)) + '.';
       }
 
       function render(frame) {
@@ -89,8 +88,8 @@
           el('h4', {text: 'Array and window'}), cells,
           el('h4', {text: 'Deque (indices)'}), dequeRow,
           el('h4', {text: 'Maxima emitted'}), results,
-          el('div', {class: 'dsa-lin-row'}, maxOut.root), formula),
-        stepHost, status,
+          el('div', {class: 'mono-readouts'}, maxOut.root), formula),
+        stepHost,
         Lab.legend([
           {role: 'active', label: 'inside the window', glyph: '\u25ac'},
           {role: 'success', label: 'deque front = window maximum', glyph: '\u2605'},

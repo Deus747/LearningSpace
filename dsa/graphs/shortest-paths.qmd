@@ -46,6 +46,27 @@ If $\delta(s,u)$ is finite, append $(u,v)$ to a shortest path to $u$; this is a 
 :::
 :::
 
+The inequality is the arithmetic of one relaxation. [](#fig-triangle) starts with a direct edge $0\to1$ of weight 4 and a cheaper two-edge route $0\to2\to1$ of weight $1+2=3$, and applies the update $d[1]\leftarrow d[2]+w(2,1)$.
+
+:::: {.diagram #fig-triangle module="dsa/graphs/sp-proof" view="triangle" title="One relaxation as a triangle inequality" height="380"}
+The graph has vertices 0, 1, 2 with edges 0→1 (weight 4), 0→2 (1) and 2→1 (2). Before the button is pressed, $d[1]=4$ and $d[2]=1$; the edge 2→1 is the relaxation candidate (amber). Pressing *Relax edge 2→1* lowers the vertex-1 badge to 3 and turns the edge green. The initial state is before the relaxation.
+
+::: {.fallback}
+Before: $d=(0,4,1)$; the alternative is $d[2]+w(2,1)=1+2=3$, so after relaxation $d=(0,3,1)$.
+:::
+::::
+
+The before row shows the direct edge's value; the alternative row evaluates $d[2]+w(2,1)=3$, which is smaller, so the relaxation fires. The triangle inequality says the true distance to 1 can never exceed the true distance to 2 plus 2; the figure shows the estimate reaching that bound. If the edge had weight 5 instead of 2, the alternative would be 6 and the relaxation would not change $d[1]$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial table. | `before`: $d[1]=4$, $d[2]=1$. | The direct edge is the only known route to 1. |
+| Press *Relax edge 2→1*. | `after`: $d[1]=3$; the edge turns green; the readout shows $1+2=3<4$. | The relaxation lowers the estimate to the weight of a real path. |
+| Press *Undo relaxation*. | $d[1]$ returns to 4 and the edge becomes amber. | Undoing restores the pre-relaxation state; the estimate is only as good as the paths examined. |
+| Compare with [](#fig-shortest). | The same update appears in Dijkstra's heap history as a decrease-key/insert. | Every shortest-path algorithm performs this operation; only the order differs. |
+:::
+
 ::: {.theorem #thm-relax-converge title="Convergence of relaxation"}
 If, after some sequence of relaxations, no edge can be relaxed, then $d[v]=\delta(s,v)$ for every vertex reachable from $s$ that is not reachable from a negative cycle, and $d[v]=-\infty$ for vertices reachable from a negative cycle.
 
@@ -101,8 +122,50 @@ After settling $u$, relaxing its out-edges updates each $d[v]$ to the minimum ov
 
 Non-negativity is used at the step $w(p_{s\to y})\le w(p)$: dropping the suffix from $y$ to $u$ can only decrease the weight when all suffix edges are non-negative. With a negative edge the inequality can fail, and the algorithm can settle a vertex whose true distance is smaller.
 
+The invariant has a visual form: the settled set is one side of a cut, and the smallest tentative crossing value is the next vertex to settle. [](#fig-dijkstra-cut) steps through the weighted network and labels that cut.
+
+:::: {.diagram #fig-dijkstra-cut module="dsa/graphs/sp-proof" view="cut" title="Dijkstra's settled set as a cut" height="460"}
+The weighted directed network from the worked example, source 0. Green vertices are settled, blue is the vertex settled on this step, amber vertices have tentative distances, grey vertices are unreached. Amber edges cross from the settled set to the frontier and are labelled with their candidate values; the lightest crossing value is the next settlement. The table repeats the tentative-distance vector.
+
+::: {.fallback}
+Step 1 settles 0 at distance 0; crossing candidates 0→1 = 4 and 0→2 = 1. Step 2 settles 2 at 1; the light crossing value becomes 3 (via 2→1). The final settled order is 0, 2, 1, 3, 4, 5 with distances $0,3,1,8,11,11$.
+:::
+::::
+
+The cut separates finalised distances from tentative ones. At the first step, the only settled vertex is the source and the crossing edges are 0→1 (4) and 0→2 (1), so 2 is the minimum. After 2 is settled, the crossing set includes 2→1 with candidate $1+2=3$ and 2→3 with $1+8=9$; the next extraction is 1 because 3 is the smallest value. The readout's `light crossing value` is the quantity the proof compares with $d[u]$, and non-negative edge weights are what keep every crossing candidate from decreasing below the settled distances.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the first frame. | $S=\{0\}$; crossing candidates 4 and 1; light value 1. | The source's out-edges are the only cut edges. |
+| Press *Next* once. | $S=\{0,2\}$; vertex 2 settles at distance 1; crossing now includes 3 via 2→1. | Relaxing the settled vertex updates the frontier. |
+| Press *Next* twice more. | $S=\{0,2,1,3\}$; vertex 3 settles at 8; crossing edges lead to 4 and 5 with 11. | A settled vertex is never relaxed again; its distance is final. |
+| Run to the last frame. | Distances $0,3,1,8,11,11$; $S$ contains all six vertices. | The cut has no crossing edge and every distance is final. |
+:::
+
 ::: {.example #ex-dijkstra-negative title="Dijkstra fails on one negative edge"}
 Vertices $0,1,2,3$; edges $0\to1$ weight 1, $0\to2$ weight 2, $2\to1$ weight $-2$, $1\to3$ weight 2, $2\to3$ weight 5. Dijkstra extracts 0 at 0, relaxes 1 to 1 and 2 to 2. It extracts 1 at 1 and settles it, setting $d[3]=3$. It then extracts 2 at 2 and relaxes $2\to1$ to $0$, but 1 is already settled, so $d[3]$ is never revised. The final estimates are $(0,0,2,3)$; the true distances are $(0,0,2,2)$, because $0\to2\to1\to3$ has weight $2-2+2=2$. Bellman-Ford finds the correct value.
+:::
+
+The failure and the stronger failure are different: one negative edge gives a wrong finite distance, while a negative cycle makes some distance unbounded. [](#fig-negcycle) switches between the two certificates.
+
+:::: {.diagram #fig-negcycle module="dsa/graphs/sp-proof" view="negative" title="Negative edge and negative cycle certificates" height="440"}
+The *Negative edge* mode is the example above: the red edge has weight −2, vertex 3's badge shows the Dijkstra value 3 on the left and the Bellman–Ford value 2 on the right, and the table lists both vectors. The *Negative cycle* mode replaces the graph with the three-cycle $0\to1\to2\to0$ of total weight $1-2-1=-2$; every edge is red and Bellman–Ford reports the cycle after its rounds. The initial mode is the negative edge.
+
+::: {.fallback}
+Negative edge: Dijkstra $(0,0,2,3)$, Bellman–Ford $(0,0,2,2)$; vertex 3 differs. Negative cycle: $0\to1\to2\to0$ has weight $-2$; Bellman–Ford detects it and reports that distances are unbounded below.
+:::
+::::
+
+In the edge mode the red edge is enough to break the non-negativity step but not to make any distance infinite: 3 has a finite true distance of 2, and Dijkstra's 3 is simply wrong. In the cycle mode every traversal of $0\to1\to2\to0$ lowers the total by 2, so no finite distance exists; the displayed distances after the last completed round are already decreasing and one more relaxation would decrease another vertex, which is exactly the detection test.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Stay in *Negative edge*. | Table row 3: Dijkstra 3, Bellman–Ford 2; vertex 3's badge is `3 / 2`. | The settled set kept 1 before the negative edge 2→1 could lower it. |
+| Read the other rows. | Vertices 0, 1, 2 agree: 0, 0, 2. | The error is local to a vertex settled too early. |
+| Switch to *Negative cycle*. | Readout: cycle $2\to0\to1\to2$ with weight $-2$; every edge red. | A negative cycle is detected by a relaxable edge after $n-1$ rounds. |
+| Switch back to *Negative edge*. | The cycle disappears; the Dijkstra/Bellman–Ford table returns. | The cycle certificate is a different instance, not a different view of the same graph. |
 :::
 
 With a binary heap the cost is $O((n+m)\log n)$: each vertex is extracted at most once in the settled sense, every relaxation may insert one heap entry, and there are at most $m$ successful relaxations (plus stale entries). With an array-based priority queue that scans for the minimum, the cost is $O(n^2+m)$; this is preferable when the graph is dense.
@@ -147,6 +210,16 @@ Negative-edge preset from source 0: round 1 gives distances $0,1,2,3$; round 2 r
 :::
 ::::
 
+The graph is the four-vertex instance of [](#ex-dijkstra-negative), source 0. Round 1 relaxes the two edges out of 0; round 2 needs the negative edge 2→1 to improve vertex 1 to 0 and only then can 1→3 improve vertex 3 to 2. The round number is the allowed edge count: a path with two edges cannot be found in round 1, which is why the negative edge changes the answer only in round 2.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once. | Distance row `0 1 2 3`; updated 1, 2, 3; round 1. | One round bounds every path with at most one edge. |
+| Press *Next* once more. | Distance row `0 0 2 2`; updated 1, 3; round 2. | The negative edge 2→1 lowers 1, then 1→3 lowers 3. |
+| Press *Run* to the end. | Round 3 reports `no update`; final `0 0 2 2`; no negative cycle. | A full pass with no change is a fixed point of the relaxation. |
+| Switch *Graph* to *Non-negative network* and run. | Final distances `0 3 1 8 11 11`; rounds stop after 5 with no update. | The same algorithm on non-negative weights agrees with Dijkstra. |
+:::
 
 ## Floyd-Warshall {#floyd-warshall}
 
@@ -202,6 +275,17 @@ The distance table and the heap history update with each step. The negative-edge
 Default network from source 0: final distances $0,3,1,8,11,11$; Dijkstra's heap records a stale entry for vertex 1 and discards it. On the four-vertex negative-edge graph, Dijkstra returns $0,0,2,3$ and Bellman-Ford returns $0,0,2,2$; the true distance to 3 is 2 via $0\to2\to1\to3$.
 :::
 ::::
+
+The heap history is the settled-set proof in motion. On the non-negative network, after 0 is settled the heap holds $(1,2)$ and $(4,1)$; extracting 2 relaxes 1 to 3, which inserts a second entry for 1, and the stale entry $(4,1)$ is discarded by the `du > d[u]` test. On the negative preset the same test leaves 3 at 3, while Bellman–Ford's second round lowers it to 2.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run Dijkstra on the non-negative network to the end. | Distances `0 3 1 8 11 11`; heap history shows a stale `(4, 1)` discarded. | Lazy deletion discards the older entry after the decrease. |
+| Switch to the negative-edge preset, Dijkstra. | Distance row ends `0 0 2 3`; vertex 3 is green though its true distance is 2. | Dijkstra settles 1 before the negative edge can lower it. |
+| Switch to Bellman–Ford on the same preset. | Round 2 ends `0 0 2 2`; no further update. | The edge-count induction reaches the two-edge path in round 2. |
+| Compare the two final rows. | Only vertex 3 differs: 3 against 2. | Non-negativity is a precondition of Dijkstra, not a property of the graph. |
+:::
 
 ## Implementation {#implementation}
 

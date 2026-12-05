@@ -8,14 +8,92 @@ toc-depth: 2
 
 This page implements the section's linear structures in Python and measures the operation that distinguishes them: moving elements. A queue built on `list.pop(0)` is quadratic in the number of dequeues, while a block-based `collections.deque` and a linked queue with head and tail pointers move no elements at all. The page defines the protocol surface, proves the move counts, and checks every implementation against a built-in oracle on seeded operation sequences. The cost model is CPython's documented container behaviour: $O(1)$ amortised `list.append`, $O(1)$ at both ends of `deque`, and $O(n)$ for `list.pop(0)`. The theory of the structures is in [Linked Lists](linked-lists.qmd) and [Stacks, Queues and Deques](stacks-queues-deques.qmd).
 
+The choice of queue shows up as a count, not a timing. [](#fig-moves) runs the same FIFO workload on three implementations and plots the number of element moves as $n$ doubles.
+
+:::: {.diagram #fig-moves module="dsa/linear-structures/move-counters" title="Element moves for a FIFO workload as n doubles" height="560"}
+The bars compare `list.pop(0)`, `collections.deque` and a linked queue at $n=4,8,16,32,64$. The selected implementation is highlighted and the readouts give its exact move count and operation count; the other bars remain visible for scale. The initial selection is `list + pop(0)` at $n=4$, where the list moves $6$ references and the other two move none.
+
+::: {.fallback}
+At $n=8$: list moves $28$, deque $0$, linked list $0$ with $8$ node allocations. At $n=64$: list $2016$, the other two $0$; the linked queue allocates $64$ nodes.
+:::
+::::
+
+**Reading the figure.** The list bar grows quadratically because each `pop(0)` shifts every remaining reference one slot left; the doubled $n$ quadruples the moves. The deque and linked bars stay at zero because neither copies a stored value: the deque advances a block index, and the linked queue rewrites a head pointer. The allocation count is the price the linked queue pays instead, one node per enqueue.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the default and step to $n=8$. | List moves $28$; deque and linked move $0$; linked allocations $8$. | $\sum_{k=1}^{8}(8-k)=28$, while the other two only change indices or pointers. |
+| Step to $n=64$. | List moves $2016$; the ratio to $n=32$ is about $4$. | $64\cdot63/2=2016$; doubling $n$ doubles both factors. |
+| Select *collections.deque*. | Moves $0$ at every $n$; operation count $2n$. | The block-based ring buffer never shifts stored references. |
+:::
+
 ## Protocol surface {#protocols}
 
 ::: {.definition #def-container-protocol title="Sequence and container protocols"}
 A class supports the **sized** protocol by defining `__len__`, the **iterable** protocol by defining `__iter__`, and the **container** protocol by defining `__contains__`. Indexing uses `__getitem__`; assignment uses `__setitem__`; deletion uses `__delitem__`. A class that defines `__len__` and `__getitem__` also gets iteration and membership from Python's fallbacks, but those fallbacks scan by index and can be $O(n)$ even when a direct `__contains__` would be $O(1)$.
 :::
 
+::: {.definition #def-iterator-protocol title="Iterator protocol"}
+An **iterable** defines `__iter__`, which returns an **iterator**. An iterator defines `__next__`, which returns the next value or raises `StopIteration`; it also returns itself from `__iter__`, so it can be used in a `for` loop. A `for` loop calls `iter` once and `next` repeatedly, and treats `StopIteration` as normal termination.
+:::
+
 ::: {.definition #def-node-class title="Node class invariant"}
 A `Node` has `value` and `next` attributes; `next` is either another `Node` or `None`. A singly linked list is a chain of nodes from `head` to `None`. With a tail reference, `tail.next is None` and `tail` is the last node (or `None` for an empty list). With `__slots__ = ("value", "next")`, instances have no `__dict__`, so each node stores exactly the two references plus the object header.
+:::
+
+Iteration is a state machine with one cursor, not a copy of the values. [](#fig-iterator) runs the protocol call by call on a five-node list and shows the cursor and the values yielded so far.
+
+:::: {.diagram #fig-iterator module="dsa/linear-structures/linpy-iterator" title="Iterating a linked list through the iterator protocol" height="560"}
+The chain shows one cell per node. The blue cell is the iterator's cursor, green cells have already been yielded, and the call line names `iter(obj)` or `next(it)`. The readouts count calls, the cursor's index and the values yielded. The initial list is `3, 1, 4, 1, 5`, before the first call.
+
+::: {.fallback}
+Five nodes: `iter(obj)` succeeds, five `next` calls return $3,1,4,1,5$, and the sixth `next` raises `StopIteration`. One node: one value then `StopIteration`. Empty: the first `next` raises `StopIteration`.
+:::
+::::
+
+**Reading the figure.** The cursor is the only mutable state of the iterator: `iter(obj)` places it at the head without reading a value, and each `next` reads the current node and follows its `next` link. The yielded row grows while the chain does not change. At the final call the cursor is `None` and `next` raises, which is why a `for` loop needs no length check; `__len__` is used by `len`, not by iteration.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the five-node preset and step to the end. | Seven frames: one `iter`, five values, one `StopIteration`; yielded row $3,1,4,1,5$. | Each node is visited once and the cursor moves by one link per call. |
+| Select *1 node*. | `iter`, one value $7$, `StopIteration`; cursor `None` at the end. | The last node's `next` is `None`, so the second `next` raises. |
+| Select *empty*. | `iter` succeeds; the first `next` raises; zero values. | An empty chain has no node to read, but it is still iterable. |
+:::
+
+::: {.proposition #prop-iteration title="Iteration cost and state"}
+Iterating a `SinglyLinkedList` or `LinkedQueue` of $n$ nodes performs exactly $n$ node visits and uses $O(1)$ extra space for the current node. A `list` iterator reads $n$ contiguous references; a `deque` iterator walks blocks. A sequence-protocol fallback that calls `__getitem__(0), __getitem__(1), \dots` costs $\Theta(n)$ for an array-backed container but $\Theta(n^2)$ for a linked one, because each indexed access restarts at the head.
+
+::: {.proof title="Proof"}
+The generator in `__iter__` starts at `_head` and follows one `next` link per yield, so it visits each node once and keeps only the current node and the generator frame. The fallback repeatedly calls `__getitem__`, which for the linked list walks from the head to index $i$, costing $i+1$ link steps; summing over $i=0,\dots,n-1$ gives $n(n+1)/2$ steps. Defining `__iter__` removes that factor. [](#fig-iterator) shows the one-link-per-call cursor.
+:::
+:::
+
+## Node layout {#layout}
+
+`__slots__` is the difference between two references and two references plus a dictionary. [](#fig-slots) draws a pointer-word model of both layouts; the constants are a model, not a measurement of CPython's allocator.
+
+:::: {.diagram #fig-slots module="dsa/linear-structures/linpy-slots" title="Node layout model: __slots__ against a per-instance __dict__" height="520"}
+The left box is the object header, green boxes are inline slot words, and the dashed amber box is a separate dictionary object reached by a pointer. The selector switches the layout and the slider changes the number of stored fields; the readouts give the model's word count. The initial layout is `__slots__` with two fields: header $2$ plus $2$ slot words, total $4$.
+
+::: {.fallback}
+Two fields: `__slots__` costs $2+2=4$ words; a dict-backed node costs $2+1+4+2\cdot2=11$ words. Four fields: $2+4=6$ against $2+1+4+8=15$. One field: $3$ against $9$.
+:::
+::::
+
+**Reading the figure.** With `__slots__`, each field is one word inside the object and there is no dictionary. Without it, the object stores one pointer to a `__dict__` object, and that object adds a fixed part plus one key/value entry per attribute. The model's per-field bar therefore doubles for the dict layout, and the fixed gap between the two layouts is the dictionary object itself. The count is a pointer-word model: it ignores allocator rounding and object alignment, which is why no byte figure is claimed.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep two fields and switch to *no __slots__*. | Words jump from $4$ to $11$; the diagram grows a dashed dict object. | The object gains a dict pointer and a dictionary object with two entries. |
+| Raise the field slider to $4$. | `__slots__` gives $6$ words; the dict layout gives $15$. | Slots add one word per field; the dict adds two words per entry. |
+| Lower the slider to $1$. | `__slots__` gives $3$ words; the dict layout gives $9$. | The header and the fixed dictionary part do not shrink. |
+:::
+
+::: {.proposition #proposition-memory title="Memory trade-off"}
+A Python list stores an array of references with capacity slack; a linked node stores a value reference and a next reference plus the object header. For small integers and many nodes, the linked representation usually consumes more memory per element, while the array has better locality. `collections.deque` stores blocks of references and is the practical compromise: $O(1)$ at both ends, block-wise locality, and no per-element node object. [](#fig-slots) isolates the part of that difference caused by `__slots__`.
 :::
 
 `__repr__` should be bounded: a cyclic list must not make `repr` recurse forever. The implementation prints at most a fixed number of nodes and then an ellipsis. `__slots__` is inherited: a subclass that needs extra attributes must declare its own `__slots__`, otherwise it silently regains a `__dict__`.
@@ -30,15 +108,13 @@ $$
 elements in total. A `collections.deque` performs no element moves at either end; a linked queue with head and tail pointers performs no element moves either, but allocates one node per enqueue.
 
 ::: {.proof title="Proof by summation"}
-The first `pop(0)` removes index $0$ and shifts the remaining $n-1$ references one position left. The second shifts $n-2$, and the $k$-th shifts $n-k$. After $n$ pops the total is $\sum_{k=1}^{n}(n-k)=n(n-1)/2$. A deque is a block-based ring buffer: popping the front advances an index and may release a block, without moving the stored elements. A linked queue removes the head node and updates one pointer; no value is copied.
+The first `pop(0)` removes index $0$ and shifts the remaining $n-1$ references one position left. The second shifts $n-2$, and the $k$-th shifts $n-k$. After $n$ pops the total is $\sum_{k=1}^{n}(n-k)=n(n-1)/2$. A deque is a block-based ring buffer: popping the front advances an index and may release a block, without moving the stored elements. A linked queue removes the head node and updates one pointer; no value is copied. [](#fig-moves) plots the summed count against the other two implementations.
 :::
 :::
 
 For $n=8$ the list moves $28$ elements; for $n=64$ it moves $2016$; for $n=1024$ it moves $523{,}776$. The count is quadratic, so a BFS that uses `pop(0)` on a list scales quadratically in the number of vertices even though the graph traversal itself is linear.
 
-::: {.proposition #proposition-memory title="Memory trade-off"}
-A Python list stores an array of references with capacity slack; a linked node stores a value reference and a next reference plus the object header. For small integers and many nodes, the linked representation usually consumes more memory per element, while the array has better locality. `collections.deque` stores blocks of references and is the practical compromise: $O(1)$ at both ends, block-wise locality, and no per-element node object.
-:::
+## Circular queue {#circular}
 
 ::: {.theorem #thm-circular-python title="Circular queue representation"}
 With `head`, `size` and capacity $c$, the logical queue is the sequence
@@ -48,18 +124,28 @@ $$
 Enqueue writes at index $(\texttt{head}+\texttt{size})\bmod c$ and increments `size`; dequeue reads index `head`, clears it, advances `head` modulo $c$ and decrements `size`.
 
 ::: {.proof title="Proof by the representation invariant"}
-The invariant is that the displayed sequence is the queue from front to back, that `size` is its length, and that every other cell is `None`. Initially `size = 0` and the sequence is empty. Enqueue appends at the first position after the last live item, which is exactly $(\texttt{head}+\texttt{size})\bmod c$, and increments the length; no live cell moves. Dequeue removes the first item, so the remaining items keep their relative order and the new front is the old second item at $(\texttt{head}+1)\bmod c$. Clearing the old cell preserves the “other cells are None” clause. `size` distinguishes a full buffer from an empty one even when `head` coincides with the next write index.
+The invariant is that the displayed sequence is the queue from front to back, that `size` is its length, and that every other cell is `None`. Initially `size = 0` and the sequence is empty. Enqueue appends at the first position after the last live item, which is exactly $(\texttt{head}+\texttt{size})\bmod c$, and increments the length; no live cell moves. Dequeue removes the first item, so the remaining items keep their relative order and the new front is the old second item at $(\texttt{head}+1)\bmod c$. Clearing the old cell preserves the “other cells are None” clause. `size` distinguishes a full buffer from an empty one even when `head` coincides with the next write index. [](#fig-ring) shows the wraparound after two dequeues.
 :::
 :::
 
-The same invariant explains why a circular queue can be faster than a linked queue despite the same asymptotic bound: enqueue and dequeue write one cell and update two integers, with no allocation. The trade-off is a fixed capacity and the need to handle overflow explicitly; a growable deque combines both by allocating additional blocks.
+A fixed ring buffer writes one cell per operation and moves no stored elements, but it must handle overflow explicitly. [](#fig-ring) traces enqueues and dequeues across the wrap point and shows the index arithmetic.
 
-::: {.proposition #prop-iteration title="Iteration cost and state"}
-Iterating a `SinglyLinkedList` or `LinkedQueue` of $n$ nodes performs exactly $n$ node visits and uses $O(1)$ extra space for the current node. A `list` iterator reads $n$ contiguous references; a `deque` iterator walks blocks. A sequence-protocol fallback that calls `__getitem__(0), __getitem__(1), \dots` costs $\Theta(n)$ for an array-backed container but $\Theta(n^2)$ for a linked one, because each indexed access restarts at the head.
+:::: {.diagram #fig-ring module="dsa/linear-structures/linpy-ring" title="Circular queue: head, size and wraparound in a fixed buffer" height="580"}
+Cells are shown in buffer-index order, with the head marked by a blue top border; occupied cells hold values and empty cells show a dash. The logical queue beneath reads from the front at `head` for `size` steps modulo the capacity. The initial capacity is $5$ with the sequence enqueue $1..5$, dequeue twice, enqueue $6,7$.
 
-::: {.proof title="Proof"}
-The generator in `__iter__` starts at `_head` and follows one `next` link per yield, so it visits each node once and keeps only the current node and the generator frame. The fallback repeatedly calls `__getitem__`, which for the linked list walks from the head to index $i$, costing $i+1$ link steps; summing over $i=0,\dots,n-1$ gives $n(n+1)/2$ steps. Defining `__iter__` removes that factor.
+::: {.fallback}
+After enqueue $1..5$, dequeue twice, enqueue $6,7$ in capacity $5$: head $2$, size $5$, buffer $[6,7,3,4,5]$, logical order $3,4,5,6,7$. A sixth enqueue into a full capacity-$5$ buffer raises `OverflowError`; a dequeue at size $0$ raises `IndexError`.
 :::
+::::
+
+**Reading the figure.** The head arrow and size are enough to reconstruct the queue: the live cells are `head`, `head+1`, ..., `head+size-1`, each reduced modulo the capacity. Writing $6$ at `(2+3) mod 5 = 0` and $7$ at `(2+4) mod 5 = 1` reuses the cells freed by the two dequeues, so the buffer wraps without moving $3,4,5$. A full buffer has `size = capacity`; an empty one has `size = 0`, which distinguishes the states even when the head indices coincide.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the *wrap* preset and step to the end. | Head $2$, size $5$, buffer $[6,7,3,4,5]$, order $3,4,5,6,7$. | Two dequeues free cells $0,1$; the enqueues write there modulo $5$. |
+| Select *overflow*. | Sixth enqueue reports `OverflowError`; buffer and size unchanged. | `size = capacity` is checked before the write. |
+| Select *underflow*. | First dequeue reports `IndexError`; size stays $0$. | An empty buffer has no value to read. |
 :::
 
 ## Worked example {#example}
@@ -71,15 +157,7 @@ A queue workload enqueues $8$ items and then dequeues all of them.
 - linked queue: moves $0$, eight node allocations.
 - inserting at index $0$ of a list of length $8$ moves $8$ elements; inserting at index $8$ moves $0$.
 
-The same workload with $n=64$ gives $2016$ list moves, confirming the $n(n-1)/2$ formula rather than a constant factor.
-
-:::: {.diagram #fig-moves module="dsa/linear-structures/move-counters" title="Element moves for a FIFO workload as n doubles" height="520"}
-The bars compare `list.pop(0)`, `collections.deque` and a linked queue at $n=4,8,16,32,64$. The selected implementation is highlighted and the readout gives its exact count; the other bars remain visible for scale.
-
-::: {.fallback}
-At $n=32$: list moves $32\cdot31/2=496$, deque $0$, linked list $0$. At $n=64$: list $2016$, the other two $0$.
-:::
-::::
+The same workload with $n=64$ gives $2016$ list moves, confirming the $n(n-1)/2$ formula rather than a constant factor. [](#fig-moves) shows both sizes.
 
 ## Implementation {#implementation}
 
@@ -392,7 +470,7 @@ assert len(dq) == 8
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Using `list.pop(0)` in a loop.** The move count is quadratic, not linear. A BFS on a graph with $10^5$ vertices can perform about $5\cdot10^9$ reference moves. Use `collections.deque`.
+**Using `list.pop(0)` in a loop.** The move count is quadratic, not linear. A BFS on a graph with $10^5$ vertices can perform about $5\cdot10^9$ reference moves. Use `collections.deque`; [](#fig-moves) makes the gap visible at $n=64$.
 :::
 
 ::: {.pitfall}
@@ -400,11 +478,11 @@ assert len(dq) == 8
 :::
 
 ::: {.pitfall}
-**Unbounded `__repr__` on a cycle.** A linked list whose tail points back into the list makes a naive `repr` follow pointers forever. Bound the number of printed nodes and detect a repeated `id`, as the implementation does.
+**Unbounded `__repr__` on a cycle.** A linked list whose tail points back into the list makes a naive `repr` follow pointers forever. Bound the number of printed nodes and detect a repeated `id`, as the implementation does. The same bound keeps a cyclic structure printable at all.
 :::
 
 ::: {.pitfall}
-**`__slots__` inherited incorrectly.** A subclass without its own `__slots__` gets a `__dict__` again, so the memory saving disappears and attributes can be added silently. Declare `__slots__ = ()` in every subclass that adds no fields.
+**`__slots__` inherited incorrectly.** A subclass without its own `__slots__` gets a `__dict__` again, so the memory saving disappears and attributes can be added silently. Declare `__slots__ = ()` in every subclass that adds no fields. [](#fig-slots) shows the dictionary object that reappears.
 :::
 
 ::: {.pitfall}
@@ -434,7 +512,7 @@ Python falls back to the sequence iteration protocol: it calls `obj[0]`, `obj[1]
 **Problem 4 — Memory.** Why is a `collections.deque` usually preferable to a linked list for a queue, beyond the operation counts?
 
 ::: {.solution title="Solution"}
-A deque stores references in blocks with no per-element node object and no per-node allocator metadata, giving better memory density and locality; iteration walks blocks rather than following a pointer per element. A linked list allocates one object per element, which costs the object header plus the link and scatters nodes in memory.
+A deque stores references in blocks with no per-element node object and no per-node allocator metadata, giving better memory density and locality; iteration walks blocks rather than following a pointer per element. A linked list allocates one object per element, which costs the object header plus the link and scatters nodes in memory. [](#fig-slots) isolates the per-node cost of the two layouts.
 :::
 
 ## Quick revision {#quick-revision}

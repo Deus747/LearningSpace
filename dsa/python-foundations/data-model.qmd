@@ -8,6 +8,26 @@ toc-depth: 2
 
 Python programs manipulate objects through names. A name is not a box that contains a value; it is an entry in a table that maps the name to an object identifier, and several names may map to the same identifier. This distinction determines what assignment, mutation, copying and equality mean, and it explains the failures that recur in hand-written data structures. The page builds an explicit state machine for names and objects, proves the aliasing and copy-depth results from that machine, and records the hash consistency condition that makes dictionaries and sets correct. Familiarity with Python syntax and with the distinction between a function call and a definition is assumed; the call stack itself is developed in [Control Flow, Functions and Scope](control-flow-and-functions.qmd).
 
+The graph in [](#fig-reference) makes the model concrete: names on the left, objects on the right, and every arrow a stored identifier. Running the four statements one at a time shows a binding, a second binding to the same object, a mutation visible through both names, and a final state with one list reachable from two names.
+
+:::: {.diagram #fig-reference module="dsa/python-foundations/reference-graph" title="Name table, heap and reference edges for preset statement sequences" height="680"}
+Names are blue circles labelled `name`; list objects are amber squares and immutable objects are grey diamonds; arrows are stored identifiers, labelled `binds` from a name and `[i]` from a container. The initial frame has an empty name table and an empty heap; the default preset opens at its final state so the graph is populated.
+
+::: {.fallback}
+Default sequence, final state: one list object with value `[9, 2, 3]`; names `a` and `b` both bind to it; `a is b` is true and `a == b` is true. After the rebinding preset, `a` and `b` refer to different list objects and `a is b` is false.
+:::
+::::
+
+Reading the figure, the left column is the name table $N$ and the right column is the heap $H$. Two names with an edge to the same square are two entries of $N$ with the same identifier; the list payload is the ordered sequence of arrows leaving the square, which is exactly the identifier sequence in [](#def-state). The alias readout counts groups of names that share an identifier, so it is the quantity in [](#def-alias). No arrow is an address: the identifiers `#2`, `#3` are labels for objects in this run, not memory locations.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the preset `Aliasing through assignment` and press Next four times | Step 4 shows `a` and `b` on one list `[9, 2, 3]`; the alias groups readout is `1` | `b = a` copies an identifier, `append` and `b[0] = 9` change the shared payload |
+| Switch to `Rebinding breaks an alias` and press Next four times | The `is` cell reads `False` and the `==` cell reads `False`; the alias readout is `0` | `a = [4]` replaces one name-table entry and leaves the old list reachable through `b` |
+| With the aliasing preset, press Reset | The graph shows an empty name table and heap, the step counter `0 / 4`, and both comparisons as `—` | Before the first statement no object exists, so there is nothing to compare |
+:::
+
 ## The state machine {#state-machine}
 
 Fix a program at one point between statements. Its state is a pair $(N,H)$: a finite partial map $N$ from names to object identifiers and a finite map $H$ from identifiers to objects. Reference edges are the sequences of identifiers stored inside container objects. Identifiers are abstract; they are not addresses, and two runs need not assign the same identifiers.
@@ -22,6 +42,26 @@ The evaluation of an expression returns an object identifier. Evaluating a liter
 For names $a$ and $b$, the expression `a is b` is true exactly when $N[a]=N[b]$. The expression `a == b` invokes the left operand's `__eq__` method (with the right operand as argument); if the method returns `NotImplemented`, Python tries the reflected method, and if neither is defined the default `object.__eq__` compares identity. Equality is therefore a program-defined relation, not a synonym for identity.
 :::
 
+Two equal values can be one object or two, and equality alone does not decide which. [](#fig-identity) compares four pairs on the three questions that matter for containers: identity, equality, and hash agreement. The selected row names the pair; the note explains which relation holds and why.
+
+:::: {.diagram #fig-identity module="dsa/python-foundations/data-model-panels" view="identity" title="Identity, equality and hash for four pairs of objects" height="480"}
+Rows are object pairs; the `is` column is identity, `==` is value equality, and `hash` states whether the two values must agree in a hash table. Green ticks mark true or consistent, grey crosses mark false; the selected row is highlighted with a left border and the note below the table explains it. The initial selection is the shared list, where `is` and `==` are both true.
+
+::: {.fallback}
+The shared list gives `is = True`, `== = True`. Two equal lists give `is = False`, `== = True` and are unhashable. Two `Key(7)` objects give `is = False`, `== = True`, `hash 7 = hash 7`. `Key(7)` and `Key(8)` give `is = False`, `== = False`, `hash 7 ≠ hash 8`.
+:::
+::::
+
+In the figure, the shared-list row has one object identity on both sides, so both `is` and `==` are true. The distinct-lists row has two identities and one value, which is why `is` is false while `==` is true; the hash cell records that lists cannot be keys at all. The two `Key(7)` rows show the contract from [](#thm-eq-hash) in its intended form: equal keys produce equal hashes, and unequal keys are free to differ.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Select `one list, two names` | `is` is `True`, `==` is `True`, hash cell reads `same hash (list is unhashable)` | One list object is bound to both names, as in the first preset of [](#fig-reference) |
+| Select `two equal lists` | `is` is `False`, `==` is `True` | Two separate list objects compare element by element |
+| Select `two equal keys`, then `two different keys` | First row `is False`, `== True`, `hash 7 = hash 7`; second row `is False`, `== False`, `hash 7 ≠ hash 8` | Equality is value-based; hash agreement is required only for equal keys |
+:::
+
 ::: {.definition #def-mutable title="Mutability"}
 An object is **mutable** if its payload can change while its identifier stays fixed. Lists, dictionaries and sets are mutable. Integers, strings, tuples and frozensets are immutable: an operation that appears to change one produces a new object and rebinds a name. A tuple is immutable as a container, but its payload may contain identifiers of mutable objects, so the contents reachable through the tuple can still change.
 :::
@@ -30,7 +70,7 @@ An object is **mutable** if its payload can change while its identifier stays fi
 Let $N$ map $a$ and $b$ to the same object identifier $i$, and let the statement `a = e` evaluate to a fresh identifier $j\neq i$. After the statement, $N[a]=j$ and $N[b]=i$. No object in $H$ changes, so every observation through $b$ is unchanged.
 
 ::: {.proof}
-The assignment rule replaces one entry of $N$; it does not write to $H$. The payload of the object at $i$ is therefore identical before and after, and $b$ still denotes $i$. This is why rebinding and mutation must be distinguished in every trace: `a = [3]` detaches the name, while `a.append(3)` changes the shared object.
+The assignment rule replaces one entry of $N$; it does not write to $H$. The payload of the object at $i$ is therefore identical before and after, and $b$ still denotes $i$. This is why rebinding and mutation must be distinguished in every trace: `a = [3]` detaches the name, while `a.append(3)` changes the shared object. The `Aliasing` and `Rebinding` presets of [](#fig-reference) end in exactly the two states described here.
 :::
 :::
 
@@ -47,7 +87,7 @@ a==b \quad\Longrightarrow\quad \operatorname{hash}(a)=\operatorname{hash}(b).
 $$
 
 ::: {.proof}
-The chained lookup algorithm computes $h(b)$ and examines only the bucket $h(b)$. The entry for $a$ is in the bucket $h(a)$. If the two hashes differ, that bucket is never examined, so the algorithm returns "absent" although an equal key is present. The contrapositive is the requirement: a correct table cannot have equal keys in different buckets. Open addressing starts its probe sequence at $h(b)$ rather than at $h(a)$, so the same requirement is necessary for a uniform guarantee; unequal keys may still collide.
+The chained lookup algorithm computes $h(b)$ and examines only the bucket $h(b)$. The entry for $a$ is in the bucket $h(a)$. If the two hashes differ, that bucket is never examined, so the algorithm returns "absent" although an equal key is present; [](#fig-keybuckets) draws the stored bucket and the independently chosen lookup bucket. The contrapositive is the requirement: a correct table cannot have equal keys in different buckets. Open addressing starts its probe sequence at $h(b)$ rather than at $h(a)$, so the same requirement is necessary for a uniform guarantee; unequal keys may still collide.
 :::
 :::
 
@@ -76,7 +116,7 @@ Two names **alias** when they denote the same object identifier. A name aliases 
 Let $N[a]=N[b]=i$, where $H[i]$ is mutable. If an operation changes the payload of $H[i]$, then every observation of $a$ and of $b$ that reads that payload observes the change. In particular, a function that mutates its argument mutates the caller's object when the caller passes an alias.
 
 ::: {.proof}
-By [](#def-alias), both names resolve to the same identifier $i$. Evaluation of `a` and `b` returns $i$ in both cases, and every payload read follows $H[i]$. The mutation rule changes $H[i]$ and leaves $N$ unchanged, so the next read through either name sees the new payload. No copy is made at the call boundary: argument passing binds the callee's parameter name to the caller's identifier, which is the same alias relation.
+By [](#def-alias), both names resolve to the same identifier $i$. Evaluation of `a` and `b` returns $i$ in both cases, and every payload read follows $H[i]$. The mutation rule changes $H[i]$ and leaves $N$ unchanged, so the next read through either name sees the new payload; [](#fig-reference) shows the two bindings converging on one object. No copy is made at the call boundary: argument passing binds the callee's parameter name to the caller's identifier, which is the same alias relation.
 :::
 :::
 
@@ -92,8 +132,28 @@ A **shallow copy** of a container $o$ allocates a new container $o'$ of the same
 Let $o$ be a container with a child $c$ that is itself a container. A shallow copy $o'$ satisfies: the outer containers differ ($o'\neq o$), but the child identifiers are equal, so a mutation of $c$ through $o'$ is visible through $o$. A deep copy $o''$ has a distinct child $c''$ with $c''\neq c$, so a mutation of $c''$ through $o''$ is not visible through $o$. For an acyclic object graph, the deep copy is finite and preserves the graph shape.
 
 ::: {.proof}
-The shallow-copy rule copies only the top-level payload, which contains the identifier of $c$; hence the child reference is shared. The deep-copy rule recurses on every child container and allocates a fresh identifier at each visit, so the child of $o''$ is a new object. For acyclicity, the recursion visits each object once and terminates; the memo table that handles repeated references preserves sharing in the copy without creating a cycle.
+The shallow-copy rule copies only the top-level payload, which contains the identifier of $c$; hence the child reference is shared. In [](#fig-deepcopy) the two arrows from the copied outer box land on the same hatched child boxes, which is that shared identifier. The deep-copy rule recurses on every child container and allocates a fresh identifier at each visit, so the child of $o''$ is a new object. For acyclicity, the recursion visits each object once and terminates; the memo table that handles repeated references preserves sharing in the copy without creating a cycle.
 :::
+:::
+
+A shallow copy and a deep copy differ exactly in which child objects they reuse. [](#fig-deepcopy) draws the original and the copy for the nested list `[[1], [2]]`; the copy type is selectable and the mutation button changes a child of the original, so the sharing becomes visible.
+
+:::: {.diagram #fig-deepcopy module="dsa/python-foundations/data-model-panels" view="copy" title="Shallow and deep copy of a nested list, before and after a child mutation" height="560"}
+Two columns show the original outer list and the copy produced by the selected operation; child boxes sit under their parent. Amber boxes are the original's children, green boxes are independent children of a deep copy, and hatched boxes labelled `shared ↺` are the same child object reached from both columns. The initial state is a shallow copy before mutation, with two shared children.
+
+::: {.fallback}
+Shallow copy: two shared child objects; after appending `9` to the original's first child, both original and copy show `[1, 9]`. Deep copy: zero shared children; after the same mutation the copy still shows `[1]`.
+:::
+::::
+
+Reading the figure, the shallow copy's outer box is new but both arrows from it land on the same two child boxes as the original; those boxes are hatched and counted in the shared-children readout. The deep copy allocates two green child boxes, so the mutation is confined to the original column. The readout after mutation is the observable that [](#thm-copy-depth) predicts: two shared child objects for shallow, zero for deep.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `shallow copy` and press the mutation button | Original child becomes `[1, 9]`; copy child also becomes `[1, 9]`; shared children reads `2` | `copy.copy` copied the top-level payload only, so both outer lists hold the same child identifiers |
+| Select `deep copy`, then press the mutation button | Original child shows `[1, 9]`; copy child stays `[1]`; shared children reads `0` | `copy.deepcopy` allocated fresh child lists, so no payload is shared |
+| Switch back to `shallow copy` without mutating | Copy child reads `[1]`; shared children reads `2` | Sharing is present from the moment of copying; mutation only makes it observable |
 :::
 
 Slicing a list, `list(x)`, `dict(x)`, `set(x)` and `copy.copy(x)` are shallow. `copy.deepcopy(x)` is deep. For a list of integers the distinction is invisible because the elements are immutable; for a list of lists, a list of dictionaries or a graph represented by nested containers, it is the difference between an independent structure and a structure with shared interior nodes.
@@ -104,8 +164,28 @@ Slicing a list, `list(x)`, `dict(x)`, `set(x)` and `copy.copy(x)` are shallow. `
 The expression in a default argument is evaluated when the `def` statement executes, and the resulting object identifier is stored in the function object. A call that omits the argument binds the parameter to that same identifier on every call. Consequently a mutable default is shared across calls.
 
 ::: {.proof}
-The `def` statement evaluates each default expression in the enclosing scope and constructs a function object whose defaults tuple contains the resulting identifiers. A call binds parameters left to right: supplied arguments use their identifiers, omitted arguments use the stored defaults. Since the stored identifier is reused, mutations of a mutable default are visible to later calls. The fix is to use an immutable sentinel such as `None` and allocate a fresh container inside the body when the argument is the sentinel.
+The `def` statement evaluates each default expression in the enclosing scope and constructs a function object whose defaults tuple contains the resulting identifiers. A call binds parameters left to right: supplied arguments use their identifiers, omitted arguments use the stored defaults. Since the stored identifier is reused, mutations of a mutable default are visible to later calls; [](#fig-defaults) draws that single stored object as the red defaults box. The fix is to use an immutable sentinel such as `None` and allocate a fresh container inside the body when the argument is the sentinel.
 :::
+:::
+
+The default object is created once, so its identity is the whole story. [](#fig-defaults) runs three calls of `append_bad` and then switches to the sentinel version, drawing the function's defaults object beside the three results.
+
+:::: {.diagram #fig-defaults module="dsa/python-foundations/data-model-panels" view="defaults" title="One default list across three calls, and the None-sentinel fix" height="480"}
+The left panel lists the three calls and their returned lists; the right panel is the function's defaults object, drawn as a single red box when it is the mutable list and as a grey `None` box with a fresh-list note under the fix. The initial state is the unchecked (shared) version after all three calls; the checkbox switches to the sentinel version.
+
+::: {.fallback}
+Unfixed: one default object; call results are `[1]`, `[1, 2]`, `[1, 2, 3]`; the third result is `[1, 2, 3]`. Fixed: three default objects, results `[1]`, `[2]`, `[3]`; the third result is `[3]`.
+:::
+::::
+
+In the figure, the red defaults box is one object, and every call's result is a view of that same list at a different time. The call labels are `call 1(1)`, `call 2(2)`, `call 3(3)`; the value shown beside each is the alias of the single default, not a fresh container. Ticking the fix changes the defaults object to `None` and gives each call a new list, so the third result is `[3]` rather than `[1, 2, 3]`.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave the fix unchecked | Default objects reads `1`; call 3 result is `[1, 2, 3]` | The `def` statement created one list and every omitted argument binds it |
+| Tick `Use the None sentinel fix` | Default objects reads `3`; call 3 result is `[3]`; each call is marked `new list` | The body allocates a list when the parameter is `None` |
+| Untick the fix | Call 1 result returns to `[1]` and call 3 to `[1, 2, 3]` | The shared default was never reset; the three calls are replayed in the model |
 :::
 
 This is an aliasing result, not a scoping accident: the default object is created once and every call aliases it. The same rule explains why `functools.partial` binds argument values at construction time and why a loop variable captured by a closure is late-bound while a default argument is early-bound. Closures and the call stack are treated in [Control Flow, Functions and Scope](control-flow-and-functions.qmd).
@@ -118,17 +198,49 @@ An object is **hashable** if `hash(x)` returns an integer that is constant for t
 
 The contract has three practical consequences. First, a dictionary key must not change in a way that changes its hash; mutating a list used as a key is impossible because lists are unhashable, but mutating a custom object is possible and silently corrupts the table. Second, `__eq__` must be stable and must agree with `__hash__`; a class that compares by value and hashes by identity violates [](#thm-eq-hash). Third, equal objects must be interchangeable as keys: if `a == b`, then inserting with `a` and looking up with `b` must find the entry, which is exactly the condition proved above.
 
-:::: {.diagram #fig-reference module="dsa/python-foundations/reference-graph" title="Name table, heap and reference edges for preset statement sequences" height="680"}
-The figure runs a preset sequence one statement at a time. Names are drawn in the left column, objects in the right column; an arrow from a name is a binding, and an arrow from a container is an element reference. The alias readout counts groups of names that share an object. The default sequence is `a = [1, 2]; b = a; a.append(3); b[0] = 9`.
+The requirement is easiest to see as two buckets. [](#fig-keybuckets) stores one key and looks up an equal key under a correct and an incorrect hash; the toggle chooses which hash the table uses.
+
+:::: {.diagram #fig-keybuckets module="dsa/python-foundations/data-model-panels" view="keyhash" title="An equal key is found only when it hashes to the stored bucket" height="440"}
+Eight buckets are drawn as a row of boxes. The box holding the stored key `"Ada"` is outlined in purple and tagged `stored`; the box where the lookup `"ada"` starts is outlined in blue and tagged `lookup starts here`. The initial state hashes the case-folded key, so both tags are on bucket 7 and the verdict is `found`; unticking the option hashes the raw text, moving the lookup to bucket 7 while the stored key sits in bucket 0.
 
 ::: {.fallback}
-Default sequence, final state: one list object with value `[9, 2, 3]`; names `a` and `b` both bind to it; `a is b` is true and `a == b` is true. The heap also retains the integer objects created by the literals, but no other list is reachable. After the rebinding preset, `a` and `b` refer to different list objects and `a is b` is false.
+Consistent hash: stored bucket `7`, lookup bucket `7`, verdict `found`. Raw hash: stored bucket `0`, lookup bucket `7`, verdict `not found`.
 :::
 ::::
+
+Reading the figure, the stored key is in the purple box; the blue outline is the only bucket the lookup examines. When the outlines coincide, the entry is compared and found; when they differ, the stored bucket is never visited, which is the failure in the proof of [](#thm-eq-hash). The bucket numbers are produced by the toy hash `(31·h + c) mod 17 mod 8`, not by CPython's string hash, so the values illustrate the mechanism rather than any particular interpreter's output.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `Hash the equality key (casefold)` ticked | Stored bucket `7`, lookup bucket `7`, verdict `found` | `"Ada".casefold()` and `"ada".casefold()` are the same string, so the hashes agree |
+| Untick the option | Stored bucket `0`, lookup bucket `7`, verdict `not found` | Raw `"Ada"` and `"ada"` hash differently although the keys compare equal |
+| Tick it again | The lookup outline returns to bucket `7` and the verdict returns to `found` | Restoring the consistent hash restores the lookup path; no entry moved |
+:::
 
 ## CPython implementation facts {#cpython-facts}
 
 CPython manages object lifetime with reference counting plus a cyclic garbage collector. Each object carries a count of the references to it; when the count reaches zero the object is deallocated immediately. A group of objects that reference one another can keep every count positive after the external references disappear, so the collector periodically detects unreachable cycles and frees them. `sys.getrefcount(x)` reports the count plus the temporary reference held by the call itself, and `gc.collect()` forces a collection cycle.
+
+Reference counting is a lifetime rule, and the graph in [](#fig-refcount) steps it down to zero and then shows the case it cannot handle.
+
+:::: {.diagram #fig-refcount module="dsa/python-foundations/data-model-panels" view="refcount" title="Reference counts falling to zero, and an unreachable cycle" height="460"}
+Each live object is a box labelled with its `rc` count; an unreachable pair in a cycle is drawn with red borders and a `↺ cycle edge` tag. The figure opens at the cycle event, with two boxes and no arrow from a name; Reset returns to the empty heap and the stepper then advances through binding, aliasing, deletion, the cycle, and collection. The alive-objects readout counts boxes currently drawn.
+
+::: {.fallback}
+After `x = [1]` the count is `1`; after `y = x` it is `2`; after `del x` it is `1`; after `del y` the heap is empty and the object is freed. In the cycle, both objects keep `rc = 1` and both are alive until `gc.collect()` frees them.
+:::
+::::
+
+Reading the figure, the count rises and falls with the number of arrows into the box, and the box disappears at the step where the count reaches zero. The cycle step has two boxes with count `1` and no arrow from a name: the counts are internally satisfied but the pair is unreachable, which is why the reclamation readout changes from `reference counting` to `collector required`. The last frame returns the live-object count to zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Step to the event after `y = x` | The list box reads `rc = 2`; live objects reads `1` | Both names hold a reference to the same object |
+| Step to the event after `del y` | No boxes are drawn; live objects reads `0`; reclamation reads `freed` | The last reference is gone, so reference counting frees the object immediately |
+| Step to the cycle event, then one more | Two boxes read `rc = 1` and `↺ cycle edge`; then both disappear and live objects reads `0` | Reference counts do not detect an unreachable cycle; `gc.collect()` does |
+:::
 
 These are implementation facts, not language guarantees. The reference count observed at a particular point depends on temporaries, interpreter optimisations and the version; no assertion in this track depends on a count. Small integers and some strings are interned or cached by CPython, so two equal immutable values may or may not have the same identity; identity is tested only for objects whose creation is explicit. The portable statements are the state-machine results above: rebinding replaces a name-table entry, mutation changes a shared object, and copies allocate the objects their definitions require.
 

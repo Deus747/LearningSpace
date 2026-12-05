@@ -1,0 +1,14 @@
+.dsa-rec-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; }
+.dsa-rec-equation { font-family: monospace; font-size: 1rem; padding: 0.9rem 1rem; border: 1px solid var(--lab-border); border-radius: 8px; background: var(--lab-surface); overflow-wrap: anywhere; }
+.dsa-rec-plane { width: 100%; max-width: 640px; margin: 0 auto; }
+.dsa-rec-plane svg { width: 100%; height: auto; display: block; }
+.dsa-rec-plane-frame { fill: var(--lab-surface); stroke: var(--lab-border); }
+.dsa-rec-plane-region { fill: var(--lab-extra); opacity: 0.2; }
+.dsa-rec-plane-region.is-root { fill: var(--lab-active); opacity: 0.2; }
+.dsa-rec-plane-region.is-leaf { fill: var(--lab-extra); opacity: 0.2; }
+.dsa-rec-plane-line { stroke: var(--lab-muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.dsa-rec-plane-guide { stroke: var(--lab-candidate); stroke-width: 1; stroke-dasharray: 2 4; }
+.dsa-rec-plane-marker { fill: var(--lab-active); stroke: var(--lab-surface); stroke-width: 2; }
+.dsa-rec-plane-label { fill: var(--lab-fg); font-size: 12px; }
+.dsa-rec-plane-region-label { fill: var(--lab-fg); font-size: 12px; }
+.dsa-rec-plane-axis { fill: var(--lab-muted); font-size: 12px; }

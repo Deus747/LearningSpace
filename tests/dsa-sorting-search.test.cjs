@@ -114,3 +114,49 @@ test('integer input parsing is bounded and reports validation errors', () => {
   assert.equal(S.parseIntegers('1, 1000').error.length > 0, true);
   assert.equal(S.parseIntegers('1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17', {maxLength: 16}).error.length > 0, true);
 });
+
+test('update conventions replay: correct returns the bound, discard-mid is wrong, stall makes no progress', () => {
+  const a = [1, 3];
+  const correct = S.runVariant(a, 3, 'correct', 8);
+  assert.equal(correct.status, 'ok');
+  assert.equal(correct.index, 1);
+  assert.equal(correct.steps, 2);
+  const discard = S.runVariant(a, 3, 'discard-mid', 8);
+  assert.equal(discard.index, 0);
+  assert.equal(discard.status, 'wrong');
+  assert.equal(discard.target, 1);
+  const stall = S.runVariant(a, 3, 'stall', 8);
+  assert.equal(stall.status, 'no-progress');
+  assert.equal(stall.index, null);
+  assert.equal(stall.steps, 2);
+  const empty = S.runVariant([], 5, 'correct', 8);
+  assert.equal(empty.status, 'ok');
+  assert.equal(empty.steps, 0);
+});
+
+test('worst-case series equals floor(log2 n) + 1 and never exceeds it', () => {
+  const series = S.worstCaseSeries(64);
+  assert.equal(series.length, 64);
+  for (const row of series) {
+    assert.equal(row.comparisons, row.bound, 'n=' + row.n);
+    assert.ok(row.comparisons <= Math.floor(Math.log2(row.n)) + 1);
+  }
+  assert.equal(series[0].comparisons, 1);
+  assert.equal(series[15].comparisons, 5);
+  assert.equal(series[63].comparisons, 7);
+  assert.equal(S.worstCaseSeries(0).length, 1);
+});
+
+test('average-case series is exact and bounded by the worst case', () => {
+  const series = S.averageCaseSeries(32);
+  assert.equal(series.length, 32);
+  for (const row of series) {
+    assert.ok(row.average <= row.worst, 'n=' + row.n);
+    assert.ok(row.average >= 1);
+    assert.equal(row.worst, Math.floor(Math.log2(row.n)) + 1);
+  }
+  const n8 = series[7];
+  assert.equal(n8.average.toFixed(4), '3.3333');
+  assert.equal(series[15].average.toFixed(4), '4.1765');
+  assert.equal(series[0].average, 1);
+});

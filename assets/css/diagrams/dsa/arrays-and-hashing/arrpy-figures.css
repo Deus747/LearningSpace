@@ -1,0 +1,106 @@
+/* Layout for the arrays-and-hashing-in-python figures. */
+.arrpy-checks {
+  display: grid;
+  gap: 0.28rem;
+}
+.arrpy-check {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.4rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.76rem;
+}
+.arrpy-check.role-success {
+  border-color: var(--lab-success);
+}
+.arrpy-check.role-error {
+  border-color: var(--lab-error);
+  background: var(--lab-error-fill);
+}
+.arrpy-check-glyph {
+  font-weight: 700;
+}
+.arrpy-check-label {
+  font-variant-numeric: tabular-nums;
+}
+.arrpy-check-detail {
+  color: var(--lab-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.arrpy-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  max-height: 6.4rem;
+  overflow-y: auto;
+}
+.arrpy-op {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  padding: 0.14rem 0.36rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.arrpy-op small {
+  color: var(--lab-muted);
+  font-size: 0.62rem;
+}
+.arrpy-op.role-active {
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+}
+.arrpy-entry-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-height: 1.8rem;
+}
+.arrpy-entry {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1rem;
+  padding: 0.12rem 0.34rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+.arrpy-entry small {
+  color: var(--lab-muted);
+  font-size: 0.65rem;
+}
+.arrpy-entry.role-success {
+  border-color: var(--lab-success);
+}
+.arrpy-entry.role-error {
+  border-color: var(--lab-error);
+  background: var(--lab-error-fill);
+}
+.arrpy-empty {
+  color: var(--lab-muted);
+  font-size: 0.76rem;
+}
+@media (max-width: 520px) {
+  .arrpy-check {
+    grid-template-columns: 1.1rem minmax(0, 1fr);
+  }
+  .arrpy-check-detail {
+    grid-column: 2;
+    white-space: normal;
+  }
+}
+
+.dsa-arr-slot .arrpy-slot-value {
+  margin-left: 0.28rem;
+}

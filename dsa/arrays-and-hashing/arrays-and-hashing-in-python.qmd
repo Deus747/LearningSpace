@@ -8,6 +8,27 @@ toc-depth: 2
 
 This page implements the two structures of the section in Python: a dynamic array with capacity doubling and an open-addressing hash map with linear probing and tombstones. The implementations are study references, not replacements for `list` and `dict`; the last section states which built-in to use and why. The cost model is the one CPython documents for its containers: $O(1)$ average for a `dict` lookup and $O(1)$ amortised for `list.append`, with the worst cases stated separately. The doubling argument is proved here and developed further in [Amortised Analysis](../analysis/amortized-analysis.qmd); the hash analysis is in [Hash Tables](hash-tables.qmd).
 
+The invariant dashboard runs one seeded operation sequence on `DynamicArray` and checks four properties after every operation. [](#fig-invariants) shows the live prefix, the capacity, the move counter and the pass or fail state of each check; the same checks are the `check_invariants` method of the implementation.
+
+:::: {.diagram #fig-invariants module="dsa/arrays-and-hashing/arrpy-invariants" title="DynamicArray invariants after every seeded operation" height="600"}
+The default seed is 3 with 12 operations. Filled blue cells are live values; dashed grey cells are unused capacity. The right panel lists the four checks after the current operation: size within capacity, `values.length = size`, capacity is $4\cdot2^{resizes}$, and the move counter equals the accumulated copies and shifts. Green marks a passing check; the initial state is the empty array with capacity 4.
+
+::: {.fallback}
+Default result: 60 invariant checks across 15 frames, all passing; the final size is 8, capacity 16 and move counter 12.
+:::
+::::
+
+The dashboard separates the state from the contract. A growth frame shows the move counter jumping by the old size before the appended value is written, while the size check still holds because the new capacity doubles first. A pop frame leaves the capacity unchanged and adds no move. The passed counter is cumulative over every frame, so a single failed check would remain visible in the readout.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial frame. | Size 0, capacity 4, moves 0, checks 4/4. | The empty array satisfies every invariant. |
+| Step to the first growth frame. | Capacity 8, moves 4; the four checks still pass. | Doubling copies the four live values before the new append. |
+| Run to the last frame. | Size 8, capacity 16, moves 12, checks 60/60. | The second growth copies 8 values; no check fails after a shift or a pop. |
+| Change the seed to 5. | Different operations and counters, still 0 failures. | The invariants are checked after every operation, not only at the end. |
+:::
+
 ## What the protocols require {#protocols}
 
 ::: {.definition #def-dynarray title="Dynamic array invariant"}
@@ -39,8 +60,29 @@ Number the growth events. When capacity is $c$, a growth copies exactly $c$ elem
 $$
 1+2+4+\cdots+2^{k}=2^{k+1}-1<2n.
 $$
-Each append also writes its own value once, so the total work is at most $3n$ writes and reads, i.e. $O(n)$ for $n$ appends. Dividing by $n$ gives $O(1)$ amortised. The bound is not a per-operation worst case: a single append that triggers growth costs $\Theta(n)$.
+Each append also writes its own value once, so the total work is at most $3n$ writes and reads, i.e. $O(n)$ for $n$ appends. Dividing by $n$ gives $O(1)$ amortised. The bound is not a per-operation worst case: a single append that triggers growth costs $\Theta(n)$. [](#fig-dynamic) shows the copies accumulating in the move counter at exactly the growth steps.
 :::
+:::
+
+[](#fig-dynamic) runs one seeded sequence through both structures. The array panel shows the capacity cells and the cumulative element moves; each growth frame adds the old size to the move readout before the appended value appears.
+
+:::: {.diagram #fig-dynamic module="dsa/arrays-and-hashing/dynamic-trace" title="DynamicArray capacity and HashMap slots under one seeded sequence" height="570"}
+The default seed is 3. The left panel shows `DynamicArray` cells up to the current capacity, with blue marking the newly written or inserted value, plus size/capacity and cumulative element moves. The right panel shows the open-addressing map's slots, with the probe path amber, a tombstone marked `†`, and the inserted key green; its readouts give keys/slots and probes. Each panel has its own step control; the initial state is an empty array at capacity 4 and an empty map at capacity 4.
+
+::: {.fallback}
+Seed 3, 16 operations: the array ends at size 12, capacity 16, 12 element moves; the map ends at capacity 32 with 11 live keys. Every map frame's live keys equal replaying the same puts and deletes in a `dict`.
+:::
+::::
+
+The array's move counter is the charging argument made visible: it stays flat across ordinary appends and jumps by the old capacity at a growth, so the total is the sum of the copied prefixes. The map panel's probe path is the linear-probe sequence from `hash(key) % capacity`; a tombstone remains in the path until a rehash clears it. The two panels share the operation sequence but not a clock, because growth and hashing have different costs.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the array's initial state. | Size 0/4, moves 0. | No element has been copied or shifted. |
+| Step the array to its first growth. | Capacity 8, moves 4. | Four live values are copied before the fifth append. |
+| Run the array to the end. | Size 12/16, moves 12. | The second growth copies 8 elements; the total is $4+8$. |
+| Step the map to the end. | Capacity 32, 11 live keys; tombstones may appear before a rehash. | Deletions mark tombstones; rehashing moves only live keys. |
 :::
 
 With a starting capacity of $4$ the same geometric sum is $4+8+\cdots+2^k<2n$ for $n\ge4$. The implementation below uses `list` for `_data` and therefore inherits CPython's own over-allocation as well; the explicit `_capacity` is the capacity the page's algorithm reasons about, not `sys.getsizeof`.
@@ -63,8 +105,29 @@ The map uses linear probing with tombstones, doubling at load $2/3$. A lookup st
 If the table doubles whenever the load reaches a fixed constant $\beta<1$, a sequence of $n$ insertions performs $O(n)$ rehash insertions and $O(n)$ expected probes in total.
 
 ::: {.proof title="Sketch"}
-The argument is [](#thm-doubling) applied to slots: each rehash moves $m$ live pairs and the next rehash occurs only after $\Theta(m)$ further insertions, so the geometric sum of moved pairs is $O(n)$. Each moved pair costs $O(1)$ expected probes in the new table by [Hash Tables](hash-tables.qmd), and each ordinary insertion costs the same.
+The argument is [](#thm-doubling) applied to slots: each rehash moves $m$ live pairs and the next rehash occurs only after $\Theta(m)$ further insertions, so the geometric sum of moved pairs is $O(n)$. Each moved pair costs $O(1)$ expected probes in the new table by [Hash Tables](hash-tables.qmd), and each ordinary insertion costs the same. [](#fig-probes) measures the resulting probe distribution.
 :::
+:::
+
+[](#fig-probes) reports the probes of every successful lookup after a seeded insertion run of the same policy. Most keys are found on the first probe; the tail is the clustering that linear probing creates.
+
+:::: {.diagram #fig-probes module="dsa/arrays-and-hashing/arrpy-probes" title="Probe counts for successful lookups in the custom map" height="600"}
+The default run is seed 5 with 24 inserts into capacity 8, doubling at load $2/3$; the model hash is `key mod capacity` and collisions use linear probing. Bars count successful lookups needing exactly 1, 2, ... slot inspections; the tallest bar is the single-probe majority, and the longest observed chain is amber. The readouts give the mean, maximum, final load and the uniform-hashing successful-search reference. The initial state is the chosen seed's full table after all inserts.
+
+::: {.fallback}
+Default result: 20 live keys in 32 slots (load 0.625); mean 1.80 probes, maximum 10; bins 15 keys at 1 probe, 2 at 2, 1 at 3, 1 at 4 and 1 at 10.
+:::
+::::
+
+The histogram is a distribution, not a single cost: the mean hides the key that probes ten slots. The amber bar is that key, and a linear-probe cluster is what makes it possible even though the load factor is below $2/3$. The uniform-hashing reference is a smooth-model expectation; this hash is `key mod capacity`, so the measured tail can exceed it.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default state. | 20 keys in 32 slots, mean 1.80, maximum 10. | Most lookups hit their first slot; one key sits at the end of a cluster. |
+| Lower *Inserts* to 18. | 17 keys, load 0.531, mean 1.41, maximum 4. | Fewer keys mean shorter clusters and a smaller tail. |
+| Change the seed to 3. | 19 keys, mean 1.21, maximum 4. | The key set changes the collision pattern, not the policy. |
+| Raise *Inserts* to 32. | 24 keys in 64 slots, mean 1.00, maximum 1. | A doubling rehashed the keys into a table with ample room. |
 :::
 
 ## Worked example {#example}
@@ -80,16 +143,6 @@ $$
 0:28,\;1:22,\;2:15,\;3:10,\;4:31,\;5:4,\;6:17.
 $$
 Deleting $31$ leaves a tombstone at slot $4$; looking up $17$ probes $3,4,5,6$ (four probes) and finds it, while $31$ is absent after scanning to the end. Rehashing into $14$ slots before inserting the next key clears the tombstone and reinserts the six live keys.
-
-## Diagram {#diagram}
-
-:::: {.diagram #fig-dynamic module="dsa/arrays-and-hashing/dynamic-trace" title="DynamicArray capacity and HashMap slots under one seeded sequence" height="640"}
-A seeded sequence of appends, inserts and pops drives both structures. The left panel shows the array's capacity cells, its size and its cumulative element moves; the right panel shows the map's slots, tombstones and probe path. Each panel has its own step control.
-
-::: {.fallback}
-Seed 3, starting capacity 4: the array reaches capacity 8 or 16 depending on the generated sequence, with the move counter equal to the sum of copied lengths at each growth plus shifted elements at each insert. The map starts at capacity 4 and doubles at load 1/2; every frame's live keys equal the result of replaying the same puts and deletes in a `dict`.
-:::
-::::
 
 ## Implementation {#implementation}
 
@@ -396,6 +449,31 @@ assert len(d) == 100
 
 ::: {.pitfall}
 **Deleting the last live key.** A `HashMap` that shrinks on every deletion can thrash: delete, shrink, insert, grow. Shrink only at a much lower load threshold, or not at all; the page never shrinks.
+:::
+
+::: {.pitfall}
+**Writing empty instead of a tombstone.** `__delitem__` must leave `_TOMB`, not `_EMPTY`. An empty slot terminates the probe sequence, so a key inserted after the deleted one becomes unreachable even though it is still stored. [](#fig-fuzz) runs the correct map and the broken variant against `dict` on the same operations.
+
+[](#fig-fuzz) makes the contract operational: both the stored entries and the outcome of each lookup are compared with `dict`, so a key that remains listed but cannot be found is a visible divergence.
+
+:::: {.diagram #fig-fuzz module="dsa/arrays-and-hashing/arrpy-fuzz" title="Seeded oracle run of the custom map against dict" height="640"}
+The default run is seed 5 with 24 operations, none of which diverges. The upper strip lists the operations with the current one blue; the two panels show the custom map's live entries and the `dict` oracle's entries. The readouts give probes, size/capacity, tombstones, the two lookup outcomes and the verdict. The collision preset uses put 17, put 9, del 17 and get 9; the *delete writes EMPTY* checkbox switches the deletion rule and makes that lookup diverge.
+
+::: {.fallback}
+Default result: 24 operations, 0 divergences; final map size 10, every lookup agrees with `dict`. With the collision preset and tombstones, `get 9` finds 9 after 2 probes. With *delete writes EMPTY*, the first divergence is step 4: the map reports `get 9` missing while `dict` finds it.
+:::
+::::
+
+The collision preset uses keys 17 and 9, which both hash to slot 1 at capacity 8. With a tombstone, the lookup for 9 skips slot 1 and finds 9 in slot 2; with an empty slot it stops at slot 1 and misses. The seeded run does not happen to place a live key behind a deleted slot in 24 operations, which is why the preset exists: oracle testing finds bugs only when the operation sequence exercises the broken path.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the default seeded sequence to the end. | 24 operations, 0 divergences; map entries equal `dict` at every step. | Correct tombstones preserve every probe chain. |
+| Choose *Collision sequence*. | `put 17`, `put 9`, `del 17`, `get 9`; verdict `match`, lookup found. | The tombstone at slot 1 lets the probe continue to 9. |
+| Tick *delete writes EMPTY*. | First divergence at step 4; map lookup `missing`, dict lookup `found`. | The empty slot terminates the probe before slot 2. |
+| Return to the seeded run with the broken toggle on. | No divergence in these 24 operations. | Oracle checks are only as strong as the operations they exercise. |
+:::
 :::
 
 ::: {.pitfall}

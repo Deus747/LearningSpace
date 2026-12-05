@@ -6,7 +6,27 @@ toc: true
 toc-depth: 2
 ---
 
-Binary search answers a query about a sorted sequence by discarding half of the remaining candidates per comparison. The mechanism is simple; the difficulty is the boundary convention. This page fixes one convention, the half-open interval $[lo, hi)$, derives every variant from a loop invariant, counts the comparisons exactly, and extends the same invariant to a monotone predicate on an integer answer space and to bisection on a real interval. The cost model is the comparison model: reading an array cell and comparing two values cost one unit each, and no other operation is counted. Familiarity with sorted arrays and with the definition of $O(\log n)$ from [](../analysis/asymptotic-notation.qmd) is assumed; the recurrence for the comparison count is a special case of the analysis in [](../analysis/recurrences.qmd). The Python `bisect` module is treated as the reference implementation of the same two bounds.
+Binary search discards half of the remaining candidates per comparison. The difficulty is the boundary convention. This page fixes one convention, the half-open interval $[lo, hi)$, derives every variant from a loop invariant, counts comparisons exactly, and extends the invariant to a monotone predicate and to bisection on a real interval. The cost model counts one array read and one comparison per unit. Sorted arrays and $O(\log n)$ from [](../analysis/asymptotic-notation.qmd) are assumed. Python's `bisect` is the reference for the same two bounds.
+
+The three regions of the invariant are visible before any notation. [](#fig-regions) fixes the array, the query and the two excluded bands; every later update is a choice of which band grows.
+
+:::: {.diagram #fig-regions module="dsa/searching-and-sorting/invariant-regions" title="The two excluded bands and the unexamined interval" height="640"}
+Cells below `lo` carry a dashed grey outline and the tag `excluded`; cells in `[lo, hi)` are amber with `?`; the midpoint of the current comparison is blue with `◐` and a `mid` marker. The three bands above the strip are proportional to the number of excluded cells on each side and the unexamined cells between them. The bar chart below gives the remaining length after each comparison. The initial state is `[0, 10)` with all ten cells unexamined and no excluded cell.
+
+::: {.fallback}
+For $x=8$ on $[1,3,3,5,8,8,8,10,12,15]$ the remaining length follows $10\to5\to2\to1\to0$ and the answer is index $4$ after four comparisons. For $x=9$ the same lengths end at index $7$. For $x=1$ they end at index $0$.
+:::
+::::
+
+**Reading the figure.** The grey left band is exactly the set $\{j: a_j<x\}$ below `lo`; the grey right band is exactly $\{j: a_j\ge x\}$ at or above `hi`. The amber middle is the only interval that can contain the answer, so the search never needs to look outside it. The two band widths change in opposite directions only when the midpoint lands in the right half; the total excluded count grows by the part of the interval that the comparison rules out. The bar chart is that same statement in lengths: each comparison replaces the amber length $m$ by at most $\lfloor m/2\rfloor$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `x = 8` and press *Next comparison* until the answer appears. | Remaining lengths $10, 5, 2, 1, 0$; answer readout $4$; comparisons $4$. | The midpoint sequence is $5,2,4,3$; the fourth comparison empties the interval. |
+| Choose `x = 9`. | The right band is nonempty from the first comparison; answer $7$ after $4$ comparisons; the cell $a_7=10$ is in the right band although $x$ is absent. | `lower_bound` returns an insertion point, not a found flag; the right band contains values $\ge x$, not values equal to $x$. |
+| Choose `x = 1` and step once. | The midpoint $5$ has $a_5=8\ge1$, so the right band begins at $5$; the answer is $0$ after four comparisons. | The first element is already $\ge x$; the left band stays empty for the whole run. |
+:::
 
 ## Definitions {#definitions}
 
@@ -17,10 +37,8 @@ For a value $x$, the **lower bound** is
 $$
 \operatorname{lb}(a,x)=\min\{\,i\in\{0,\dots,n\}\;:\;a_j\ge x\ \text{for every }j\ge i\,\},
 $$
-with $\operatorname{lb}(a,x)=n$ when no element is at least $x$. Equivalently, it is the first index $i$ with $a_i\ge x$, or $n$ if none exists. The **upper bound** $\operatorname{ub}(a,x)$ is the first index with $a_i>x$, or $n$. **Membership** asks whether some index has $a_i=x$.
+with $\operatorname{lb}(a,x)=n$ when no element is at least $x$; equivalently, the first index $i$ with $a_i\ge x$. The **upper bound** $\operatorname{ub}(a,x)$ is the first index with $a_i>x$, or $n$. **Membership** asks whether some index has $a_i=x$. Because $a$ is sorted, the predicates $a_i<x$ and $a_i\le x$ are true on a prefix and false afterwards, so both bounds find the first index where a monotone predicate becomes false.
 :::
-
-Because $a$ is sorted, the predicate $a_i<x$ is true on a prefix and false afterwards, and $a_i\le x$ is true on a prefix and false afterwards. Both bounds therefore have the same shape: find the first index in a half-open interval at which a monotone predicate becomes false.
 
 ::: {.definition #def-cost title="Comparison count"}
 A binary-search run performs one comparison per iteration: it reads $a_{mid}$ and compares it with $x$. The **comparison count** is the number of iterations, including the final iteration that makes the range empty. Assignments to $lo$, $hi$ and $mid$ are not counted. This is the standard comparison-model cost; it is also the count returned by the implementations below.
@@ -57,7 +75,7 @@ $$
 $$
 *Initialisation.* With $lo=0$ and $hi=n$, both ranges are empty, so $I$ holds vacuously.
 
-*Maintenance.* Let $m=\lfloor(lo+hi)/2\rfloor$, so $lo\le m<hi$. If $a_m<x$, then by sortedness every $j\le m$ has $a_j<x$; setting $lo=m+1$ preserves (i), and (ii) is untouched because $hi$ does not change. If $a_m\ge x$, then every $j\ge m$ has $a_j\ge x$; setting $hi=m$ preserves (ii), and (i) is untouched because $lo$ does not change.
+*Maintenance.* Let $m=\lfloor(lo+hi)/2\rfloor$, so $lo\le m<hi$. If $a_m<x$, then by sortedness every $j\le m$ has $a_j<x$; setting $lo=m+1$ preserves (i), and (ii) is untouched because $hi$ does not change. If $a_m\ge x$, then every $j\ge m$ has $a_j\ge x$; setting $hi=m$ preserves (ii), and (i) is untouched because $lo$ does not change. Each case is one band change in [](#fig-regions).
 
 *Termination.* Each iteration strictly decreases $hi-lo$: if $a_m<x$ then the new length is $hi-m-1$, and if $a_m\ge x$ it is $m-lo$; both are at most $\lfloor(hi-lo)/2\rfloor$ and strictly smaller because $lo<hi$. Hence the loop ends with $lo=hi$.
 
@@ -65,6 +83,28 @@ At termination, (i) says every index below $lo$ has value $<x$, and (ii) says ev
 
 *Comparison bound.* Let $m_0=n$ and let $m_{k+1}\le\lfloor m_k/2\rfloor$ be the length after $k$ iterations. After $k$ iterations $m_k\le\lfloor n/2^k\rfloor$. The loop stops as soon as $m_k=0$, and the least such $k$ is $\lfloor\log_2 n\rfloor+1$ for $n\ge1$; for $n=0$ it stops immediately with zero comparisons.
 :::
+:::
+
+The same proof is a sequence of arrays. [](#fig-bsearch) executes the lower bound, the upper bound and membership on the duplicate-heavy default and exposes the exact comparison count in the readouts.
+
+::::: {.diagram #fig-bsearch module="dsa/searching-and-sorting/binary-search-stepper" title="Binary search on a sorted array with duplicates" height="640"}
+The default array is $[1,3,3,5,8,8,8,10,12,15]$ and the query is the lower bound of $8$. Cells outside $[lo,hi)$ are dashed and faded; the midpoint is marked and carries the comparison symbol; the answer cell is green with a check. The readouts give the exact comparison count. The array and target are editable up to 16 integers; a non-sorted input is rejected with a visible message.
+
+:::: {.fallback}
+For $[1,3,3,5,8,8,8,10,12,15]$ and $x=8$, the lower bound is index $4$. The ranges are $[0,10)\to[0,5)\to[3,5)\to[3,4)\to[4,4)$, with midpoints $5,2,4,3$ and four comparisons. The upper bound is index $7$ after four comparisons; $x=9$ has lower bound $7$ and is absent.
+::::
+:::::
+
+**Reading the figure.** The dashed cells are the two bands of [](#fig-regions); the amber cell is the midpoint, marked `lo`, `hi` and `mid`. In *lower* mode the equality branch keeps the midpoint, so the green answer can be the first of three equal cells. *Upper* moves the answer past the equal run; membership stops at the first equality and does not compute the multiplicity.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the duplicates preset, mode *lower*, `x = 8`. | Four comparisons, answer index $4$; the range ends at `[4, 4)`. | The midpoint sequence is $5,2,4,3$; the final update `hi = 4` keeps the first $8$. |
+| Switch the mode to *upper*. | Answer index $7$ after four comparisons; multiplicity $7-4=3$. | Equality takes the `lo = mid + 1` branch, so the run of eights is excluded from the left. |
+| Set the target to `9` in either bound mode. | Answer $7$; the cell $a_7=10$ is green but value $9$ is absent. | The insertion point is not a membership result; the final equality check $a_7=9$ fails. |
+| Type `1, 9, 2` into the array field and apply. | A visible rejection message; the previous array stays. | Sortedness is a precondition of the invariant, not something the loop can repair. |
+| Choose the empty preset. | Answer $0$ with zero comparisons. | For $n=0$ the initial range is empty and the loop body never runs. |
 :::
 
 The same invariant with the comparison $a_m\le x$ gives the upper bound: (i) becomes $a_j\le x$ below $lo$, and (ii) becomes $a_j>x$ at or above $hi$.
@@ -89,40 +129,70 @@ Fix the array and consider the algorithm's decision tree on all $n+1$ possible i
 
 For $n=10$ this lower bound is $\lceil\log_2 11\rceil=4$, and [](#thm-lower) uses at most $\lfloor\log_2 10\rfloor+1=4$. On lengths that are one less than a power of two the two bounds coincide; otherwise they differ by at most one.
 
+The counting argument of [](#prop-search-lower) is a picture of leaves. [](#fig-decision-search) places the $n+1$ answers in the leaves of the shallowest complete binary tree.
+
+::::: {.diagram #fig-decision-search module="dsa/searching-and-sorting/search-decision-tree" title="Answers as leaves of a comparison tree" height="430"}
+Each green square is one possible answer of `lower_bound`, labelled $0,\dots,n$; a dashed grey square is a leaf of the complete tree that no answer needs. The slider sets $n$; the readouts give $n+1$, the required height $\lceil\log_2(n+1)\rceil$, the available leaves $2^h$, and the surplus. The initial state is $n=10$: 11 answers in 16 leaves at height 4.
+
+:::: {.fallback}
+For $n=10$ the 11 answers occupy 11 of the 16 leaves at height $4$, so five leaves are unused and four comparisons are necessary. For $n=7$ there are 8 answers in exactly 8 leaves at height $3$, with no surplus. For $n=15$ there are 16 answers in 16 leaves at height $4$.
+::::
+:::::
+
+**Reading the figure.** A run of at most $h$ comparisons is a root-to-leaf path in a binary tree of height $h$. Distinct answers need distinct leaves, so the green squares inject $n+1$ answers into $2^h$ leaves; the surplus is the slack. This is why the bound is a ceiling.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `n = 10`. | 11 answers, height $4$, 16 leaves, 5 unused. | $2^3=8<11\le16=2^4$; height 3 cannot hold 11 distinct answers. |
+| Set `n = 7`. | 8 answers, height $3$, 8 leaves, 0 unused. | $n=2^3-1$ is exactly the case where the search bound and the information bound coincide. |
+| Set `n = 15`. | 16 answers, height $4$, 16 leaves, 0 unused. | One more answer would require height 5 and 32 leaves. |
+:::
+
+::::: {.diagram #fig-search-cost module="dsa/searching-and-sorting/search-cost" title="Comparison counts against log₂ n" height="560"}
+The x-axis is $\log_2 n$ and the y-axis is the number of comparisons. Blue discs are the measured worst case, amber discs the average over all $n+1$ insertion positions, and the dashed green line is the information-theoretic lower bound $\lceil\log_2(n+1)\rceil$. The slider sets the largest $n$ shown; the initial value is $n=64$.
+
+:::: {.fallback}
+At $n=16$ the measured worst case is $5$, the average is $4.18$, and the lower bound is $5$. At $n=1024$ they are $11$, $10.00$ and $11$. At $n=1$ all three are $1$.
+::::
+:::::
+
+**Reading the figure.** Blue and green rise by one when $n$ crosses a power of two; on the log axis they are straight lines of slope $1$, the $\Theta(\log n)$ statement. The amber average lies below the worst case. The gap between worst and lower bound is at most one and closes when $n=2^k-1$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set the largest $n$ to $16$. | Worst $5$, average $4.18$, lower bound $5$. | $2^4=16$, so the worst case needs the fifth comparison to empty the final range. |
+| Set it to $1024$. | Worst $11$, average $10.00$, lower bound $11$. | Each doubling adds one comparison; $1024=2^{10}$. |
+| Set it to $1$. | All three read $1$. | One comparison with $a_0$ empties $[0,1)$; the average has only the two positions $x<a_0$ and $x\ge a_0$, both one comparison. |
+:::
+
 ### Off-by-one analysis {#off-by-one}
 
-Three conventions appear in practice. They are all correct if the invariant is stated with the same convention; mixing them produces the classic failures.
+The half-open `[lo, hi)` convention is the one used throughout. The closed `[lo, hi]` convention starts at `0, n-1` and applies `hi = m - 1` after $a_m\ge x$; it must special-case $n=0$, where the initial `hi = -1` makes the loop body unreachable. Mixing that update with the half-open condition loses the candidate at $m$ and can return an index one too small. [](#fig-offbyone) replays the correct update against both broken variants on a two-element array.
 
-| Interval | Initial values | Loop condition | Update when $a_m<x$ | Update otherwise | Returns |
-|:--|:--|:--|:--|:--|:--|
-| Half-open $[lo,hi)$ | $0,n$ | $lo<hi$ | $lo=m+1$ | $hi=m$ | $lo$ |
-| Closed $[lo,hi]$ | $0,n-1$ | $lo\le hi$ | $lo=m+1$ | $hi=m-1$ | $lo$ (insertion point) |
-| Half-open, upper bound | $0,n$ | $lo<hi$ | $lo=m+1$ if $a_m\le x$ | $hi=m$ | $lo$ |
-
-The closed-interval form must handle $n=0$, where the initial $hi=-1$ makes the loop body unreachable and the returned insertion point $0$ is still correct. The half-open form needs no special case for the empty array: the range is already empty and the loop is skipped. Mixing the closed update $hi=m-1$ with the half-open condition $lo<hi$ loses the candidate at $m$ when $a_m\ge x$ and can return an index one too small.
-
-:::: {.diagram #fig-bsearch module="dsa/searching-and-sorting/binary-search-stepper" title="Binary search on a sorted array with duplicates" height="640"}
-The default array is $[1,3,3,5,8,8,8,10,12,15]$ and the query is the lower bound of $8$. Cells outside $[lo,hi)$ are dashed and faded; the midpoint is marked and carries the comparison symbol; the answer cell is green with a check. The readouts give the exact comparison count. The array and target are editable up to 16 integers; a non-sorted input is rejected with a visible message.
+::::: {.diagram #fig-offbyone module="dsa/searching-and-sorting/off-by-one-gallery" title="Three update conventions on [1, 3] with x = 3" height="560"}
+Each panel is one convention. The step chips read `[lo, hi) mid -> [lo', hi')`; a green badge marks agreement with the lower bound and a red badge marks a discarded candidate or a non-progressing loop. The initial state is the same for all three panels: `[0, 2)` with midpoint `1`.
 
 ::: {.fallback}
-For $[1,3,3,5,8,8,8,10,12,15]$ and $x=8$, the lower bound is index $4$. The ranges are $[0,10)\to[0,5)\to[3,5)\to[3,4)\to[4,4)$, with midpoints $5,2,4,3$ and four comparisons. The upper bound is index $7$ after four comparisons; $x=9$ has lower bound $7$ and is absent.
+For $[1,3]$ and $x=3$ the correct `hi = mid` convention returns $1$ after two comparisons. The closed update `hi = mid - 1` returns $0$ after one comparison because it discards $a_1=3$. The update `lo = mid` after $a_1\ge x$ changes neither endpoint and makes no progress; the display stops after two comparisons.
 :::
-::::
+:::::
+
+**Reading the figure.** The first panel is the update of [](#thm-lower): $a_1=3\ge3$ moves `hi` to the midpoint and index $1$ survives. The second applies the closed update while the loop condition is half-open; `[0,2) mid 1 -> [0,0)` deletes the answer. The third moves `lo` to the midpoint, so `[1,2)` repeats and the loop has no termination argument.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set the target to `3` and press *Replay*. | Correct panel: answer $1$ in $2$ comparisons. Discard panel: answer $0$ in $1$. Stall panel: `no progress` after $2$. | Only the correct update keeps $mid$ as a candidate when $a_{mid}\ge x$. |
+| Set the target to `4`. | All three report answer $2$ in $2$ comparisons; the stall panel terminates normally. | Every comparison then satisfies $a_{mid}<x$, so all three conventions move `lo`; the stall needs the other branch to appear. |
+:::
 
 ## Worked example {#worked-example}
 
 Take $a=(1,3,3,5,8,8,8,10,12,15)$, $n=10$.
 
-**Lower bound of $8$.** Initially $[0,10)$.
-
-| Step | $lo$ | $hi$ | $mid$ | $a_{mid}$ | Decision | New range |
-|:--|--:|--:|--:|--:|:--|:--|
-| 1 | 0 | 10 | 5 | 8 | $8\ge 8$, keep $5$ as candidate | $[0,5)$ |
-| 2 | 0 | 5 | 2 | 3 | $3<8$, discard through $2$ | $[3,5)$ |
-| 3 | 3 | 5 | 4 | 8 | $8\ge 8$ | $[3,4)$ |
-| 4 | 3 | 4 | 3 | 5 | $5<8$ | $[4,4)$ |
-
-The loop ends with $lo=hi=4$, so $\operatorname{lb}(a,8)=4$; the element $8$ first occurs at index $4$, and the count of comparisons is $4=\lfloor\log_2 10\rfloor+1$.
+**Lower bound of $8$.** The ranges are $[0,10)\to[0,5)\to[3,5)\to[3,4)\to[4,4)$ with midpoints $5,2,4,3$; the loop ends at $lo=hi=4$, so $\operatorname{lb}(a,8)=4$. The element $8$ first occurs at index $4$, and the comparison count is $4=\lfloor\log_2 10\rfloor+1$.
 
 **Upper bound of $8$.** The first three steps give $[0,10)\to[6,10)\to[6,8)\to[6,7)$ after comparing $a_5=8\le8$, $a_8=12>8$, $a_7=10>8$; the fourth compares $a_6=8\le8$ and moves to $[7,7)$. Thus $\operatorname{ub}(a,8)=7$ and the multiplicity is $7-4=3$.
 
@@ -153,13 +223,23 @@ Maintain the invariant: $P(j)$ is false for every $j<lo$ that has been excluded,
 
 The bound depends on the width of the answer interval, not on any input size $n$. This is what makes answer-space search useful when the predicate is expensive and the range is small, and it is why a tighter sentinel reduces the evaluation count even when both sentinels are true.
 
-:::: {.diagram #fig-predicate module="dsa/searching-and-sorting/predicate-search" title="Bisection on a monotone predicate" height="620"}
+:::: {.diagram #fig-predicate module="dsa/searching-and-sorting/predicate-search" title="Bisection on a monotone predicate" height="470"}
 The default predicate is $P(n): n^2\ge 50$ on $n=0,\dots,20$. The strip marks the midpoint being evaluated, the current bracket, and—once the run ends—every value below the answer as false (dashed) and every value at or above it as true (green). A second preset searches the first prefix index whose cumulative sum reaches a target. The target is bounded and an out-of-range target is rejected visibly.
 
 ::: {.fallback}
 For $P(n):n^2\ge 50$ on $[0,20]$, the midpoints are $10,5,8,7$: $P(10)$ and $P(8)$ are true, $P(5)$ and $P(7)$ are false. The first true value is $n=8$ after four evaluations. On the smaller domain $[0,10]$ the same answer costs three evaluations.
 :::
 ::::
+
+**Reading the figure.** The strip is the answer space: every cell is a candidate and the bracket is closed. Blue cells are untested, amber is the midpoint just tested, and the final frame paints false values grey and true values green. The answer is the first green cell; [](#thm-first-true) proves it is unique.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the square predicate with target $50$ on $[0,20]$. | Midpoints $10,5,8,7$; amber turns green at $8$; four evaluations. | $P(10)$ and $P(8)$ are true, $P(5)$ and $P(7)$ are false; the bracket closes on $8$. |
+| Set the target to $91$. | The answer is $13$ after four evaluations: $P(10)=100$ is true, so the first evaluation already halves the domain to $[0,10]$. | A tighter threshold moves the boundary but not the width of the domain, so the evaluation count stays in $[3,4]$. |
+| Switch to the prefix preset and set the target to $15$. | Prefix sums $4,11,13,22,27,28$; answer index $3$ after three evaluations. | $P(2)=13<15$, $P(4)=27\ge15$, $P(3)=22\ge15$; the closed bracket shrinks to $[3,3]$. |
+:::
 
 ### Floating-point bisection {#float-bisection}
 
@@ -177,7 +257,7 @@ On $[1,2]$ with $\epsilon=10^{-3}$, the bound is $\lceil\log_2(1/10^{-3})\rceil=
 
 ## Implementation {#implementation}
 
-The reference implementation uses one helper for each bound and an instrumented copy for counting. The randomized checks compare against `bisect` and against linear oracles; the predicate and floating-point checks assert the exact values derived above.
+The implementation has one helper per bound plus instrumented copies. The checks compare against `bisect` and linear oracles and assert the exact values above.
 
 ```python
 import math
@@ -328,15 +408,7 @@ The $\Theta(\log n)$ upper bound is tight in the comparison model by [](#prop-se
 :::
 
 ::: {.pitfall}
-**Using membership where a bound is required.** In $[1,3,3,5,8,8,8]$, a membership search for $8$ may stop at index $4$, $5$ or $6$ depending on the midpoint sequence. The count of occurrences and the insertion point require lower and upper bounds; stopping at the first equality is not enough.
-:::
-
-::: {.pitfall}
 **Mixing interval conventions.** With the half-open range $[0,n)$ but the closed-interval update $hi=mid-1$ when $a_{mid}\ge x$, the candidate at $mid$ is discarded. For $[1,3]$ and $x=3$: $mid=0$, $a_0=1<3$ gives $lo=1$; $mid=1$, $a_1=3\ge3$ gives $hi=0$, and the loop returns $0$ instead of $1$.
-:::
-
-::: {.pitfall}
-**A non-monotone predicate.** The first-true procedure assumes that once $P$ becomes true it stays true. For $P(n)=n$ even on $[0,10]$, $P(10)$ is true but the returned index is $0$ or another even number depending on the path, and values after the answer may be false.
 :::
 
 ::: {.pitfall}
@@ -361,12 +433,6 @@ $P(5)=28\ge15$ is the true sentinel. $mid=2$: $P(2)=13<15$, so $[3,5]$. $mid=4$:
 
 ::: {.solution title="Solution"}
 $[1,100]$: $mid=50$ bad, $[1,50]$. $mid=25$ good, $[26,50]$. $mid=38$ bad, $[26,38]$. $mid=32$ good, $[33,38]$. $mid=35$ good, $[36,38]$. $mid=37$ bad, $[36,37]$. $mid=36$ good, $[37,37]$. The answer is $37$ after seven evaluations. The crude bound is $\lceil\log_2 100\rceil=7$, so this trace attains it.
-:::
-
-**Problem 4 — Why Python does not overflow.** Explain why `(lo + hi) // 2` is safe in Python but the same expression can overflow in a language with fixed-width signed integers, and give the standard repair.
-
-::: {.solution title="Solution"}
-Python integers have arbitrary precision, so the sum is exact for every representable $lo,hi$. In a 32-bit signed type, $lo+hi$ can exceed $2^{31}-1$ even when both indices fit, producing a negative midpoint and an out-of-range access. The repair is `lo + (hi - lo) // 2`, which never exceeds $hi$ and is therefore representable whenever $hi$ is. The half-open invariant does not change.
 :::
 
 ## Quick revision {#quick-revision}

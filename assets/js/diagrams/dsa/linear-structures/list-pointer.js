@@ -19,6 +19,7 @@
       const chain = el('p', {class: 'dsa-lin-formula'});
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
       const headOut = Lab.readout({label: 'Head', value: '', tone: 'success'});
+      const writesOut = Lab.readout({label: 'Link updates', value: '0', tone: 'candidate'});
       const invariant = el('p', {class: 'dsa-lin-note'});
       let stepper = null;
 
@@ -45,8 +46,8 @@
       });
 
       function syncControls() {
-        indexWrap.hidden = state.mode === 'reverse';
-        valueWrap.hidden = state.mode !== 'insert';
+        indexWrap.style.display = state.mode === 'reverse' ? 'none' : '';
+        valueWrap.style.display = state.mode === 'insert' ? '' : 'none';
       }
 
       function render(frame) {
@@ -65,6 +66,14 @@
         });
         if (!nodes.length) row.append(el('span', {class: 'dsa-lin-note', text: 'empty list'}));
         headOut.set(frame.head === null ? 'null' : '#' + frame.head);
+        const upto = frames.indexOf(frame);
+        let updates = 0;
+        frames.slice(0, upto + 1).forEach(function (f) {
+          if (state.mode === 'reverse' && f.action === 'reverse') updates += 1;
+          if (state.mode === 'insert' && f.action === 'insert') updates += 2;
+          if (state.mode === 'delete' && f.action === 'delete') updates += 2;
+        });
+        writesOut.set(String(updates));
         chain.textContent = 'head \u2192 ' + (frame.head === null ? '\u2205' : frame.head) +
           '; prev = ' + (frame.prev === null ? 'null' : frame.prev) + ', curr = ' + (frame.curr === null ? 'null' : frame.curr);
         if (state.mode === 'reverse') invariant.textContent = 'Invariant: prev heads the reversed prefix, curr heads the untouched suffix.';
@@ -95,7 +104,6 @@
           frames = L.deleteTrace(values, at);
         }
         stepper.setFrames(frames);
-        status.textContent = state.mode + ' on ' + JSON.stringify(values) + '.';
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'List presets'},
@@ -116,7 +124,7 @@
         el('div', {class: 'ui-controls'}, modeSeg.root,
           el('label', {class: 'ui-check'}, 'Values ', valuesInput), indexWrap, valueWrap, presets),
         el('div', {class: 'dsa-lin-panel'}, el('h4', {text: 'Nodes (value, id, next)'}), row, chain, invariant,
-          el('div', {class: 'dsa-lin-row'}, headOut.root)),
+          el('div', {class: 'dsa-lin-row dsa-lin-readouts'}, headOut.root, writesOut.root)),
         stepHost, status,
         Lab.legend([
           {role: 'active', label: 'curr, the node being rewired', glyph: '\u25cf'},

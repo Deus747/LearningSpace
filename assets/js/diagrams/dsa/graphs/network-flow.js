@@ -9,6 +9,8 @@
   Lab.diagram.define('dsa/graphs/network-flow', {
     requires: ['ui', 'tree-viz', 'dsa-graphs'],
     mount: function (stage, ctx) {
+      stage.classList.add('dsa-graphs-proofs-managed-legend');
+      stage.style.setProperty('--ls-fig-min','620px');
       const G = Lab.dsa.graphs;
       const el = Lab.el;
       const presets = {
@@ -72,7 +74,7 @@
       controls.append(el('label', {class: 'ui-check'}, 'Network', presetSelect));
       const stepperHost = el('div', {class: 'dsa-graphs-flow-stepper'});
       stage.append(controls, graphHost, flowOut, pathOut, tableHost, legend, stepperHost);
-      graphView = new Lab.GraphView(graphHost, {width: 560, height: 330, directed: true, nodeRadius: 18});
+      graphView = new Lab.GraphView(graphHost, {width: 560, height: 260, directed: true, nodeRadius: 17});
       rebuild();
 
       return {

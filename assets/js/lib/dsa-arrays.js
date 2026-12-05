@@ -205,6 +205,68 @@
     return total;
   }
 
+  /**
+   * Model of `[[v] * cols] * rows` (shared) against `[[v] * cols for _ in rows]`
+   * (independent): returns the final rows, the identity of each row, and the
+   * mutations applied in order. `rowIds` equal across rows means one object.
+   */
+  function aliasRows(options) {
+    const opt = options || {};
+    const rows = opt.rows === undefined ? 3 : Number(opt.rows);
+    const cols = opt.cols === undefined ? 3 : Number(opt.cols);
+    const mode = opt.mode === 'independent' ? 'independent' : 'shared';
+    const value = opt.value === undefined ? 0 : opt.value;
+    const rowIds = [];
+    const grid = [];
+    for (let r = 0; r < rows; r += 1) {
+      rowIds.push(mode === 'shared' ? 0 : r);
+      grid.push(new Array(cols).fill(value));
+    }
+    const sharedRow = mode === 'shared' ? grid[0] : null;
+    const mutations = Array.isArray(opt.mutations) ? opt.mutations : [];
+    for (const m of mutations) {
+      const rr = Number(m.r), cc = Number(m.c);
+      if (!(rr >= 0 && rr < rows && cc >= 0 && cc < cols)) continue;
+      if (mode === 'shared') sharedRow[cc] = m.value;
+      else grid[rr][cc] = m.value;
+    }
+    if (mode === 'shared') for (let r = 0; r < rows; r += 1) grid[r] = sharedRow;
+    return {mode: mode, rows: grid, rowIds: rowIds, shared: mode === 'shared'};
+  }
+
+  /** UTF-8 encoding of one code point, as byte values. */
+  function utf8BytesOf(codePoint) {
+    if (codePoint < 0x80) return [codePoint];
+    if (codePoint < 0x800) return [0xc0 | (codePoint >> 6), 0x80 | (codePoint & 0x3f)];
+    if (codePoint < 0x10000) {
+      return [0xe0 | (codePoint >> 12), 0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f)];
+    }
+    return [0xf0 | (codePoint >> 18), 0x80 | ((codePoint >> 12) & 0x3f),
+      0x80 | ((codePoint >> 6) & 0x3f), 0x80 | (codePoint & 0x3f)];
+  }
+
+  /**
+   * Split a string into code points with their UTF-8 bytes: each unit is
+   * {index, ch, cp, bytes, byteStart, byteEnd}. `boundaries` lists the byte
+   * offsets at which a slice does not split a code point.
+   */
+  function utf8Units(text) {
+    const units = [];
+    const boundaries = [0];
+    let byte = 0;
+    let index = 0;
+    for (const ch of String(text)) {
+      const cp = ch.codePointAt(0);
+      const bytes = utf8BytesOf(cp);
+      units.push({index: index, ch: ch, cp: cp, bytes: bytes, byteStart: byte, byteEnd: byte + bytes.length});
+      byte += bytes.length;
+      boundaries.push(byte);
+      index += 1;
+    }
+    const codePoints = units.length;
+    return {units: units, boundaries: boundaries, codePoints: codePoints, bytes: byte, text: String(text)};
+  }
+
   function parseIntList(text, options) {
     const opt = options || {};
     const min = opt.min === undefined ? -99 : opt.min;
@@ -233,7 +295,8 @@
   Lab.dsa = Lab.dsa || {};
   Lab.dsa.arrays = {
     address1D, address2D, indexGrid, reverseRange, rotateRight, rotateReversalTrace,
-    partition, partitionTrace, removeDuplicatesSorted, concatCost, joinCost, parseIntList
+    partition, partitionTrace, removeDuplicatesSorted, concatCost, joinCost, parseIntList,
+    aliasRows, utf8Units, utf8BytesOf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

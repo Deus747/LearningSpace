@@ -46,6 +46,28 @@ The recurrence is the definition; the base cases fix the two initial values. The
 
 The recursion tree of the naive version has $F(n+2)-1$ calls, exponential in $n$; the memoised version makes $2n-1$ calls for $n\ge1$ because each state is computed once and hit thereafter.
 
+The two call counts diverge geometrically. [](#fig-fib-counts) plots them for $n=2,\dots,14$ and reports the values at the selected $n$.
+
+:::: {.diagram #fig-fib-counts module="dsa/paradigms/dp-proof" view="fib" title="Naive against memoised Fibonacci call counts" height="390"}
+Two line series over $n$: red naive calls and green memo calls, with markers at each integer. The slider selects the reported $n$ and truncates the plot there; the readouts give the naive count, memo count and cache hits at that $n$. The initial state is $n=10$.
+
+::: {.fallback}
+At $n=10$: naive 177 calls, memo 19 calls, 7 cache hits. At $n=14$: naive 1219 calls, memo 27 calls.
+:::
+::::
+
+The red curve follows the Fibonacci recurrence itself and is exponential; the green curve is the line $2n-1$ and is linear. The gap is not a constant factor: at $n=10$ it is about ninefold, at $n=14$ it is about forty-fivefold. Memoisation changes the number of distinct states from exponential to linear, which is the difference between enumerating the call tree and filling a table.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Leave $n=10$. | Naive 177; memo 19; hits 7. | The memo count is $2n-1$. |
+| Drag $n$ to 14. | Naive 1219; memo 27; hits 11. | The naive count follows $F(n+2)-1$. |
+| Drag $n$ to 2. | Naive 3; memo 3; hits 0. | The two algorithms coincide on the smallest instance. |
+| Read the two curves. | Red grows exponentially; green stays linear. | Overlapping subproblems are recomputed by the naive recursion. |
+:::
+
+
 ## 0/1 knapsack {#knapsack}
 
 Input: items $(w_i,v_i)$ for $i=1,\dots,n$ and capacity $W$. Each item is taken whole or not at all.
@@ -67,6 +89,28 @@ Consider an optimal solution for $(i,c)$. If it does not use item $i$, it is a f
 The table has $(n+1)(W+1)$ entries and two transitions each: $\Theta(nW)$ time and $\Theta(nW)$ space for the full table, or $\Theta(W)$ with a one-row rolling array. The rolling array must iterate capacity *downwards*: updating upwards would allow item $i$ to be used repeatedly, which is the unbounded-knapsack recurrence.
 
 Reconstruction: start at $(n,W)$. If $K(i,c)\ne K(i-1,c)$, item $i$ is in the solution and the state moves to $(i-1,c-w_i)$; otherwise it moves to $(i-1,c)$. The path visits at most $n$ states.
+
+[](#fig-knapsack) fills the table for four items and capacity 5 and marks the traceback path.
+
+:::: {.diagram #fig-knapsack module="dsa/paradigms/dp-proof" view="knapsack" title="0/1 knapsack table and traceback" height="400"}
+Rows are the first $i$ items (item 1 weighs 2 and is worth 3, item 2 weighs 3 and is worth 4, item 3 weighs 4 and is worth 5, item 4 weighs 5 and is worth 6); columns are capacity 0–5. Amber cells are traceback steps that skip an item, green cells take it. The readout gives the optimum 7 and the chosen items. The initial state is the completed table and traceback.
+
+::: {.fallback}
+The optimum is 7, from items 1 and 2 (weights $2+3=5$). Traceback from (4,5): skip item 4, skip item 3, take item 2 at (2,5), take item 1 at (1,2).
+:::
+::::
+
+Read the last row: $K(4,5)=7$ equals $K(3,5)$, so item 4 is skipped; $K(3,5)$ equals $K(2,5)$, so item 3 is skipped; $K(2,5)=7$ exceeds $K(1,5)=3$, so item 2 is taken; the remaining capacity 2 exactly fits item 1. The table's monotonicity in capacity — each row is nondecreasing — is the invariant behind the recurrence, and the traceback follows the equalities and strict increases.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read cell (4,5). | 7; equal to (3,5). | The last item is skipped because it does not improve the value. |
+| Read cell (2,5). | 7; greater than (1,5)=3. | Item 2 is taken; the remaining capacity is 2. |
+| Follow the green cells. | (2,5) and (1,2); items 2 and 1. | Traceback moves up-left when an item is taken. |
+| Read the readout. | Optimum 7; weights 2+3=5. | The chosen set fits the capacity exactly. |
+:::
+
 
 ## Longest common subsequence {#lcs}
 
@@ -128,6 +172,28 @@ An increasing subsequence ending at $i$ either is the singleton $a_i$ or has a p
 
 The table has $n$ entries and each scans all earlier indices: $\Theta(n^2)$ time and $\Theta(n)$ space. Reconstruction follows a `parent` pointer recorded at the maximising $j$. An $O(n\log n)$ algorithm maintains the smallest tail for each length with binary search; it computes the length but needs extra work to reconstruct one sequence.
 
+The patience piles are the structural picture behind that binary-search algorithm. [](#fig-lis) places each number on the first pile whose top is at least as large.
+
+:::: {.diagram #fig-lis module="dsa/paradigms/dp-proof" view="lis" title="Patience piles for the LIS of eight numbers" height="360"}
+Eight numbers $10,9,2,5,3,7,101,18$ are processed left to right. Each pile is a column; the top chip is the smallest ending value for that length. Blue is the pile top, green is the number just placed. The readouts give the number of piles and the current number. The initial state is before the first placement.
+
+::: {.fallback}
+The final piles are $[10,9,2]$, $[5,3]$, $[7]$, $[101,18]$; pile tops are $2,3,7,18$ and the LIS length is 4. One LIS is $2,5,7,101$.
+:::
+::::
+
+The pile count is the LIS length: four piles mean an increasing subsequence of length 4 exists, and no five-element increasing subsequence can exist because each new length needs a new pile. The top values $2,3,7,18$ are nondecreasing left to right, which is what makes binary search valid. The piles themselves do not store one subsequence; the parent pointers from the implementation reconstruct it.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* through 10 and 9. | Both go on pile 1; top becomes 9. | A smaller value replaces the top of the first pile it fits. |
+| Press *Next* to 5. | 2 on pile 1; 5 starts pile 2. | No pile top is at least 5 except a new pile. |
+| Continue to 18. | Piles 4; tops 2,3,7,18. | 18 replaces 101 on pile 4, keeping the smallest tail. |
+| Run to the end. | Length 4; one LIS is 2,5,7,101. | The pile count equals the LIS length. |
+:::
+
+
 ## Coin change {#coins}
 
 Input: coin denominations $c_1,\dots,c_k$ and an amount $A$, with unlimited coins of each denomination.
@@ -159,6 +225,17 @@ Switch between LCS, edit distance and 0/1 knapsack. Blue is the cell being fille
 Default LCS instance ABCBDAB / BDCABA: final length 4, one LCS is BCBA. Edit distance kitten / sitting: 3. Knapsack weights 1,3,4,5 with values 1,4,5,7 and capacity 7: optimum 9, choosing the weight-3 and weight-4 items.
 :::
 ::::
+
+The arrows are the recurrence made local: the current cell reads only the cells its formula names. In LCS a match pulls the diagonal and adds one; a mismatch pulls the top and left and takes the maximum. Edit distance adds the three operations, and knapsack compares skip (top) with take (top-left offset by the weight). The traceback is a second traversal of the same arrows, from the bottom-right cell to the border.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run LCS to the end. | Length 4; traceback BCBA. | The diagonal steps follow matching characters. |
+| Step to a mismatch in LCS. | Two arrows, top and left; value is their maximum. | A mismatch cannot use both last characters. |
+| Switch to *Edit distance* and run. | Distance 3 for kitten→sitting. | Three edits suffice and no two do. |
+| Switch to *Knapsack* and run. | Optimum 9 from items (3,4) and (4,5). | Skip/take recurrence chooses the better of two feasible states. |
+:::
 
 ## Implementation {#implementation}
 

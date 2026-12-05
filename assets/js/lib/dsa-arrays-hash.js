@@ -293,10 +293,232 @@
     return {frames: frames, result: entries(), stats: stats, capacity: cap, mode: mode};
   }
 
+
+  /** Deterministic distinct keys for probe experiments; no Math.random. */
+  function seededKeys(n, seed) {
+    const out = [];
+    const seen = new Set();
+    let x = (Number(seed) || 1) >>> 0;
+    let guard = 0;
+    while (out.length < n && guard < n * 20 + 100) {
+      x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+      const key = x % 1000003;
+      if (!seen.has(key)) { seen.add(key); out.push(key); }
+      guard += 1;
+    }
+    return out;
+  }
+
+  function openInsert(mode, m, keys) {
+    const slots = new Array(m).fill(null);
+    for (const key of keys) {
+      const h = hashKey(key, m);
+      const step = mode === 'double' ? 1 + hashKey(key, m - 1) : 1;
+      let placed = false;
+      for (let i = 0; i < m; i += 1) {
+        const index = (h + i * step) % m;
+        if (slots[index] === null) { slots[index] = key; placed = true; break; }
+      }
+      if (!placed) break;
+    }
+    return slots;
+  }
+
+  function successProbesOpen(mode, m, slots, keys) {
+    const probes = [];
+    for (const key of keys) {
+      if (slots.indexOf(key) < 0) continue;
+      const h = hashKey(key, m);
+      const step = mode === 'double' ? 1 + hashKey(key, m - 1) : 1;
+      let count = 0;
+      for (let i = 0; i < m; i += 1) {
+        const index = (h + i * step) % m;
+        if (slots[index] === null) break;
+        count += 1;
+        if (slots[index] === key) break;
+      }
+      probes.push(count);
+    }
+    return probes;
+  }
+
+  /** Successful-search probe counts for chaining, linear or double hashing on given keys. */
+  function probeSuccess(mode, m, keys) {
+    const cap = Math.max(1, Math.floor(Number(m) || 7));
+    const list = Array.isArray(keys) ? keys.map(Number) : [];
+    let probes;
+    if (mode === 'chain') {
+      const buckets = [];
+      for (let i = 0; i < cap; i += 1) buckets.push([]);
+      for (const key of list) buckets[hashKey(key, cap)].push(key);
+      probes = [];
+      for (const key of list) {
+        const bucket = buckets[hashKey(key, cap)];
+        const at = bucket.indexOf(key);
+        if (at >= 0) probes.push(at + 1);
+      }
+    } else {
+      if (mode !== 'linear' && mode !== 'double') throw new RangeError('mode must be chain, linear or double');
+      probes = successProbesOpen(mode, cap, openInsert(mode, cap, list), list);
+    }
+    const mean = probes.length ? probes.reduce(function (a, b) { return a + b; }, 0) / probes.length : 0;
+    const max = probes.length ? Math.max.apply(null, probes) : 0;
+    return {probes: probes, mean: mean, max: max, inserted: probes.length, load: probes.length / cap};
+  }
+
+  /** Seeded experiment: n random keys in m slots; returns the successful-search statistics. */
+  function probeExperiment(mode, m, n, seed) {
+    const cap = Math.max(2, Math.floor(Number(m) || 97));
+    const count = Math.max(0, Math.min(cap, Math.floor(Number(n) || 0)));
+    const keys = seededKeys(count, seed || 1);
+    const out = probeSuccess(mode, cap, keys);
+    out.keys = keys;
+    out.capacity = cap;
+    return out;
+  }
+
+  /** Bucket of one key under a named hash: 'mod', 'digits' (digit sum) or 'mix' (Knuth). */
+  function namedBucket(key, m, mode) {
+    const cap = Math.max(1, Math.floor(Number(m) || 7));
+    const k = Number(key);
+    if (mode === 'digits') {
+      let sum = 0, x = Math.abs(Math.trunc(k));
+      do { sum += x % 10; x = Math.floor(x / 10); } while (x > 0);
+      return sum % cap;
+    }
+    if (mode === 'mix') return (Math.imul(k, 2654435761) >>> 0) % cap;
+    return hashKey(k, cap);
+  }
+
+  /** Bucket histogram and contents under a named hash: 'mod', 'digits' or 'mix'. */
+  function bucketize(keys, m, mode) {
+    const cap = Math.max(1, Math.floor(Number(m) || 7));
+    const chosen = mode === 'digits' || mode === 'mix' ? mode : 'mod';
+    const buckets = [];
+    const counts = new Array(cap).fill(0);
+    for (let i = 0; i < cap; i += 1) buckets.push([]);
+    for (const raw of keys || []) {
+      const key = Number(raw);
+      const bucket = namedBucket(key, cap, chosen);
+      buckets[bucket].push(key);
+      counts[bucket] += 1;
+    }
+    return {mode: chosen, buckets: buckets, counts: counts,
+      nonEmpty: counts.filter(function (c) { return c > 0; }).length,
+      max: Math.max.apply(null, counts)};
+  }
+
+  function bucketCounts(keys, m, mode) {
+    const out = bucketize(keys, m, mode);
+    return {mode: out.mode, counts: out.counts, nonEmpty: out.nonEmpty, max: out.max};
+  }
+
+  /** Consecutive occupied runs in a boolean occupancy array. */
+  function runLengths(occupied) {
+    const runs = [];
+    let current = 0;
+    for (const bit of occupied || []) {
+      if (bit) current += 1;
+      else if (current) { runs.push(current); current = 0; }
+    }
+    if (current) runs.push(current);
+    const mean = runs.length ? runs.reduce(function (a, b) { return a + b; }, 0) / runs.length : 0;
+    return {runs: runs, mean: mean, longest: runs.length ? Math.max.apply(null, runs) : 0};
+  }
+
+  /** Occupied runs for a seeded set of keys inserted by linear or double hashing. */
+  function clusterExperiment(mode, m, n, seed) {
+    const cap = Math.max(2, Math.floor(Number(m) || 97));
+    const keys = seededKeys(Math.max(0, Math.min(cap - 1, Math.floor(Number(n) || 0))), seed || 1);
+    const slots = openInsert(mode === 'double' ? 'double' : 'linear', cap, keys);
+    const occupied = slots.map(function (slot) { return slot !== null; });
+    const runs = runLengths(occupied);
+    return {slots: slots, occupied: occupied, keys: keys, runs: runs.runs, longest: runs.longest,
+      mean: runs.mean, load: keys.length / cap, capacity: cap};
+  }
+
+  /**
+   * Linear probing with or without tombstones. Each operation pushes a frame with
+   * the full table and the slots inspected; `useTombstones: false` clears deleted
+   * slots, which can cut a live key's probe path short.
+   */
+  function tombstoneTrace(options) {
+    const opt = options || {};
+    const cap = Math.max(2, Math.floor(Number(opt.capacity) || 7));
+    const useTombstones = opt.useTombstones !== false;
+    const slots = new Array(cap).fill(null);
+    const frames = [];
+    function find(key) {
+      const path = [];
+      for (let step = 0; step < cap; step += 1) {
+        const index = (hashKey(key, cap) + step) % cap;
+        path.push(index);
+        const slot = slots[index];
+        if (slot === null) return {found: false, path: path, index: -1};
+        if (slot === TOMB) continue;
+        if (slot.key === key) return {found: true, path: path, index: index};
+      }
+      return {found: false, path: path, index: -1};
+    }
+    for (const op of opt.ops || []) {
+      const key = Number(op.key);
+      let found = false, path = [];
+      if (op.type === 'put') {
+        const hit = find(key);
+        path = hit.path;
+        if (hit.found) {
+          slots[hit.index].value = op.value;
+          found = true;
+        } else {
+          let target = -1;
+          for (let step = 0; step < cap; step += 1) {
+            const index = (hashKey(key, cap) + step) % cap;
+            if (slots[index] === null || slots[index] === TOMB) { target = index; break; }
+          }
+          if (target < 0) throw new RangeError('tombstoneTrace: table full');
+          slots[target] = {key: key, value: op.value};
+          found = true;
+        }
+      } else if (op.type === 'del') {
+        const hit = find(key);
+        path = hit.path;
+        if (hit.found) {
+          found = true;
+          slots[hit.index] = useTombstones ? TOMB : null;
+        }
+      } else if (op.type === 'get') {
+        const hit = find(key);
+        path = hit.path;
+        found = hit.found;
+      } else {
+        throw new RangeError('tombstoneTrace: unknown operation ' + op.type);
+      }
+      const snapshot = slots.map(function (slot) {
+        if (slot === null) return null;
+        if (slot === TOMB) return {tomb: true};
+        return {key: slot.key, value: slot.value};
+      });
+      const live = snapshot.filter(function (slot) { return slot && !slot.tomb; }).length;
+      frames.push({
+        type: op.type, key: key, found: found, path: path, capacity: cap, size: live,
+        slots: snapshot, useTombstones: useTombstones,
+        message: op.type === 'del'
+          ? (found ? 'Delete ' + key + ' after ' + path.length + ' probe(s); the slot becomes ' +
+            (useTombstones ? 'a tombstone.' : 'empty.') : key + ' is absent.')
+          : op.type === 'get'
+            ? 'Look up ' + key + ': ' + (found ? 'found' : 'absent') + ' after ' + path.length + ' probe(s).'
+            : 'Insert ' + key + ' after ' + path.length + ' probe(s).'
+      });
+    }
+    return {frames: frames, slots: slots, useTombstones: useTombstones, capacity: cap};
+  }
+
   Lab.dsa = Lab.dsa || {};
   Lab.dsa.hashing = {
     hashKey, run,
-    chainUnsuccessful, chainSuccessful, uniformUnsuccessful, uniformSuccessful
+    chainUnsuccessful, chainSuccessful, uniformUnsuccessful, uniformSuccessful,
+    seededKeys, probeSuccess, probeExperiment, namedBucket, bucketize, bucketCounts,
+    runLengths, clusterExperiment, tombstoneTrace
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

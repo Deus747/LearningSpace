@@ -15,7 +15,7 @@
       const P = Lab.dsa.prefix;
       const el = Lab.el;
       let values = [4, 0, 2, 7, 1];
-      let updates = [{lo: 1, hi: 4, delta: 3}];
+      let updates = [{lo: 1, hi: 4, delta: 3}, {lo: 0, hi: 2, delta: -2}];
       let frames = P.differenceFrames(values, updates);
       const dCells = el('div', {class: 'dsa-arr-cells'});
       const vCells = el('div', {class: 'dsa-arr-cells'});
@@ -77,6 +77,7 @@
           ? 'd[0] = a[0], d[i] = a[i] - a[i-1], d[n] = -a[n-1]'
           : 'add ' + frame.delta + ' on [' + frame.lo + ', ' + frame.hi + '): d[' + frame.lo + '] += ' + frame.delta +
             ', d[' + frame.hi + '] -= ' + frame.delta;
+        status.textContent = 'D = [' + frame.d.join(', ') + ']; values = [' + frame.values.join(', ') + '].';
       }
 
       function rebuild() {
@@ -94,7 +95,7 @@
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Difference-array presets'},
         el('span', {class: 'ui-seg-label', text: 'Presets'}),
         el('button', {type: 'button', text: 'One update', on: {click: function () {
-          arrayInput.value = '4, 0, 2, 7, 1'; updateInput.value = '1 4 3'; rebuild();
+          arrayInput.value = '4, 0, 2, 7, 1'; updateInput.value = '1 4 3; 0 2 -2'; rebuild();
         }}}),
         el('button', {type: 'button', text: 'Two updates', on: {click: function () {
           arrayInput.value = '1, 2, 3, 4, 5'; updateInput.value = '0 3 10; 2 5 -4'; rebuild();

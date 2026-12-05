@@ -6,7 +6,26 @@ toc: true
 toc-depth: 2
 ---
 
-A stack restricts insertion and deletion to one end, a queue to two opposite ends, and a deque to both ends. The restriction is the point: it makes the operations constant-time in an array with an index, or in a linked list with a head and tail. This page specifies the three abstract data types, proves the circular-buffer index identities, proves that a queue built from two stacks has amortised $O(1)$ operations, and proves the bracket-matching invariant. The cost model is the word-RAM with $O(1)$ array indexing and $O(1)$ pointer updates; $n$ is the number of stored items and $m$ the number of operations in a sequence.
+A stack restricts insertion and deletion to one end, a queue to two opposite ends, and a deque to both ends. The restriction is the point: it makes the operations constant-time in an array with an index, or in a linked list with a head and tail. This page specifies the three abstract data types, proves the circular-buffer index identities, proves that a queue built from two stacks has amortised $O(1)$ operations, and proves the bracket-matching invariant. The cost model is the word-RAM with $O(1)$ array indexing and $O(1)$ pointer updates; $n$ is the number of stored items and $m$ the number of operations in a sequence. [](#fig-adt) fixes the storage order and the end each operation touches.
+
+:::: {.diagram #fig-adt module="dsa/linear-structures/stack-queue" title="Stack, queue and deque under one operation language" height="560"}
+One storage row per structure. Blue marks the end that the next pop reads: the top for a stack, the front for a queue or deque. Amber marks the other end of a queue or deque. Each item prints its value and an end label (`top`, `front`, `back`, `left`, `right`). The initial state is an empty stack; the default run pushes $1,2,3$, pops once returning $3$, then pushes $4$.
+
+::: {.fallback}
+Stack: pushes $1,2,3$, pop returns $3$, push $4$; final $[1,2,4]$, top $4$, next pop $4$. Queue: pushes $1,2,3$, pop returns $1$, push $4$, pop returns $2$; final $[3,4]$, front $3$. Deque: the preset ends with $[1]$ after popping both ends.
+:::
+::::
+
+**Reading the figure.** The stack's blue item is always the last one written, so a pop removes the most recent push; the queue's blue item is the first one written, so a pop removes the oldest. The deque marks both ends, which is why it supports four operations. The `Order` readout names the discipline, and `Next pop` reports the value the next removal would return. Underflow is an empty row and a status message, not a special value.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the stack preset to the end. | Final $[1,2,4]$; top $4$; next pop $4$; size 3. | The pop removes the most recent push (3), then 4 is pushed on top. |
+| Switch to queue and run the preset. | Final $[3,4]$; front $3$; next pop $3$; order FIFO. | The two pops remove 1 and 2 in enqueue order. |
+| Switch to deque and run the preset. | Final $[1]$; left and right both point at 1. | `popleft` removes 0 and `popright` removes 2, leaving the middle item. |
+| Press *Underflow* in stack mode. | Two pop attempts on an empty stack report underflow; after pushing 8, the next pop returns 8. | The empty case must be detected before reading the top. |
+:::
 
 ## Abstract data types {#adts}
 
@@ -18,19 +37,11 @@ A **stack** over a set $E$ supports
 - `peek()`: return that element without removing it;
 - `is_empty()` and `size()`.
 
-The **LIFO invariant** is that `pop` returns elements in the reverse of their push order. A sequence of pushes $x_1,\dots,x_k$ followed by $k$ pops returns $x_k,x_{k-1},\dots,x_1$.
+The **LIFO invariant** is that `pop` returns elements in the reverse of their push order. A sequence of pushes $x_1,\dots,x_k$ followed by $k$ pops returns $x_k,x_{k-1},\dots,x_1$; [](#fig-adt) marks the top as the next pop.
 :::
 
 ::: {.definition #def-queue title="Queue (FIFO) and deque"}
-A **queue** supports `enqueue(x)` at the back and `dequeue()` at the front, returning the oldest remaining element. Its **FIFO invariant** is that dequeue order equals enqueue order. A **deque** (double-ended queue) supports `push_left`, `push_right`, `pop_left` and `pop_right`; a stack and a queue are special cases obtained by restricting which end is used.
-:::
-
-::: {.definition #def-buffer title="Circular buffer"}
-A circular buffer of capacity $c$ stores at most $c$ items in an array `buf[0:c]` together with `head` and `size`. The $k$-th item from the front, $0\le k<size$, is
-$$
-\operatorname{item}(k)=\texttt{buf}[(\texttt{head}+k)\bmod c].
-$$
-The back index is $(\texttt{head}+\texttt{size})\bmod c$. Push writes at the back and increments `size`; pop reads at `head`, advances `head` modulo $c$, and decrements `size`.
+A **queue** supports `enqueue(x)` at the back and `dequeue()` at the front, returning the oldest remaining element. Its **FIFO invariant** is that dequeue order equals enqueue order. A **deque** (double-ended queue) supports `push_left`, `push_right`, `pop_left` and `pop_right`; a stack and a queue are special cases obtained by restricting which end is used. [](#fig-adt) labels the front, back, left and right ends.
 :::
 
 ## Array and linked implementations {#implementations}
@@ -44,19 +55,69 @@ With a dynamic array and an index for the active end:
 - a singly linked stack pushes and pops at the head in $O(1)$; a singly linked queue needs both head and tail references.
 
 ::: {.proof title="Proof of the shifting cost"}
-`list.pop(0)` removes the element at index $0$ and moves each of the remaining $n-1$ references one position left, so it performs $n-1$ writes. Over $n$ dequeues of an $n$-element queue the total is $\sum_{i=0}^{n-1}i=n(n-1)/2=\Theta(n^2)$. A circular buffer changes only `head` and `size`, so it performs $O(1)$ writes per operation. A doubly linked list changes a constant number of links at either end.
+`list.pop(0)` removes the element at index $0$ and moves each of the remaining $n-1$ references one position left, so it performs $n-1$ writes. Over $n$ dequeues of an $n$-element queue the total is $\sum_{i=0}^{n-1}i=n(n-1)/2=\Theta(n^2)$. A circular buffer changes only `head` and `size`, so it performs $O(1)$ writes per operation. A doubly linked list changes a constant number of links at either end. [](#fig-queue-cost) plots the quadratic count against the zero element moves of the block deque and the ring.
 :::
+:::
+
+The gap between the two curves is the reason a queue is not built on `list.pop(0)`. [](#fig-queue-cost) counts element moves for $n$ enqueues followed by $n$ dequeues; the ring's index updates are constant per operation and move no elements.
+
+:::: {.diagram #fig-queue-cost module="dsa/linear-structures/queue-cost" title="Element moves for n enqueues and n dequeues" height="430"}
+The horizontal axis is the queue length $n$; the vertical axis is the number of element moves over the whole workload. Amber is `list.pop(0)` with $n(n-1)/2$ moves; green is a block deque or circular buffer with zero element moves. The initial marker is $n=24$, with 276 list moves and a worst single shift of 23.
+
+::: {.fallback}
+At $n=16$ the list moves 120 references and the deque and ring move 0; at $n=64$ the list moves 2,016; at $n=100$ it moves 4,950. The worst single list dequeue shifts $n-1$ references.
+:::
+::::
+
+**Reading the figure.** The amber curve is quadratic: each of the $n$ dequeues shifts the remaining suffix, so the totals sum to $n(n-1)/2$. The green line stays at zero because a block deque and a circular buffer update a head index and a size instead of moving elements. The vertical marker reports the exact count at $n$; the flat line counts element moves, not speed.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=16$. | List moves 120; deque 0; ring 0; worst shift 15. | $16\cdot15/2=120$; the last dequeue of the workload shifts 15 references. |
+| Set $n=64$. | List moves 2,016; the green line remains 0. | $64\cdot63/2=2{,}016$. |
+| Set $n=100$. | List moves 4,950; worst shift 99. | The count is quadratic in $n$; the ring's index arithmetic is constant. |
+| Set $n=4$. | List moves 6; worst shift 3. | $4\cdot3/2=6$, the smallest non-trivial case. |
+:::
+
+## Circular buffer {#circular}
+
+::: {.definition #def-buffer title="Circular buffer"}
+A circular buffer of capacity $c$ stores at most $c$ items in an array `buf[0:c]` together with `head` and `size`. The $k$-th item from the front, $0\le k<size$, is
+$$
+\operatorname{item}(k)=\texttt{buf}[(\texttt{head}+k)\bmod c].
+$$
+The back index is $(\texttt{head}+\texttt{size})\bmod c$. Push writes at the back and increments `size`; pop reads at `head`, advances `head` modulo $c$, and decrements `size`.
 :::
 
 ::: {.theorem #thm-circular title="Circular-buffer indexing"}
 If the buffer is non-empty, the front item is `buf[head]` and the back item is `buf[(head+size-1) mod c]`. A push at the back writes index `(head+size) mod c` and a pop from the front reads `buf[head]`; after the update the representation still satisfies [](#def-buffer).
 
 ::: {.proof title="Proof"}
-The $k$-th item is at `(head+k) mod c`, so $k=0$ gives the front and $k=size-1$ gives the back. A push writes at $k=size$ before incrementing `size`, which is the new back, and the new size is $size+1$, so the formula holds with the same `head`. A pop removes $k=0$ and sets `head'=(head+1) mod c`, $size'=size-1$; for $0\le k<size'$, the new $k$-th item is `buf[(head'+k) mod c] = buf[(head+1+k) mod c]`, which was the old $(k+1)$-th item. Every remaining item keeps its relative order.
+The $k$-th item is at `(head+k) mod c`, so $k=0$ gives the front and $k=size-1$ gives the back. A push writes at $k=size$ before incrementing `size`, which is the new back, and the new size is $size+1$, so the formula holds with the same `head`. A pop removes $k=0$ and sets `head'=(head+1) mod c`, $size'=size-1$; for $0\le k<size'$, the new $k$-th item is `buf[(head'+k) mod c] = buf[(head+1+k) mod c]`, which was the old $(k+1)$-th item. Every remaining item keeps its relative order. [](#fig-circular) draws the two indices and the wrap on a capacity-5 ring.
 :::
 :::
 
-The representation distinguishes full from empty by `size`, not by `head == tail`. Without a size or a one-slot gap, a buffer with `head == tail` is ambiguous: it can mean empty or full, and a push cannot decide whether to overwrite.
+The representation must distinguish full from empty. `head == tail` alone is ambiguous: it can mean empty or full, and a push cannot decide whether to overwrite. [](#fig-circular) compares the two correct strategies, an explicit size and one empty slot, with the ambiguous rule.
+
+:::: {.diagram #fig-circular module="dsa/linear-structures/queue-circular" title="Circular buffer: wraparound and the full/empty policies" height="720"}
+Eight slots at most, each labelled with its index and value; blue `H` is the head read by pop, amber `T` the next write position, and grey `∅` an empty slot. The policy selector switches between an explicit size, a one-slot gap, and the naive `head == tail` rule. The initial state is capacity 5, head 0, next write 0, reported size 0; the default operation string is push $1,\dots,5$, pop, push 6.
+
+::: {.fallback}
+Size policy: after five pushes and one pop, head 1, size 5, next write 1, logical `[2,3,4,5,6]`. Gap policy: the fifth push is rejected because the buffer holds at most 4 items; after the pop and push 6, head 1, next write 0, logical `[2,3,4,6]`. Naive: after five pushes `head == tail == 0` reports size 0 while 5 items are stored; the pop raises.
+:::
+::::
+
+**Reading the figure.** `H` and `T` move clockwise through the slots; when either passes the last index it wraps to 0, and the logical order is read from `H` forward by `size` positions. Under the size policy `T` is `(head + size) mod c` and the buffer can fill all $c$ slots. Under the gap policy `T` is the next write index and the buffer is full when advancing `T` would reach `H`, so only $c-1$ slots are usable. Under the naive rule the same `H == T` state is shown as empty while all slots hold values, which is the ambiguity the other two policies remove.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Size policy, capacity 5, run the preset. | Final head 1, next write 1, reported 5, stored 5, logical `[2,3,4,5,6]`. | The pop frees index 0 and the push writes 6 at `(1+4) mod 5 = 0`; the ring wraps. |
+| Switch to gap policy, same operations. | The fifth push is rejected; final reported 4, stored 4, head 1, next write 0, logical `[2,3,4,6]`. | The gap reserves one slot, so capacity 5 holds at most 4; the push of 6 writes at index 4. |
+| Switch to `head == tail`, capacity 5, push five items. | Reported size 0 while stored items 5; `head == tail == 0`; the next pop raises. | The naive rule reads the full state as empty; the live order `[1,2,3,4,5]` is unrepresentable. |
+| Naive, continue with pop then push 6. | The pop raises; push 6 overwrites item 1 at index 0, and the reported logical order becomes `[6]`. | With no size and no gap, a push after the ambiguous state cannot know whether it is overwriting the oldest item. |
+:::
 
 ## Queue from two stacks {#two-stacks}
 
@@ -66,8 +127,27 @@ Maintain an input stack $I$ and an output stack $O$. Enqueue pushes onto $I$. De
 ::: {.proof title="Proof of order and the amortised bound"}
 *Order.* Enqueued elements enter $I$ in order. A transfer reverses them into $O$, so the oldest element of $I$ becomes the top of $O$; elements already in $O$ are older than every element of $I$ and remain above the transferred ones. Thus the top of $O$ is always the oldest element, and dequeue returns it. While $O$ is non-empty, no transfer occurs, so this order is preserved.
 
-*Cost.* Each element is pushed onto $I$ once, moved from $I$ to $O$ at most once, and popped from $O$ at most once. Across $m$ operations the total number of stack pushes and pops is at most $3m$ (some enqueues are never dequeued, which only lowers the count). Hence the amortised cost per operation is $O(1)$. A single dequeue that triggers a transfer can cost $\Theta(n)$, so the bound is amortised, not worst-case.
+*Cost.* Each element is pushed onto $I$ once, moved from $I$ to $O$ at most once, and popped from $O$ at most once. Across $m$ operations the total number of stack pushes and pops is at most $3m$ (some enqueues are never dequeued, which only lowers the count). Hence the amortised cost per operation is $O(1)$. A single dequeue that triggers a transfer can cost $\Theta(n)$, so the bound is amortised, not worst-case. [](#fig-two-stack) accumulates the stack operations and the $3m$ bound at every step.
 :::
+:::
+
+:::: {.diagram #fig-two-stack module="dsa/linear-structures/two-stack-queue" title="A queue from an input and an output stack" height="560"}
+Two vertical stacks: the input stack on the left receives enqueues at its top; the output stack on the right serves dequeues from its top. The top item is blue. Both stacks start empty; the readouts accumulate transfers, dequeues, stack operations (pushes plus pops) and the $3m$ bound for the operations processed so far. The default sequence is enqueue 1, enqueue 2, dequeue, enqueue 3, dequeue, dequeue.
+
+::: {.fallback}
+Default: 3 item transfers, 3 dequeues, 12 stack operations, bound 18 for 6 queue operations. Block then drain of 3 enqueues and 3 dequeues also transfers 3 items and costs 12 stack operations.
+:::
+::::
+
+**Reading the figure.** An enqueue adds one push to the input stack. A dequeue whose output stack is empty first moves every input item across, one pop and one push per item, then pops the output top; a dequeue with a non-empty output stack costs one pop. `Stack ops` is the sum of those pushes and pops, and it stays below `3m` because each item crosses the boundary at most once.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the default sequence to the end. | Transfers 3, dequeued 3, stack ops 12, bound 18. | Three enqueue pushes, three transfer moves (6 operations), three dequeue pops: $3+6+3=12\le18$. |
+| Use *Block then drain*: enqueue 1,2,3 then three dequeues. | Transfers 3, stack ops 12, bound 18. | The first dequeue transfers all three; the next two pop the output stack without another transfer. |
+| Use *Empty dequeue*: dequeue, enqueue 5, dequeue, dequeue. | Processed 4, transfers 1, dequeued 1, stack ops 4, bound 12. | The empty dequeue performs no stack operation but still counts as one of the $m$ operations. |
+| Enqueue 20 items, then dequeue all 20. | Transfers 20, stack ops 80, bound 120. | Each item is pushed once, transferred once (2 operations), and popped once. |
 :::
 
 ## Bracket matching {#brackets}
@@ -76,41 +156,96 @@ Maintain an input stack $I$ and an output stack $O$. Enqueue pushes onto $I$. De
 Scan a string of brackets left to right with a stack. On an opening bracket push it; on a closing bracket, if the stack is empty or its top is not the matching opener, reject; otherwise pop. Accept exactly when the stack is empty at the end.
 
 ::: {.proof title="Proof by the unmatched-opener invariant"}
-After processing a prefix, the stack contains exactly the opening brackets of that prefix that have not yet been matched, in order, with the most recent on top. *Initialisation:* the empty prefix has no unmatched opener. *Maintenance:* an opener is unmatched and is pushed; a closer matches the most recent unmatched opener, which is the stack top, or fails if the stack is empty or the types differ. *Termination:* the stack is empty exactly when every opener has been matched, which is the definition of a balanced string. The scan is $O(n)$ time and $O(n)$ space in the worst case.
+After processing a prefix, the stack contains exactly the opening brackets of that prefix that have not yet been matched, in order, with the most recent on top. *Initialisation:* the empty prefix has no unmatched opener. *Maintenance:* an opener is unmatched and is pushed; a closer matches the most recent unmatched opener, which is the stack top, or fails if the stack is empty or the types differ. *Termination:* the stack is empty exactly when every opener has been matched, which is the definition of a balanced string. The scan is $O(n)$ time and $O(n)$ space in the worst case. [](#fig-brackets) shows the stack contents at every character and the first rejection.
 :::
 :::
 
-A mismatch is detected at the first closing bracket whose top does not match; for `([)]` this is the `)` at index $2$, because the top is `[`.
+A mismatch is detected at the first closing bracket whose top does not match. [](#fig-brackets) scans the string and keeps the unmatched openers visible under the current character.
+
+:::: {.diagram #fig-brackets module="dsa/linear-structures/queue-brackets" title="Balanced brackets with the unmatched-opener stack" height="500"}
+The top row is the character stream with indices; blue is the current character, grey the consumed prefix, red the rejection position. The right panel is the stack of unmatched openers, bottom to top, with each opener's index. The initial state is position 0 with an empty stack; the default string is `([{}])`, which is accepted. The presets include the crossed `([)]`, the two openers `((`, and the lone closer `]`.
+
+::: {.fallback}
+`([{}])` is accepted and ends with an empty stack. `([)]` is rejected at index 2 with stack `(`, `[`. `((` is rejected at the end with two unmatched openers at indices 0 and 1. `]` is rejected at index 0 with an empty stack.
+:::
+::::
+
+**Reading the figure.** The stack never contains a closer: each closing character either matches the top opener and pops it, or rejects. On `([)]` the top at index 2 is `[`, not the `(` that `)` requires, so the red character is the first violation. On `((` the scan finishes with two openers, which is a failure of the termination condition rather than of a closer. The depth readout is the size of the unmatched-opener set.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run `([{}])` to the end. | Result `balanced`; stack depth 0; positions pushed and popped in order. | Every closer matches the current top and the final stack is empty. |
+| Run `([)]`. | Rejected at position 2; stack `(`, `[`; depth 2. | `)` requires `(` but the top is `[`; the types differ. |
+| Run `((`. | Rejected at the end; stack depth 2; positions 0 and 1. | The scan completes with two unmatched openers. |
+| Run `]`. | Rejected at position 0; stack depth 0. | A closer with no opener cannot match. |
+:::
 
 ## Expression evaluation {#shunting-yard}
 
-The shunting-yard algorithm converts an infix expression with binary operators, parentheses and unary minus into reverse Polish notation (RPN) using an output queue and an operator stack. Its precedence rule is: before pushing an operator $o$, pop every operator on the stack with higher precedence, or equal precedence when $o$ is left-associative. Operands go directly to the output; `(` is pushed and `)` pops until the matching `(`. The invariant is that the output is a valid RPN prefix for the tokens already consumed, and the stack holds operators whose right operand has not yet been completed. Evaluating the RPN with a value stack then gives the expression's value in $O(n)$ time for $n$ tokens. The proof is an induction on the token sequence, with the invariant above; the page's implementation checks the conversion against Python's own evaluation on a fixed set of expressions.
+The shunting-yard algorithm converts an infix expression with binary operators and parentheses into reverse Polish notation (RPN) using an output queue and an operator stack. Its precedence rule is: before pushing an operator $o$, pop every operator on the stack with higher precedence, or equal precedence when $o$ is left-associative. Operands go directly to the output; `(` is pushed and `)` pops until the matching `(`. [](#fig-shunting) shows the two structures at every token.
+
+:::: {.diagram #fig-shunting module="dsa/linear-structures/queue-shunting" title="Shunting-yard: output queue and operator stack" height="620"}
+The input token row highlights the current character; the output queue is read front to back, and the operator stack bottom to top. Blue is the current token, amber the stack top, green the last output token. The initial state is an empty output queue and an empty operator stack at token index −1; the default expression is `1+2*3`, which becomes 1 2 3 * +. The presets cover parentheses, right-associative `^`, and an unmatched parenthesis.
+
+::: {.fallback}
+`1+2*3` becomes `1 2 3 * +`. `(1+2)*3` becomes `1 2 + 3 *`. `2^3^2` becomes `2 3 2 ^ ^` because `^` is right associative. `8/2-3` becomes `8 2 / 3 -`; `(1+2` is rejected as unclosed.
+:::
+::::
+
+**Reading the figure.** An operand moves straight to the output queue. An operator waits until every higher-precedence operator, and every equal-precedence left-associative operator, has been popped; then it is pushed. A `)` pops to the matching `(` and discards it, so the output contains no parentheses. At the end the stack is drained, and the output length equals the operands plus the binary operators. The Python implementation covers `+ - * /`; the figure also shows the right-associative `^` rule, where equal precedence does not pop.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run `1+2*3`. | RPN `1 2 3 * +`; at the `*` token the stack is `+ *`. | `*` has higher precedence than `+`, so `+` stays below it until the end. |
+| Run `(1+2)*3`. | RPN `1 2 + 3 *`; the `)` pops `+` and discards `(`. | The parenthesised subexpression is completed before `*` is pushed. |
+| Run `2^3^2`. | RPN `2 3 2 ^ ^`; the second `^` does not pop the first. | `^` is right associative, so equal precedence stays on the stack. |
+| Run `8/2-3`. | RPN `8 2 / 3 -`; the `-` pops `/` first. | Division has higher precedence than subtraction. |
+:::
+
+Evaluating the RPN with a value stack gives the expression's value in $O(n)$ time for $n$ tokens: an operand pushes, and an operator pops its two operands and pushes the result. The invariant is that the output is a valid RPN prefix for the tokens already consumed, and the stack holds operators whose right operand has not yet been completed; each pop emits an operator only after both of its operands are in the output.
+
+## BFS and DFS frontiers {#traversal}
+
+The same graph traversal differs only in which end of the frontier is removed. BFS uses a queue and removes the oldest discovered vertex; DFS uses a stack and removes the newest. [](#fig-bfs-dfs) runs both on a seven-node tree.
+
+:::: {.diagram #fig-bfs-dfs module="dsa/linear-structures/queue-bfs-dfs" title="BFS queue against DFS stack on the same tree" height="640"}
+A seven-node tree with the current node blue, visited nodes green, frontier nodes amber and unseen nodes grey. The frontier panel reads a BFS queue front to back, or a DFS stack bottom to top; the visited order is appended below. The mode selector switches BFS and DFS; the initial BFS state has the root 0 in the frontier and an empty visited order.
+
+::: {.fallback}
+BFS visiting order: `0,1,2,3,4,5,6`. DFS visiting order: `0,1,3,4,2,5,6`. After visiting the root, the BFS queue is `1,2` (front 1); the DFS stack is `2,1` bottom to top (top 1).
+:::
+::::
+
+**Reading the figure.** BFS marks a vertex when it is enqueued, so each vertex enters the queue once. The queue holds all vertices at distance $d$ before any at distance $d+1$, so the visited order is nondecreasing in depth. DFS marks a vertex when it is popped and pushes neighbours in reverse order, so the next pop is the first child; its stack can hold vertices from several depths, and the top is the newest discovery.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run BFS to the end. | Order `0,1,2,3,4,5,6`; after the root the queue is `1,2`. | The queue removes the oldest discovery, so the two children are visited before any grandchild. |
+| Run DFS to the end. | Order `0,1,3,4,2,5,6`; after the root the stack is `2,1` bottom to top. | The stack removes the newest discovery, so it follows the first child to a leaf before the second child. |
+| In BFS, step once after the root. | Node 1 is current; queue `2,3,4`; order length 2. | Dequeuing 1 enqueues its children 3 and 4 behind the waiting 2. |
+| In DFS, step once after the root. | Node 1 is current; stack `2,4,3` bottom to top; order length 2. | Pushing 3 and 4 in reverse order puts 3 on top, so 3 is visited next. |
+:::
+
+::: {.proposition #prop-bfs title="BFS visits in nondecreasing distance"}
+With a FIFO queue and marking on enqueue, BFS removes vertices in nondecreasing order of their distance from the start. In particular, on a tree it visits all vertices at depth $d$ before any vertex at depth $d+1$.
+
+::: {.proof title="Proof by the queue invariant"}
+At the start of each dequeue, the queue contains vertices at distances $d$ and $d+1$ only, with every distance-$d$ vertex ahead of every distance-$d+1$ vertex. Initially the start is at distance 0 and the queue has one vertex. Dequeuing a distance-$d$ vertex appends its undiscovered neighbours, all at distance $d+1$, behind the existing queue, so the order is preserved. A distance-$d+1$ vertex is dequeued only after all distance-$d$ vertices, hence the visited distances are nondecreasing. [](#fig-bfs-dfs) shows the queue contents after each step; the DFS stack violates the invariant because it can place a newly discovered depth-3 vertex above an older depth-1 vertex.
+:::
+:::
 
 ## Worked example {#example}
 
 **Brackets.** `([{}])`: push `(`, `[`, `{`; `}` pops `{`; `]` pops `[`; `)` pops `(`; the stack is empty, so the string is accepted. `([)]`: push `(`, `[`; the `)` at index $2$ sees top `[`, a mismatch, so it is rejected at index $2$. `((` leaves two unmatched openers and is rejected at the end.
 
-**Circular buffer.** Capacity $5$, head $0$, size $0$: push $1,2,3,4,5$ writes indices $0,1,2,3,4$ and makes the buffer full. Pop twice reads indices $0,1$ and sets head $2$, size $3$. Push $6$ writes at $(2+3)\bmod5=0$, so the buffer holds logical order $3,4,5,6$ with head $2$; the physical array is $[6,4,5,3]$? Wait: indices after the operations are `buf[2]=3`, `buf[3]=4`, `buf[4]=5`, and the new write at `buf[0]=6`, while `buf[1]` still holds the stale value $2$. The logical order from head $2$ is $3,4,5,6$, and the physical array is $[6,2,3,4,5]$; the stale $2$ at index $1$ is outside the live range and must never be read. A buffer with a stale cell is correct only because `size` bounds the live window.
+**Circular buffer.** Capacity $5$, head $0$, size $0$: push $1,2,3,4,5$ writes indices $0,1,2,3,4$ and makes the buffer full. Pop twice reads indices $0,1$ and sets head $2$, size $3$. Push $6$ writes at $(2+3)\bmod5=0$, so the live order is $3,4,5,6$ with head $2$. The live cells are `buf[2]=3`, `buf[3]=4`, `buf[4]=5` and `buf[0]=6`; `buf[1]` still holds the stale value $2$, which is outside the live window and is never read. The stale cell is harmless only because `size` bounds the live range.
 
 **Two-stack queue.** Enqueue $1,2$: $I=[1,2]$ (top $2$). Dequeue: transfer gives $O=[2,1]$ (top $1$), pop returns $1$; one transfer of two elements. Enqueue $3$: $I=[3]$. Dequeue returns $2$ from $O$. Dequeue: $O$ is empty, transfer $3$ to $O$, pop returns $3$. Total transfers $3$, all of them moves of elements that are each moved once.
 
-:::: {.diagram #fig-adt module="dsa/linear-structures/stack-queue" title="Stack, queue, deque and circular buffer under one operation language" height="620"}
-The default is a stack with pushes and a pop. Switching to queue, deque or circular buffer changes which ends are legal and shows the array positions; the circular mode prints `head`, `size` and the back index `(head+size) mod capacity`.
-
-::: {.fallback}
-Stack preset pushes $1,2,3$, pops once (returning $3$), then pushes $4$; the stack is $1,2,4$ with top $4$. Circular preset with capacity $5$ pushes $1,2,3$, pops $1$, then pushes $4,5,6$; the final write wraps to index $0$, head is $1$, and the logical order is $2,3,4,5,6$.
-:::
-::::
-
-:::: {.diagram #fig-two-stack module="dsa/linear-structures/two-stack-queue" title="A queue from an input and an output stack" height="520"}
-Enqueues push onto the input stack; a dequeue with an empty output stack transfers the whole input stack and then pops the oldest item. The transfer counter is cumulative, and the status line explains each move.
-
-::: {.fallback}
-Default sequence: enqueue $1,2$, dequeue (two transfers, returns $1$), enqueue $3$, dequeue (returns $2$), dequeue (one transfer, returns $3$). Final counters: three transfers and three dequeues.
-:::
-::::
-
-## Implementation {#implementation}
+**Shunting-yard.** `1+2*3`: operand $1$ to output; `+` pushed; $2$ to output; `*` pushed above `+`; $3$ to output; end pops `*` then `+`, giving `1 2 3 * +`. `2^3^2`: the second `^` is right associative and does not pop the first, giving `2 3 2 ^ ^`.
 
 ```python
 from collections import deque
@@ -258,6 +393,37 @@ def eval_rpn(tokens: list[str]) -> int:
     return stack[0]
 
 
+def bfs_order(adj: list[list[int]], start: int) -> list[int]:
+    """BFS visiting order from start; marks on enqueue."""
+    seen = {start}
+    q: deque[int] = deque([start])
+    order: list[int] = []
+    while q:
+        v = q.popleft()
+        order.append(v)
+        for w in adj[v]:
+            if w not in seen:
+                seen.add(w)
+                q.append(w)
+    return order
+
+
+def dfs_order(adj: list[list[int]], start: int) -> list[int]:
+    """Iterative DFS visiting order; pushes neighbours in reverse."""
+    seen: set[int] = set()
+    stack = [start]
+    order: list[int] = []
+    while stack:
+        v = stack.pop()
+        if v in seen:
+            continue
+        seen.add(v)
+        order.append(v)
+        for w in reversed(adj[v]):
+            stack.append(w)
+    return order
+
+
 # --- stack and queue oracles ------------------------------------------------------------
 s = Stack()
 for value in [1, 2, 3]:
@@ -374,6 +540,11 @@ for expr in ["1+2*3", "(1+2)*3", "8/2-3", "1+2+3*4", "7-(2+3)"]:
     tokens = shunting_yard(expr)
     assert eval_rpn(tokens) == eval(expr), expr
 assert shunting_yard("1+2*3") == ["1", "2", "3", "*", "+"]
+
+# --- BFS and DFS orders ------------------------------------------------------------------
+tree = [[1, 2], [3, 4], [5, 6], [], [], [], []]
+assert bfs_order(tree, 0) == [0, 1, 2, 3, 4, 5, 6]
+assert dfs_order(tree, 0) == [0, 1, 3, 4, 2, 5, 6]
 ```
 
 ## Complexity and comparison {#costs}
@@ -382,33 +553,29 @@ assert shunting_yard("1+2*3") == ["1", "2", "3", "*", "+"]
 |:--|:--|:--|:--|:--|
 | Array stack | $O(1)$ amortised | $O(1)$ | $O(1)$ | capacity slack |
 | Linked stack | $O(1)$ | $O(1)$ | $O(1)$ | one link per node |
-| Circular-buffer queue | $O(1)$ | $O(1)$ | $O(1)$ | fixed capacity |
+| Circular-buffer queue | $O(1)$ | $O(1)$ | $O(1)$ | fixed capacity; size or one gap |
 | Two-stack queue | $O(1)$ | $O(1)$ amortised, $O(n)$ worst case | $O(1)$ amortised | two stacks |
 | `list.pop(0)` queue | $O(1)$ | $\Theta(n)$ | $O(1)$ | capacity slack |
 | `collections.deque` | $O(1)$ | $O(1)$ | $O(1)$ at the ends | block table |
 
-The two-stack queue's worst-case dequeue is linear when it transfers $n$ elements, but the total over any sequence is linear by [](#thm-two-stack). `collections.deque` is the production choice for a queue; it is a block-based ring buffer with $O(1)$ operations at both ends.
+The two-stack queue's worst-case dequeue is linear when it transfers $n$ elements, but the total over any sequence is linear by [](#thm-two-stack). `collections.deque` is the production choice for a queue; it is a block-based ring buffer with $O(1)$ operations at both ends. The circular buffer's two policies trade capacity for simplicity: a size field holds $c$ items, a one-slot gap holds $c-1$ and needs no size field.
 
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**A queue built with `list.pop(0)`.** Each dequeue shifts every remaining reference. For $n$ items the total is $n(n-1)/2$ moves, so a BFS that looks linear in the number of vertices becomes quadratic. Use `collections.deque` or a circular buffer.
+**A queue built with `list.pop(0)`.** Each dequeue shifts every remaining reference. For $n$ items the total is $n(n-1)/2$ moves, so a BFS that looks linear in the number of vertices becomes quadratic. [](#fig-queue-cost) plots the count; use `collections.deque` or a circular buffer.
 :::
 
 ::: {.pitfall}
-**Full versus empty in a circular buffer.** If `head == tail` is the only state, an empty and a full buffer are indistinguishable. Keep a `size` counter or leave one slot unused; the page keeps `size`.
+**Full versus empty in a circular buffer.** If `head == tail` is the only state, an empty and a full buffer are indistinguishable. [](#fig-circular) shows the naive rule reporting size 0 for five stored items; keep a `size` counter or leave one slot unused.
 :::
 
 ::: {.pitfall}
-**Underflow.** `pop` on an empty stack, `dequeue` on an empty queue, and `pop` from an empty buffer must raise or return a documented sentinel. The two-stack queue must check both stacks after a transfer, not only the output stack before it.
+**Underflow.** `pop` on an empty stack, `dequeue` on an empty queue, and `pop` from an empty buffer must raise or return a documented sentinel. The two-stack queue must check both stacks after a transfer, not only the output stack before it. [](#fig-adt) reports the empty row and the underflow status.
 :::
 
 ::: {.pitfall}
-**Forgetting to maintain the tail.** A singly linked queue with a tail pointer must update the tail when the queue becomes empty; otherwise the next enqueue writes into a detached node. This is the same bug as in [Linked Lists](linked-lists.qmd).
-:::
-
-::: {.pitfall}
-**Shunting-yard associativity.** For left-associative operators, equal precedence pops; for right-associative exponentiation, equal precedence does not pop. Using one rule for both reverses the evaluation order of `a^b^c` or `a-b-c`.
+**Shunting-yard associativity.** For left-associative operators, equal precedence pops; for right-associative exponentiation, equal precedence does not pop. Using one rule for both reverses the evaluation order of `a^b^c` or `a-b-c`; [](#fig-shunting) shows the second `^` staying on the stack.
 :::
 
 ## Practice {#practice}
@@ -437,6 +604,12 @@ At most $50$: every element is transferred at most once, and there are $50$ enqu
 Indices: `0 '('`, `1 '['`, `2 ')'`. The stack after index $1$ is `(`, `[` with `[` on top. At index $2$ the closing `)` requires `(`, but the top is `[`, so the algorithm rejects at index $2$. The stack content at failure is `(`, `[`.
 :::
 
+**Problem 5 — BFS frontier.** On the tree of [](#fig-bfs-dfs), give the BFS queue after visiting the root and after visiting the next node.
+
+::: {.solution title="Solution"}
+After the root, the queue is `1,2` (front 1). Dequeuing 1 enqueues 3 and 4, so the queue is `2,3,4`; the next dequeue returns 2. The visited order is $0,1,2,3,4,5,6$.
+:::
+
 ## Quick revision {#quick-revision}
 
 | Item | Statement |
@@ -445,8 +618,10 @@ Indices: `0 '('`, `1 '['`, `2 ')'`. The stack after index $1$ is `(`, `[` with `
 | Queue | FIFO; dequeue at the front, $O(1)$ in a circular buffer or deque. |
 | Deque | $O(1)$ at both ends in a block-based or doubly linked representation. |
 | Circular buffer | item $k$ is `buf[(head+k) mod c]`; back is `(head+size) mod c`. |
+| Full/empty policies | explicit size holds $c$ items; one-slot gap holds $c-1$; `head == tail` alone is ambiguous. |
 | Two-stack queue | transfer input to output when output is empty; at most $3m$ stack operations. |
 | Brackets | stack of unmatched openers; mismatch or non-empty final stack rejects. |
+| BFS / DFS | queue removes the oldest frontier vertex; stack removes the newest. |
 | `list.pop(0)` | $\Theta(n)$ per call, $\Theta(n^2)$ for $n$ dequeues. |
 
 ::: {.quiz title="Check: circular buffer"}

@@ -140,3 +140,88 @@ test('the fixed window sum slides without recomputing the window', () => {
     assert.ok(f.sum <= f.best);
   });
 });
+
+test('the pair grid eliminates rows and columns with a justified comparison', () => {
+  const a = [1, 3, 4, 6, 8, 10];
+  const frames = W.pairGridTrace(a, 10);
+  assert.deepEqual(frames[frames.length - 1].result, [2, 3]);
+  assert.equal(frames[frames.length - 1].comparisons, 5);
+  const rowSet = new Set(), colSet = new Set();
+  for (const frame of frames) {
+    if (!frame.eliminated) continue;
+    const {axis, index, partner, sum} = frame.eliminated;
+    if (axis === 'row') {
+      assert.ok(sum < 10);
+      assert.equal(a[index] + a[partner], sum);
+      rowSet.add(index);
+      for (let j = index + 1; j <= partner; j += 1) assert.ok(a[index] + a[j] <= sum);
+    } else {
+      assert.ok(sum > 10);
+      assert.equal(a[partner] + a[index], sum);
+      colSet.add(index);
+      for (let i = partner; i < index; i += 1) assert.ok(a[i] + a[index] >= sum);
+    }
+  }
+  assert.deepEqual([...rowSet].sort((x, y) => x - y), [0, 1]);
+  assert.deepEqual([...colSet].sort((x, y) => x - y), [4, 5]);
+  assert.equal(W.pairSumSorted(a, 10)[0], 2);
+  assert.equal(W.pairSumSorted(a, 10)[1], 3);
+  const none = W.pairGridTrace([1, 2, 3], 99);
+  assert.equal(none[none.length - 1].result, null);
+});
+
+test('the distinct-window staircase is exact and the pointer path stays inside it', () => {
+  const s = 'abcabcbb';
+  const data = W.uniqueStaircase(s);
+  assert.deepEqual(data.maxR, [3, 4, 5, 6, 6, 7, 7, 8]);
+  assert.equal(data.feasible, 18);
+  for (let l = 0; l < s.length; l += 1) {
+    for (let r = l; r <= s.length; r += 1) {
+      const chars = s.slice(l, r);
+      const distinct = new Set(chars).size === chars.length;
+      assert.equal(distinct, r <= data.maxR[l]);
+    }
+  }
+  for (const point of data.path) {
+    const chars = s.slice(point.l, point.r);
+    assert.equal(new Set(chars).size, chars.length);
+  }
+  assert.equal(data.best.length, W.longestUnique(s).length);
+  assert.equal(data.path[data.path.length - 1].best, 3);
+});
+
+test('the negative-window greedy fails on (2, -3, 2) but matches brute force without negatives', () => {
+  const bad = W.negativeWindowTrace([2, -3, 2], 1);
+  assert.deepEqual(bad.greedy, {best: 2, bestRange: [1, 3]});
+  assert.deepEqual(bad.brute.bestRange, [0, 3]);
+  assert.equal(bad.brute.best, 3);
+  for (const frame of bad.frames) {
+    const sum = frame.r > frame.l ? [2, -3, 2].slice(frame.l, frame.r).reduce((x, y) => x + y, 0) : 0;
+    assert.equal(frame.sum, sum);
+  }
+  let state = 17;
+  const next = () => { state = (state * 1103515245 + 12345) % 2147483648; return state; };
+  for (let trial = 0; trial < 60; trial += 1) {
+    const n = 1 + (next() % 10);
+    const a = Array.from({length: n}, () => next() % 8);
+    const k = next() % 12;
+    const run = W.negativeWindowTrace(a, k);
+    assert.equal(run.greedy.best, run.brute.best);
+  }
+  const empty = W.negativeWindowTrace([], 3);
+  assert.equal(empty.greedy.best, 0);
+  assert.equal(empty.brute.best, 0);
+});
+
+test('pointer-move counts satisfy the 2n bound and the brute-force series grows faster', () => {
+  assert.deepEqual(W.pointerMoves('abcabcbb'), {moves: 15, advances: 8, shrinks: 7});
+  assert.equal(W.pointerMoves('aaaa').moves, 7);
+  assert.equal(W.bruteUniqueComparisons('abcabcbb'), 25);
+  const data = W.pointerCostSeries(16, {seed: 5, alphabet: 'abcd'});
+  assert.equal(data.moves.length, 16);
+  data.moves.forEach(([n, moves], i) => {
+    assert.ok(moves <= 2 * n);
+    assert.ok(data.bound[i][1] === 2 * n);
+    assert.ok(data.brute[i][1] >= moves);
+  });
+});

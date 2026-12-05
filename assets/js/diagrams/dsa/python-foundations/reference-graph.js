@@ -10,6 +10,7 @@
 
   Lab.diagram.define('dsa/python-foundations/reference-graph', {
     requires: ['ui', 'tree-viz', 'dsa-foundations'],
+    styles: ['dsa/python-foundations/reference-graph'],
     mount: function (host) {
       const F = Lab.dsa.foundations;
       const el = Lab.el;
@@ -24,7 +25,7 @@
           change: function () {
             trace = F.referenceTrace(select.value);
             stepper.setFrames(trace.frames);
-            stepper.reset();
+            stepper.goTo(trace.frames.length - 1);
           }
         }
       }, F.REFERENCE_PROGRAMS.map(function (program) {
@@ -51,7 +52,7 @@
         ])
       );
 
-      view = new Lab.GraphView(graphHost, {width: 680, height: 430, nodeRadius: 18, directed: true});
+      view = new Lab.GraphView(graphHost, {width: 640, height: 310, nodeRadius: 16, directed: true});
 
       function nodeId(kind, id) {
         return kind + '-' + id;
@@ -67,7 +68,7 @@
             badge: 'name',
             role: 'active',
             x: 20,
-            y: 30 + index * 52
+            y: 24 + index * 44
           });
         });
         const objectRows = frame.objects.slice().sort(function (a, b) { return a.id - b.id; });
@@ -78,7 +79,7 @@
             badge: object.type,
             role: object.mutable ? 'candidate' : 'inactive',
             x: 400,
-            y: 30 + index * 48
+            y: 24 + index * 40
           });
         });
         const edges = [];
@@ -98,22 +99,23 @@
           return el('span', {class: 'ui-chip'}, el('code', {text: entry.name}), ' → #' + entry.id);
         });
         const objects = frame.objects.map(function (object) {
-          return el('div', {style: {margin: '0.18rem 0'}},
-            el('code', {text: '#' + object.id + ' ' + object.type + ' ' + (object.mutable ? '(mutable)' : '(immutable)')}),
-            el('span', {text: '  ' + object.text}));
+          return el('span', {class: 'ui-chip'},
+            el('code', {text: '#' + object.id + ' ' + object.type}),
+            ' ' + object.text);
         });
         detailsBody.replaceChildren(
           el('div', null, el('h4', {class: 'ui-col-title', text: 'Names'}), el('div', {class: 'ui-chips'}, names)),
-          el('div', null, el('h4', {class: 'ui-col-title', text: 'Objects'}), el('div', null, objects))
+          el('div', null, el('h4', {class: 'ui-col-title', text: 'Objects'}), el('div', {class: 'ui-chips'}, objects))
         );
       }
 
       function renderPairs(frame) {
+        const bound = new Set(frame.names.map(function (entry) { return entry.name; }));
         const rows = frame.pairs.map(function (pair) {
           return el('tr', null,
             el('td', null, el('code', {text: pair.left + ' / ' + pair.right})),
-            el('td', {text: pair.is ? 'True' : 'False'}),
-            el('td', {text: pair.equal ? 'True' : 'False'}));
+            el('td', {text: bound.has(pair.left) && bound.has(pair.right) ? (pair.is ? 'True' : 'False') : '—'}),
+            el('td', {text: bound.has(pair.left) && bound.has(pair.right) ? (pair.equal ? 'True' : 'False') : '—'}));
         });
         pairTable.replaceChildren(
           el('thead', null, el('tr', null, el('th', {text: 'names'}), el('th', {text: 'is'}), el('th', {text: '=='}))),
@@ -145,7 +147,7 @@
         }
       });
 
-      render(trace.frames[0]);
+      stepper.goTo(trace.frames.length - 1);
     }
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

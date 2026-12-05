@@ -1,0 +1,102 @@
+/*! Shared layout for the dsa/paradigms explanatory figures. */
+
+.dsa-paradigms-proofs-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+  margin: 0.8rem 0;
+}
+.dsa-paradigms-proofs-panels > * { min-width: 0; }
+
+.dsa-paradigms-proofs-panel {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.dsa-paradigms-proofs-panel > :first-child { margin-top: 0; }
+.dsa-paradigms-proofs-panel > :last-child { margin-bottom: 0; }
+
+.dsa-paradigms-proofs-title {
+  margin: 0 0 0.55rem;
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dsa-paradigms-proofs-readouts { display: flex; flex-wrap: wrap; gap: 1.4rem; margin: 0.2rem 0 0.9rem; }
+.dsa-paradigms-proofs-readouts .lab-readout { margin: 0; min-width: 5rem; }
+.dsa-paradigms-proofs-readouts .lab-readout-value { font-size: 1.45rem; }
+
+.dsa-paradigms-proofs-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.dsa-paradigms-proofs-table th, .dsa-paradigms-proofs-table td { padding: 0.34rem 0.55rem; text-align: left; border-bottom: 1px solid var(--lab-border); white-space: nowrap; }
+.dsa-paradigms-proofs-table th { color: var(--lab-muted); font-weight: 650; }
+.dsa-paradigms-proofs-table tr:last-child td { border-bottom: 0; }
+.dsa-paradigms-proofs-table td.num { text-align: right; }
+
+.dsa-paradigms-proofs-board {
+  display: grid;
+  gap: 4px;
+  justify-content: start;
+  margin: 0.3rem 0;
+}
+.dsa-paradigms-proofs-cell {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 4px;
+  background: var(--lab-bg);
+  color: var(--lab-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.dsa-paradigms-proofs-cell.light { background: var(--lab-active-fill); }
+.dsa-paradigms-proofs-cell.queen { border-color: var(--lab-success); background: var(--lab-success-fill); color: var(--lab-fg); font-weight: 700; }
+.dsa-paradigms-proofs-cell.attack { border-color: var(--lab-error); background: var(--lab-error-fill); color: var(--lab-error); }
+.dsa-paradigms-proofs-cell.try { outline: 2px solid var(--lab-candidate); outline-offset: -2px; }
+
+.dsa-paradigms-proofs-bars { display: grid; gap: 0.55rem; margin: 0.4rem 0; }
+.dsa-paradigms-proofs-bar-row { display: grid; grid-template-columns: 8.5rem 1fr 3.2rem; gap: 0.6rem; align-items: center; font-size: 0.82rem; }
+.dsa-paradigms-proofs-track { height: 0.95rem; border: 1px solid var(--lab-border); border-radius: 3px; background: var(--lab-surface); overflow: hidden; }
+.dsa-paradigms-proofs-fill { height: 100%; background: var(--lab-active); }
+.dsa-paradigms-proofs-fill.error { background: var(--lab-error); }
+.dsa-paradigms-proofs-bar-val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.dsa-paradigms-proofs-note { margin: 0.4rem 0 0; color: var(--lab-muted); font-size: 0.8rem; }
+.dsa-paradigms-proofs-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.4rem 0; }
+.dsa-paradigms-proofs-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 2.2rem; height: 2.1rem; padding: 0 0.4rem;
+  border: 1px solid var(--lab-border); border-radius: 5px;
+  background: var(--lab-bg); color: var(--lab-fg); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.dsa-paradigms-proofs-chip.success { border-color: var(--lab-success); background: var(--lab-success-fill); }
+.dsa-paradigms-proofs-chip.candidate { border-color: var(--lab-candidate); background: var(--lab-candidate-fill); }
+.dsa-paradigms-proofs-chip.error { border-color: var(--lab-error); background: var(--lab-error-fill); }
+
+.dsa-paradigms-proofs-bits { display: flex; gap: 0.45rem; margin: 0.3rem 0 0.7rem; }
+.dsa-paradigms-proofs-bit {
+  display: grid; place-items: center; width: 2rem; height: 2rem;
+  border: 1px solid var(--lab-border); border-radius: 4px;
+  color: var(--lab-muted); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.dsa-paradigms-proofs-bit.on { border-color: var(--lab-active); background: var(--lab-active-fill); color: var(--lab-fg); }
+
+.dsa-paradigms-proofs-piles { display: flex; gap: 0.6rem; align-items: flex-end; min-height: 7rem; margin: 0.5rem 0; }
+.dsa-paradigms-proofs-pile { display: flex; flex-direction: column; gap: 3px; min-width: 2.2rem; }
+.dsa-paradigms-proofs-pile .dsa-paradigms-proofs-chip { width: 2.2rem; min-width: 2.2rem; height: 1.8rem; }
+.dsa-paradigms-proofs-pile-label { color: var(--lab-muted); font-size: 0.7rem; text-align: center; }
+
+@media (max-width: 760px) {
+  .dsa-paradigms-proofs-panels { grid-template-columns: minmax(0, 1fr); }
+  .dsa-paradigms-proofs-bar-row { grid-template-columns: 7rem 1fr 2.8rem; }
+}
+
+/* The page supplies a semantic legend; hide toolkit auto-legends inside these stages. */
+.dsa-paradigms-proofs-managed-legend .lab-tree-view .lab-viz-legend,
+.dsa-paradigms-proofs-managed-legend .lab-graph-view .lab-viz-legend { display: none; }

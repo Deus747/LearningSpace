@@ -14,6 +14,11 @@
  *   windowMax(a, k) -> array
  *   windowMaxTrace(a, k) -> frames
  *       {i, deque, window: [lo, hi), result, action, message}
+ *   nextGreaterSpan(a, t) -> {t, end, answer, ok}
+ *   spans(a) -> nextGreaterSpan for every index
+ *   pushPopWorkload(n, family) -> {n, family, pushes, pops, total, bound}
+ *   nextGreaterVariant(a, strict) -> {answers, pops}
+ *   nextGreaterVariantTrace(a, strict) -> frames like nextGreaterTrace
  */
 (function (root) {
   'use strict';
@@ -164,7 +169,97 @@
     return frames;
   }
 
+  function nextGreaterSpan(a, t) {
+    if (!(t >= 0 && t < a.length)) throw new RangeError('index out of range: ' + t);
+    let end = t + 1;
+    while (end < a.length && a[end] <= a[t]) end += 1;
+    let maxInside = a[t];
+    for (let j = t + 1; j < end; j += 1) maxInside = Math.max(maxInside, a[j]);
+    const resolved = end < a.length;
+    return {
+      t: t, end: end, answer: resolved ? a[end] : null,
+      maxInside: maxInside, ok: maxInside <= a[t] && (!resolved || a[end] > a[t])
+    };
+  }
+
+  function spans(a) {
+    return a.map(function (_, t) { return nextGreaterSpan(a, t); });
+  }
+
+  function familyArray(family, n) {
+    const size = Math.max(0, Math.floor(Number(n) || 0));
+    const out = [];
+    let state = 12345;
+    for (let i = 0; i < size; i += 1) {
+      if (family === 'increasing') out.push(i);
+      else if (family === 'decreasing') out.push(size - 1 - i);
+      else if (family === 'sawtooth') out.push((i % 2 === 0) ? i : size + 1);
+      else if (family === 'seeded') {
+        state = (state * 1103515245 + 12345) % 2147483648;
+        out.push(state % 100);
+      } else throw new RangeError('unknown family: ' + family);
+    }
+    return out;
+  }
+
+  function pushPopWorkload(n, family) {
+    const values = familyArray(family, n);
+    const frames = nextGreaterTrace(values);
+    const last = frames[frames.length - 1];
+    const pushes = values.length;
+    const pops = last.pops;
+    return {
+      n: values.length, family: family, pushes: pushes, pops: pops,
+      total: pushes + pops, bound: 2 * values.length
+    };
+  }
+
+  function nextGreaterVariant(a, strict) {
+    const ans = new Array(a.length).fill(-1);
+    const stack = [];
+    let pops = 0;
+    for (let i = 0; i < a.length; i += 1) {
+      while (stack.length && (strict ? a[stack[stack.length - 1]] < a[i] : a[stack[stack.length - 1]] <= a[i])) {
+        ans[stack.pop()] = a[i];
+        pops += 1;
+      }
+      stack.push(i);
+    }
+    return {answers: ans, pops: pops};
+  }
+
+  function nextGreaterVariantTrace(a, strict) {
+    const frames = [];
+    const stack = [];
+    const answers = new Array(a.length).fill(-1);
+    let pops = 0;
+    function push(i, action, message, poppedAt) {
+      frames.push({
+        i: i, stack: stack.slice(), answers: answers.slice(), pops: pops,
+        action: action, poppedAt: poppedAt === undefined ? null : poppedAt, message: message
+      });
+    }
+    push(0, 'start', strict ? 'Strict comparison a[top] < a[i]: equal values never pop.'
+      : 'Non-strict comparison a[top] <= a[i]: an equal value pops its predecessor.');
+    for (let i = 0; i < a.length; i += 1) {
+      while (stack.length && (strict ? a[stack[stack.length - 1]] < a[i] : a[stack[stack.length - 1]] <= a[i])) {
+        const at = stack.pop();
+        answers[at] = a[i];
+        pops += 1;
+        push(i, 'pop', (strict ? 'a[' + i + '] = ' + a[i] + ' > a[' + at + '] = ' + a[at]
+          : 'a[' + i + '] = ' + a[i] + ' >= a[' + at + '] = ' + a[at]) + ': answer[' + at + '] = ' + a[i] + '.', at);
+      }
+      stack.push(i);
+      push(i, 'push', 'Push index ' + i + ' (value ' + a[i] + ').');
+    }
+    push(a.length, 'done', 'Answers ' + JSON.stringify(answers) + '.');
+    return frames;
+  }
+
   Lab.dsa = Lab.dsa || {};
-  Lab.dsa.monotonic = {nextGreater, nextGreaterTrace, largestRectangle, histogramTrace, windowMax, windowMaxTrace};
+  Lab.dsa.monotonic = {
+    nextGreater, nextGreaterTrace, nextGreaterSpan, spans, pushPopWorkload, familyArray,
+    nextGreaterVariant, nextGreaterVariantTrace, largestRectangle, histogramTrace, windowMax, windowMaxTrace
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

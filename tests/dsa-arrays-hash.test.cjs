@@ -146,3 +146,82 @@ test('the derived probe functions behave at the endpoints', () => {
   assert.equal(H.uniformSuccessful(0), 1);
   assert.ok(Math.abs(H.uniformUnsuccessful(0.9) - 10) < 1e-12);
 });
+
+test('successful-search probe counts: crafted chaining and linear cases', () => {
+  // Keys 10, 17, 24 all hash to 3 mod 7; in insertion order they sit at
+  // positions 1, 2, 3 of the bucket (chaining) or slots 3, 4, 5 (linear).
+  const chain = H.probeSuccess('chain', 7, [10, 17, 24]);
+  assert.deepEqual(chain.probes, [1, 2, 3]);
+  assert.equal(chain.mean, 2);
+  const linear = H.probeSuccess('linear', 7, [10, 17, 24]);
+  assert.deepEqual(linear.probes, [1, 2, 3]);
+  assert.equal(linear.max, 3);
+  const double = H.probeSuccess('double', 7, [10, 17, 24]);
+  assert.equal(double.inserted, 3);
+  assert.ok(double.mean >= 1 && double.max <= 7);
+});
+
+test('probe experiments are deterministic and grow with the load factor', () => {
+  const a = H.probeExperiment('linear', 97, 24, 7);
+  const b = H.probeExperiment('linear', 97, 24, 7);
+  assert.deepEqual(a, b);
+  const low = H.probeExperiment('linear', 97, 24, 7).mean;
+  const high = H.probeExperiment('linear', 97, 87, 7).mean;
+  assert.ok(high > low + 1, `linear mean should grow: ${low} -> ${high}`);
+  assert.ok(high <= 97);
+  const chain = H.probeExperiment('chain', 97, 87, 7);
+  assert.ok(chain.mean >= 1 && chain.mean <= 1 + 87 / 97 + 1e-9);
+  assert.equal(H.seededKeys(5, 7).length, 5);
+  assert.deepEqual(H.seededKeys(5, 7), H.seededKeys(5, 7));
+});
+
+test('a digit-sum hash collapses keys that a modulus spreads', () => {
+  const keys = [10, 100, 1000, 10000, 100000, 2, 20, 200, 2000, 20000];
+  const digits = H.bucketCounts(keys, 7, 'digits');
+  assert.equal(digits.mode, 'digits');
+  assert.equal(digits.max, 5);
+  assert.equal(digits.nonEmpty, 2);
+  const mod = H.bucketCounts(keys, 7, 'mod');
+  assert.ok(mod.nonEmpty > digits.nonEmpty);
+  assert.equal(mod.counts.reduce((x, y) => x + y, 0), keys.length);
+  const mixed = H.bucketCounts(keys, 7, 'mix');
+  assert.ok(mixed.nonEmpty > digits.nonEmpty);
+  const data = H.bucketize(keys, 7, 'digits');
+  assert.deepEqual(data.buckets[1], [10, 100, 1000, 10000, 100000]);
+  assert.equal(data.buckets.flat().length, keys.length);
+  assert.equal(H.namedBucket(100000, 7, 'digits'), 1);
+  assert.equal(H.namedBucket(100, 7, 'mod'), 2);
+});
+
+test('run lengths and clustering: linear probing makes longer runs than double hashing', () => {
+  assert.deepEqual(H.runLengths([true, true, false, true, true, true, false]), {runs: [2, 3], mean: 2.5, longest: 3});
+  assert.deepEqual(H.runLengths([]), {runs: [], mean: 0, longest: 0});
+  const linear = H.clusterExperiment('linear', 97, 75, 3);
+  const double = H.clusterExperiment('double', 97, 75, 3);
+  assert.equal(linear.occupied.length, 97);
+  assert.equal(linear.keys.length, 75);
+  assert.ok(linear.longest > double.longest, `linear ${linear.longest} vs double ${double.longest}`);
+  assert.equal(linear.occupied.filter(Boolean).length, 75);
+});
+
+test('tombstones preserve a live probe path that clearing the slot destroys', () => {
+  const ops = [
+    {type: 'put', key: 10, value: 10}, {type: 'put', key: 17, value: 17},
+    {type: 'put', key: 24, value: 24}, {type: 'del', key: 17}, {type: 'get', key: 24}
+  ];
+  const kept = H.tombstoneTrace({capacity: 7, useTombstones: true, ops: ops});
+  const last = kept.frames[kept.frames.length - 1];
+  assert.equal(last.found, true);
+  assert.deepEqual(last.path, [3, 4, 5]);
+  assert.equal(kept.frames[3].slots[4].tomb, true);
+  const cleared = H.tombstoneTrace({capacity: 7, useTombstones: false, ops: ops});
+  const miss = cleared.frames[cleared.frames.length - 1];
+  assert.equal(miss.found, false);
+  assert.deepEqual(miss.path, [3, 4]);
+  assert.equal(cleared.frames[3].slots[4], null);
+  // Every frame reports the live count and the correct number of slots.
+  kept.frames.forEach((f) => {
+    assert.equal(f.slots.length, 7);
+    assert.equal(f.size, f.slots.filter((s) => s && !s.tomb).length);
+  });
+});

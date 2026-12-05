@@ -1,122 +1,143 @@
 /*!
  * Diagram: dsa/linear-structures/floyd-cycle
- * Tortoise and hare on a rho-shaped list: each step, the meeting point, then
- * the reset-to-head argument that locates the cycle start (mu) and length (lambda).
+ * Tortoise and hare on a rho list, parameterised by mu (tail length) and
+ * lambda (cycle length). The node row shows the pointers; the residue table
+ * shows why the first meeting is a multiple of lambda.
  */
 (function (root) {
   'use strict';
   const Lab = root.Lab;
 
   Lab.diagram.define('dsa/linear-structures/floyd-cycle', {
-    requires: ['core', 'ui', 'dsa-linear'],
+    requires: ['core', 'ui', 'dsa-linear-lists-models'],
     styles: ['dsa/linear-structures/linear'],
     mount: function (host) {
-      const L = Lab.dsa.linear;
+      const M = Lab.dsa.listModels;
       const el = Lab.el;
-      const state = {values: [1, 2, 3, 4, 5, 6], cycleAt: 2, hasCycle: true};
+      const state = {mu: 2, lambda: 4};
       let frames = [];
+
       const row = el('div', {class: 'dsa-lin-row'});
+      const tableHost = el('div', {class: 'dsa-lin-panel'});
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const stepsOut = Lab.readout({label: 'Steps', value: '0', tone: 'candidate'});
-      const muOut = Lab.readout({label: 'mu (tail)', value: '\u2013', tone: 'active'});
-      const lambdaOut = Lab.readout({label: 'lambda (cycle)', value: '\u2013', tone: 'extra'});
+      const muOut = Lab.readout({label: 'mu (tail)', value: '2', tone: 'active'});
+      const lambdaOut = Lab.readout({label: 'lambda (cycle)', value: '4', tone: 'extra'});
+      const tStarOut = Lab.readout({label: 'First meeting t*', value: '4', tone: 'candidate'});
+      const meetOut = Lab.readout({label: 'Meeting node', value: '4', tone: 'success'});
+      const entryOut = Lab.readout({label: 'Entry node', value: '2', tone: 'default'});
       const formula = el('p', {class: 'dsa-lin-formula'});
       let stepper = null;
 
-      const valuesInput = el('input', {
-        type: 'text', value: state.values.join(', '), size: '20',
-        'aria-label': 'List values, at most 8 integers', on: {change: function () { rebuild(); }}
+      const muSlider = Lab.slider({
+        label: 'Tail length mu', min: 0, max: 5, step: 1, value: 2,
+        onInput: function (value) { state.mu = value; rebuild(); }
       });
-      const cycleInput = el('input', {
-        type: 'number', min: '0', max: '7', step: '1', value: String(state.cycleAt),
-        'aria-label': 'Index the last node points back to', on: {input: function () { rebuild(); }}
+      const lambdaSlider = Lab.slider({
+        label: 'Cycle length lambda', min: 1, max: 7, step: 1, value: 4,
+        onInput: function (value) { state.lambda = value; rebuild(); }
       });
-      const cycleBox = el('input', {
-        type: 'checkbox', checked: true,
-        on: {change: function () { state.hasCycle = cycleBox.checked; rebuild(); }}
-      });
-      const cycleLabel = el('label', {class: 'ui-check'}, cycleBox, ' cycle back to index ', cycleInput);
+
+      function pointerBadge(frame, id) {
+        const tags = [];
+        if (frame.slow === id) tags.push('S');
+        if (frame.fast === id) tags.push('F');
+        return tags.join('');
+      }
 
       function render(frame) {
         row.replaceChildren();
-        state.values.forEach(function (value, i) {
+        const n = state.mu + state.lambda;
+        for (let id = 0; id < n; id += 1) {
+          const tags = pointerBadge(frame, id);
           let role = 'default';
-          if (i === frame.slow) role = 'active';
-          if (i === frame.fast) role = 'candidate';
-          if (frame.meeting !== null && i === frame.meeting && frame.phase === 'done') role = 'success';
-          const next = i + 1 < state.values.length ? String(i + 1) : (state.hasCycle ? String(state.cycleAt) : '\u2205');
+          if (tags === 'SF') role = 'success';
+          else if (tags.indexOf('S') >= 0) role = 'active';
+          else if (tags.indexOf('F') >= 0) role = 'candidate';
           row.append(el('div', {class: 'dsa-lin-node role-' + role},
-            el('b', {text: String(value)}),
-            el('small', {text: '#' + i + ' \u2192 ' + next})));
+            el('b', {text: String(id)}),
+            el('small', {text: '#' + id + ' \u2192 ' + (id + 1 < n ? String(id + 1) : state.mu)}),
+            tags ? el('span', {class: 'dsa-lin-ptr', text: tags}) : null));
           row.append(el('span', {class: 'dsa-lin-arrow', text: '\u2192'}));
-        });
-        if (state.hasCycle && state.values.length) {
-          row.append(el('div', {class: 'dsa-lin-node role-extra'},
-            el('b', {text: '\u21ba'}), el('small', {text: 'to #' + state.cycleAt})));
         }
-        stepsOut.set(String(frame.steps));
-        muOut.set(frame.mu === null ? '\u2013' : String(frame.mu));
-        lambdaOut.set(frame.lambda === null ? '\u2013' : String(frame.lambda));
-        formula.textContent = 'slow #' + (frame.slow === null ? '\u2205' : frame.slow) +
-          ', fast #' + (frame.fast === null ? '\u2205' : frame.fast) +
-          (frame.meeting !== null ? '; meeting #' + frame.meeting : '');
+        row.append(el('div', {class: 'dsa-lin-node role-extra'},
+          el('b', {text: '\u21ba'}), el('small', {text: 'to #' + state.mu})));
+        renderTable(frame);
+        const meet = frames.find(function (f) { return f.meeting; });
+        muOut.set(String(state.mu));
+        lambdaOut.set(String(state.lambda));
+        tStarOut.set(String(meet.t));
+        meetOut.set(String(meet.slow));
+        entryOut.set(String(meet.entry));
+        formula.textContent = 'Meeting condition: t \u2261 0 (mod ' + state.lambda + ') and t \u2265 ' +
+          state.mu + '; the first positive such t is ' + meet.t + '.';
+      }
+
+      function renderTable(frame) {
+        const rows = frames.filter(function (f) { return f.phase === 'detect' || f.phase === 'done'; });
+        const table = el('table', {class: 'dsa-lin-residue'},
+          el('thead', {}, el('tr', {},
+            el('th', {text: 't'}),
+            el('th', {text: 'slow node'}),
+            el('th', {text: 'slow mod \u03bb'}),
+            el('th', {text: 'fast node'}),
+            el('th', {text: 'fast mod \u03bb'}),
+            el('th', {text: 'state'}))),
+          el('tbody', ...rows.map(function (f) {
+            const current = f.t === frame.t;
+            const isMeeting = f.meeting;
+            const slow = f.slowResidue === null ? 'tail' : String(f.slowResidue);
+            const fast = f.fastResidue === null ? 'tail' : String(f.fastResidue);
+            return el('tr', {class: (current ? 'is-current ' : '') + (isMeeting ? 'is-meeting' : '')},
+              el('td', {text: String(f.t)}),
+              el('td', {text: '#' + f.slow}),
+              el('td', {text: slow}),
+              el('td', {text: '#' + f.fast}),
+              el('td', {text: fast}),
+              el('td', {text: isMeeting ? '\u2713 meet' : (f.t === 0 ? 'start' : '\u2013')}));
+          }))
+        );
+        tableHost.replaceChildren(el('h4', {text: 'Positions modulo the cycle length'}), table);
       }
 
       function rebuild() {
-        const parts = valuesInput.value.split(/[,\s]+/).filter(Boolean);
-        if (parts.length === 0 || parts.length > 8) { status.textContent = 'Enter between 1 and 8 integers.'; return; }
-        const values = [];
-        for (const part of parts) {
-          if (!/^-?\d+$/.test(part)) { status.textContent = '"' + part + '" is not an integer.'; return; }
-          values.push(Number(part));
-        }
-        state.values = values;
-        let cycleAt = Number(cycleInput.value);
-        if (!Number.isInteger(cycleAt) || cycleAt < 0 || cycleAt >= values.length) {
-          status.textContent = 'Cycle index must lie in [0, ' + (values.length - 1) + '].';
-          return;
-        }
-        state.cycleAt = cycleAt;
-        const built = L.buildList(values, {cycleAt: state.hasCycle ? cycleAt : -1});
-        frames = L.floydTrace(built.nodes, built.head);
+        frames = M.floydModTrace(state.mu, state.lambda);
         stepper.setFrames(frames);
-        const last = frames[frames.length - 1];
-        status.textContent = last.lambda
-          ? 'Cycle detected: mu = ' + last.mu + ', lambda = ' + last.lambda + '.'
-          : 'No cycle: fast reaches null.';
       }
 
-      const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Cycle presets'},
+      const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Rho presets'},
         el('span', {class: 'ui-seg-label', text: 'Presets'}),
-        el('button', {type: 'button', text: 'rho: tail 2, cycle 4', on: {click: function () {
-          valuesInput.value = '1, 2, 3, 4, 5, 6'; cycleInput.value = '2'; cycleBox.checked = true; state.hasCycle = true; rebuild();
+        el('button', {type: 'button', text: 'rho 2 + 4', on: {click: function () {
+          state.mu = 2; state.lambda = 4; muSlider.setValue(2, {silent: true}); lambdaSlider.setValue(4, {silent: true}); rebuild();
         }}}),
-        el('button', {type: 'button', text: 'self-loop', on: {click: function () {
-          valuesInput.value = '7, 8, 9'; cycleInput.value = '2'; cycleBox.checked = true; state.hasCycle = true; rebuild();
+        el('button', {type: 'button', text: 'mu 3, lambda 5', on: {click: function () {
+          state.mu = 3; state.lambda = 5; muSlider.setValue(3, {silent: true}); lambdaSlider.setValue(5, {silent: true}); rebuild();
         }}}),
-        el('button', {type: 'button', text: 'acyclic', on: {click: function () {
-          valuesInput.value = '1, 2, 3, 4'; cycleBox.checked = false; state.hasCycle = false; rebuild();
+        el('button', {type: 'button', text: 'pure cycle', on: {click: function () {
+          state.mu = 0; state.lambda = 3; muSlider.setValue(0, {silent: true}); lambdaSlider.setValue(3, {silent: true}); rebuild();
+        }}}),
+        el('button', {type: 'button', text: 'lambda 1', on: {click: function () {
+          state.mu = 5; state.lambda = 1; muSlider.setValue(5, {silent: true}); lambdaSlider.setValue(1, {silent: true}); rebuild();
         }}})
       );
 
       const stepHost = el('div');
       host.append(
-        el('div', {class: 'ui-controls'},
-          el('label', {class: 'ui-check'}, 'Values ', valuesInput), cycleLabel, presets),
-        el('div', {class: 'dsa-lin-panel'}, el('h4', {text: 'Nodes (value, id, next)'}), row, formula,
-          el('div', {class: 'dsa-lin-row'}, stepsOut.root, muOut.root, lambdaOut.root)),
+        el('div', {class: 'ui-controls'}, muSlider.root, lambdaSlider.root, presets),
+        el('div', {class: 'dsa-lin-panel'}, el('h4', {text: 'Rho list (node id, next)'}), row, formula),
+        el('div', {class: 'dsa-lin-row dsa-lin-readouts'}, muOut.root, lambdaOut.root, tStarOut.root, meetOut.root, entryOut.root),
+        el('div', {class: 'dsa-lin-stage'}, tableHost),
         stepHost, status,
         Lab.legend([
-          {role: 'active', label: 'slow (tortoise), one step', glyph: 'S'},
-          {role: 'candidate', label: 'fast (hare), two steps', glyph: 'F'},
-          {role: 'success', label: 'meeting node', glyph: '\u2713'},
+          {role: 'active', label: 'slow pointer S (one step)', glyph: 'S'},
+          {role: 'candidate', label: 'fast pointer F (two steps)', glyph: 'F'},
+          {role: 'success', label: 'both pointers on the same node', glyph: 'SF'},
           {role: 'extra', label: 'cycle-closing edge', glyph: '\u21ba'}
         ])
       );
 
       stepper = Lab.Stepper(stepHost, {
         frames: [], autoplayMs: 800,
-        labels: {prev: 'Previous step', next: 'Next step', reset: 'Start at head'},
+        labels: {prev: 'Previous t', next: 'Next t', reset: 't = 0'},
         render: render, explain: function (frame) { return frame.message; }
       });
       rebuild();

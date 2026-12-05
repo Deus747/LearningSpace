@@ -94,3 +94,41 @@ test('window maximum keeps indices ordered and values decreasing', () => {
     assert.deepEqual(M.windowMax(a, k), bruteWindow(a, k), JSON.stringify(a) + ' k=' + k);
   }
 });
+
+test('next-greater spans contain no larger value before the answering index', () => {
+  const a = [2, 1, 5, 6, 2, 3];
+  const s = M.spans(a);
+  assert.deepEqual(s.map((x) => x.t), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(s.map((x) => x.end), [2, 2, 3, 6, 5, 6]);
+  assert.deepEqual(s.map((x) => x.answer), [5, 5, 6, null, 3, null]);
+  assert.ok(s.every((x) => x.ok));
+  assert.equal(s[0].maxInside, 2);
+  assert.equal(s[3].maxInside, 6);
+  assert.throws(() => M.nextGreaterSpan(a, 6), RangeError);
+});
+
+test('push/pop workload never exceeds the 2n bound', () => {
+  assert.deepEqual(M.pushPopWorkload(8, 'increasing'), {n: 8, family: 'increasing', pushes: 8, pops: 7, total: 15, bound: 16});
+  assert.deepEqual(M.pushPopWorkload(8, 'decreasing'), {n: 8, family: 'decreasing', pushes: 8, pops: 0, total: 8, bound: 16});
+  for (const family of ['increasing', 'decreasing', 'sawtooth', 'seeded']) {
+    for (let n = 0; n <= 40; n += 1) {
+      const got = M.pushPopWorkload(n, family);
+      assert.equal(got.pushes, n);
+      assert.ok(got.pops <= n);
+      assert.ok(got.total <= got.bound);
+    }
+  }
+});
+
+test('the non-strict variant answers the next greater-or-equal value', () => {
+  assert.deepEqual(M.nextGreaterVariant([2, 2, 3], true).answers, [3, 3, -1]);
+  assert.deepEqual(M.nextGreaterVariant([2, 2, 3], false).answers, [2, 3, -1]);
+  assert.equal(M.nextGreaterVariant([2, 2, 3], false).pops, 2);
+});
+
+test('the non-strict trace diverges exactly where equal values pop', () => {
+  const frames = M.nextGreaterVariantTrace([2, 2, 3], false);
+  assert.deepEqual(frames[frames.length - 1].answers, [2, 3, -1]);
+  assert.ok(frames.some((f) => f.action === 'pop' && f.poppedAt === 0));
+  assert.deepEqual(M.nextGreaterVariantTrace([2, 2, 3], true).slice(-1)[0].answers, [3, 3, -1]);
+});

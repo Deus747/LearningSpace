@@ -14,11 +14,31 @@ A data structure in Python is a class that participates in the language's protoc
 A **special method** is a method whose name begins and ends with two underscores, such as `__len__` or `__getitem__`. A **protocol** is a set of special methods that an object implements to support a family of syntax. The interpreter looks up a special method on the type, not on the instance: `len(x)` calls `type(x).__len__(x)`, and an attribute `x.__len__` assigned on the instance is ignored.
 :::
 
+Ordinary attribute access and special-method dispatch are different lookups. [](#fig-lookup) traces an ordinary attribute through the instance, class and base dictionaries, stopping at the first entry.
+
+:::: {.diagram #fig-lookup module="dsa/python-foundations/protocols-panels" view="lookup" title="Attribute lookup path: instance, class, base" height="420"}
+Three cards in lookup order show the instance dictionary, the class dictionary and the base class dictionary. A green `✓ hit` card supplies the attribute, amber `∅ miss` cards were checked and failed, and grey cards were never reached. The selected case and attribute are named in the readouts; the initial case is a method defined on the class.
+
+::: {.fallback}
+Instance attribute: instance dictionary hits on the first check. Class method: instance misses, class hits. Inherited method: instance and class miss, base hits. Missing attribute: all three miss and the result is `AttributeError`.
+:::
+::::
+
+Reading the figure, the first green card is the dictionary that supplies the value, and the cards to its right are never consulted. Special-method dispatch in [](#thm-type-lookup) skips the first card entirely: it starts at the class, which is why an instance attribute cannot intercept `len(x)`. The two mechanisms share the class and base part of the chain but differ in whether the instance dictionary participates.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `method defined on the class` | Instance `∅ miss`, class `✓ hit`; resolves in `class dictionary` | Ordinary attributes consult the instance first, then the class |
+| Choose `method inherited from a base` | Three cards: two misses and a base hit | The class dictionary does not contain the inherited method |
+| Choose `name defined nowhere` | All three cards miss; resolves in `AttributeError` | No dictionary in the chain contains the name |
+:::
+
 ::: {.theorem #thm-type-lookup title="Special methods bypass the instance dictionary"}
 For an expression whose semantics is defined by special method $m$, the interpreter resolves $m$ on `type(x)` and calls it with `x` as the first argument. An instance attribute with the same name does not intercept the operation.
 
 ::: {.proof}
-The bytecode for `len(x)` loads the type of `x` and looks up the `__len__` slot on the type's method-resolution order, then calls the slot with `x`. The instance dictionary is consulted for ordinary attribute access, not for the implicit invocation of special methods. Assigning `x.__len__ = lambda: 5` creates an instance attribute but leaves the type slot unchanged, so `len(x)` still calls the class method. The same rule applies to `__getitem__`, `__iter__`, `__eq__` and the arithmetic methods.
+The bytecode for `len(x)` loads the type of `x` and looks up the `__len__` slot on the type's method-resolution order, then calls the slot with `x`. The instance dictionary is consulted for ordinary attribute access, not for the implicit invocation of special methods. Assigning `x.__len__ = lambda: 5` creates an instance attribute but leaves the type slot unchanged, so `len(x)` still calls the class method; [](#fig-lookup) shows the ordinary attribute path that does consult the instance. The same rule applies to `__getitem__`, `__iter__`, `__eq__` and the arithmetic methods.
 :::
 :::
 
@@ -46,11 +66,13 @@ For an object $x$, a key or index $i$ and a value $v$, the following table gives
 If a type defines `__contains__`, `i in x` calls it and does not iterate. Otherwise, if the type defines `__iter__`, membership iterates the object and compares each item with `==`. Otherwise, if the type defines `__getitem__`, membership uses the sequence protocol, fetching indices $0,1,\dots$ until `IndexError`. If none of the three is defined, membership raises `TypeError`.
 
 ::: {.proof}
-The interpreter's membership instruction first looks up the `__contains__` slot; if it is present, the result is its return value converted to a boolean. If the slot is absent, the instruction obtains an iterator with `iter(x)` and scans it, which uses `__iter__` when present and otherwise the sequence fallback that starts at index $0$. The scan stops on equality or on `StopIteration`. The sequence fallback stops only on `IndexError`, so an implementation that never raises it loops forever. The order is fixed by the slot lookup; a class cannot choose to iterate when `__contains__` exists unless `__contains__` itself delegates.
+The interpreter's membership instruction first looks up the `__contains__` slot; if it is present, the result is its return value converted to a boolean. If the slot is absent, the instruction obtains an iterator with `iter(x)` and scans it, which uses `__iter__` when present and otherwise the sequence fallback that starts at index $0$. The scan stops on equality or on `StopIteration`. The sequence fallback stops only on `IndexError`, so an implementation that never raises it loops forever; [](#fig-derived) steps the fallback for a two-method container. The order is fixed by the slot lookup; a class cannot choose to iterate when `__contains__` exists unless `__contains__` itself delegates.
 :::
 :::
 
 The cost consequence is direct. A `__contains__` implemented as a dictionary probe is expected $O(1)$; the `__iter__` fallback is $O(n)$ comparisons; the `__getitem__` fallback is $O(n)$ index lookups. Implementing `__contains__` is therefore an asymptotic improvement for a container with a faster membership test, not a cosmetic addition.
+
+The dispatch table is a procedure when an expression is evaluated. [](#fig-dispatch) selects a class shape and an expression, then checks each candidate method in the fixed order until one is found or the operation fails.
 
 :::: {.diagram #fig-dispatch module="dsa/python-foundations/protocol-dispatch" title="Protocol dispatch for a class that defines a subset of special methods" height="620"}
 Choose a class definition and an expression. The stepper checks each candidate in the dispatch order; `✓` marks a method that is found and used, `∅` a miss, and the result panel reports the final method, the fallback and the observable result or `TypeError`. The default case is a class with `__getitem__` and `__len__` under `0 in x`, which uses the sequence fallback.
@@ -60,14 +82,65 @@ Default: class `Sequence: __getitem__ and __len__`, expression `0 in x`. Three c
 :::
 ::::
 
+Reading the figure, the checks are the rows of [](#def-dispatch) in order; the first `✓` is the method that runs, and everything after it is not consulted. The amber `∅` steps are the fallbacks that the theorem's order permits, not optional alternatives. A `TypeError` result means the chain ended without a method, which is the same as the "failure" column of the table.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `Sequence: __getitem__ and __len__` and `0 in x` | Checks `__contains__` (miss), `__iter__` (miss), `__getitem__` (hit); result `scanned by __getitem__` | The class has no membership or iterator method, so the sequence fallback runs |
+| Choose `Mapping: __getitem__, __len__, __iter__` and `0 in x` | `__contains__` misses, `__iter__` hits; result is an iteration scan | The iterator fallback precedes the sequence fallback |
+| Choose `Value: __eq__ only` and `hash(x)` | Result `TypeError: unhashable` | Python sets `__hash__ = None` when `__eq__` is defined without it |
+:::
+
+
+A minimal container demonstrates how much behaviour the interpreter derives. [](#fig-derived) takes a class that defines only `__getitem__` and `__len__` and dispatches four operations, marking the sequence fallback where it applies.
+
+:::: {.diagram #fig-derived module="dsa/python-foundations/protocols-panels" view="derived" title="Behaviour derived from __getitem__ and __len__" height="460"}
+The step list shows each candidate method and whether it is present; the current step is outlined. The result readout and the fallback readout summarise the outcome. The initial operation is `len(x)`, which hits `__len__` directly; select `for v in x` or `20 in x` to see the sequence fallback.
+
+::: {.fallback}
+`len(x)` hits `__len__` and returns `3`. `x[1]` hits `__getitem__` and returns `20`. `for v in x` misses `__iter__`, uses the sequence protocol, and yields `10, 20, 30`. `20 in x` misses `__contains__` and returns `True` after scanning. None of these operations is defined explicitly except the two indexing methods.
+:::
+::::
+
+Reading the figure, the green hit step is the method that actually runs; the purple step is the interpreter's fallback rather than a method on the class. The fallback reads `x[0]`, `x[1]`, … until `IndexError`, so its cost is the number of indices fetched, not a stored length. This is why `collections.abc.Sequence` can supply `__iter__` and `__contains__` from the same two abstract methods, as the table below shows.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep `len(x)` | One step, `__len__` found; result `3`; fallback `none (slot hit)` | `__len__` is defined on the class |
+| Select `for v in x` | `__iter__` missing, then `sequence fallback`; result `10, 20, 30` | The interpreter fetches indices until `IndexError` |
+| Select `20 in x` | `__contains__` missing, then `sequence fallback`; result `True` | Membership uses the same index scan when no containment method exists |
+:::
+
 ## Equality and hashing {#equality}
 
 ::: {.theorem #thm-eq-hash-protocol title="The equality/hash contract"}
 A type used as a dictionary key or set member must satisfy: $x==y$ implies `hash(x)==hash(y)`; the hash is constant while the object is stored; and equality is reflexive and symmetric on the values used as keys. Defining `__eq__` without `__hash__` makes the type unhashable; defining `__hash__` without `__eq__` leaves identity equality and a hash that may disagree with a value-based comparison inherited from a base class.
 
 ::: {.proof}
-A chained hash table stores an entry under `hash(x)` and finds it by examining the bucket `hash(y)`; if equal keys hash differently, the lookup examines the wrong bucket and misses the entry, as proved in [](data-model.qmd#thm-eq-hash). Open addressing begins its probe sequence at the same bucket, so equal keys with different hashes have no guarantee of being found. A hash that changes after insertion moves the entry's logical bucket without moving the entry, so lookup fails. Python implements the first rule by setting `__hash__ = None` when a class defines `__eq__` and not `__hash__`; the class can restore hashability only by defining a consistent `__hash__`. The contract is a requirement for container correctness, not a theorem that Python checks at run time.
+A chained hash table stores an entry under `hash(x)` and finds it by examining the bucket `hash(y)`; if equal keys hash differently, the lookup examines the wrong bucket and misses the entry, as proved in [the equality/hash theorem](data-model.qmd#thm-eq-hash) and drawn in [](#fig-eqhash). Open addressing begins its probe sequence at the same bucket, so equal keys with different hashes have no guarantee of being found. A hash that changes after insertion moves the entry's logical bucket without moving the entry, so lookup fails. Python implements the first rule by setting `__hash__ = None` when a class defines `__eq__` and not `__hash__`; the class can restore hashability only by defining a consistent `__hash__`. The contract is a requirement for container correctness, not a theorem that Python checks at run time.
 :::
+:::
+
+The contract is visible as a failed bucket lookup. [](#fig-eqhash) stores one key and looks up an equal key while the hash is consistent with equality and again when it is not.
+
+:::: {.diagram #fig-eqhash module="dsa/python-foundations/protocols-panels" view="eqhash" title="Equal keys are found only when their hashes agree" height="440"}
+Eight buckets are drawn; the stored key's bucket is purple and the lookup's starting bucket is outlined in blue. The initial state is the consistent hash, with both markers on the same bucket and the lookup found; unticking the option hashes the raw text and separates them.
+
+::: {.fallback}
+Consistent hash: stored bucket `0`, lookup bucket `0`, `found`. Raw hash: stored bucket `0`, lookup bucket `7`, `not found`. The comparison of `Key("Ada")` and `Key("ada")` succeeds only when both hashes select the same bucket.
+:::
+::::
+
+Reading the figure, the blue outline is the only bucket the lookup examines; a green result requires it to coincide with the purple stored bucket. When the hashes disagree, the stored entry is never compared even though `Key("Ada") == Key("ada")` is true, which is the failure in the proof of [](#thm-eq-hash-protocol). The bucket numbers come from a toy hash, not from CPython's hash of strings.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the consistent hash | Stored and lookup buckets both `0`; result `found` | Case folding makes the equal keys hash equally |
+| Untick the option | Stored bucket `0`, lookup bucket `7`; result `not found` | Raw `"Ada"` and `"ada"` select different buckets |
+| Tick it again | Both markers return to bucket `0`; result `found` | Restoring the hash restores the lookup path |
 :::
 
 The safe pattern for a value type is to make the fields used by equality and hashing immutable, define `__eq__` to return `NotImplemented` for unrelated types, and define `__hash__` over a tuple of those fields. A mutable value type can still define `__eq__`, but it should leave `__hash__ = None` and not be used as a key. `dataclasses.dataclass(frozen=True)` generates this pattern; `dataclass(eq=True)` without `frozen=True` generates `__eq__` and sets `__hash__` to `None`.
@@ -77,12 +150,52 @@ The safe pattern for a value type is to make the fields used by equality and has
 `functools.total_ordering` fills in the missing comparisons from `__eq__` and one of `__lt__`, `__le__`, `__gt__`, `__ge__`. It does not define `__eq__`, and it does not override a comparison inherited from a base class if that method differs from `object`'s default. The resulting order is only as consistent as the supplied methods; a `__lt__` that is not a strict weak order produces a `__le__` that is not the negation of `__gt__`.
 
 ::: {.definition #def-total-order title="Total ordering decorator"}
-For a class with `__eq__` and `__lt__`, `@total_ordering` adds `__le__`, `__gt__` and `__ge__` so that `a <= b` is `a < b or a == b`, `a > b` is `not (a <= b)`, and `a >= b` is `not (a < b)`. The added methods call the supplied methods and return `NotImplemented` when the comparison is not defined for the operands.
+For a class with `__eq__` and `__lt__`, `@total_ordering` adds `__le__`, `__gt__` and `__ge__` so that `a <= b` is `a < b or a == b`, `a > b` is `not (a <= b)`, and `a >= b` is `not (a < b)`. The added methods call the supplied methods and return `NotImplemented` when the comparison is not defined for the operands; [](#fig-ordering) lists the complement.
+:::
+
+The generated methods are a fixed complement, not a full set. [](#fig-ordering) lists which comparison methods the class supplies and which `total_ordering` adds.
+
+:::: {.diagram #fig-ordering module="dsa/python-foundations/protocols-panels" view="ordering" title="Methods supplied by the class and generated by total_ordering" height="400"}
+The table has one row per comparison method. Green `✓ class` cells are supplied, purple `◆ total_ordering` cells are generated, and the rule column gives the definition used. The initial state is the complete table; it is static because the complement does not depend on operands.
+
+::: {.fallback}
+`__eq__` and `__lt__` are supplied by the class; `__le__`, `__gt__` and `__ge__` are generated. `__le__` is `a < b or a == b`, `__gt__` is `not (a <= b)`, and `__ge__` is `not (a < b)`. `__eq__` is never generated.
+:::
+::::
+
+Reading the figure, the two green rows are the inputs the decorator requires and the three purple rows are its outputs. The `__eq__` row is green and not generated, which is why the decorator cannot repair an inconsistent equality relation. The generated rules are derived from the supplied strict order, so a `__lt__` that is not a strict weak order makes the generated methods inconsistent.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Count the supplied rows | Two: `__eq__` and `__lt__` | The decorator needs equality and one ordering method |
+| Count the generated rows | Three: `__le__`, `__gt__`, `__ge__` | These are the missing comparisons |
+| Read the `__eq__` row | Supplied, not generated | `total_ordering` does not define equality |
 :::
 
 A `dataclass` generates `__init__`, `__repr__` and `__eq__` from the annotated fields; `order=True` adds ordering, `frozen=True` adds immutability and a generated `__hash__`, and `slots=True` (Python 3.10 and later) generates `__slots__`. Mutable defaults must use `field(default_factory=...)`; a bare list default is rejected at class creation because it would be shared, the same aliasing failure as a mutable function default.
 
-`__slots__` replaces the per-instance dictionary with a fixed set of descriptors. It reduces the memory per instance and makes assigning an undeclared attribute an `AttributeError`. The cost is inflexibility: a subclass that does not define `__slots__` regains a `__dict__`, and multiple inheritance with non-empty slots can be rejected. Slots are an implementation choice for node classes with many instances, not a semantic requirement.
+`__slots__` replaces the per-instance dictionary with a fixed set of descriptors. It reduces the memory per instance and makes assigning an undeclared attribute an `AttributeError`. The cost is inflexibility: a subclass that does not define `__slots__` regains a `__dict__`, and multiple inheritance with non-empty slots can be rejected. Slots are an implementation choice for node classes with many instances, not a semantic requirement; [](#fig-slots) draws the layout model.
+
+The layout difference is easiest to see as a drawing. [](#fig-slots) contrasts a model instance backed by a `__dict__` with one whose three values live in slots.
+
+:::: {.diagram #fig-slots module="dsa/python-foundations/protocols-panels" view="slots" title="Dictionary-backed and slot-backed instance layouts (model)" height="400"}
+Two columns show the model layouts: the left reaches a separate dictionary object and then three entries; the right keeps three slots inline. The drawing is a model of where the values live, not a measurement of CPython object sizes. The initial state shows both layouts side by side.
+
+::: {.fallback}
+Dictionary layout: instance → `__dict__` object → entries for `a`, `b`, `c`. Slots layout: instance → slot `a`, slot `b`, slot `c`, with no dictionary. The model saves one dictionary object per instance; it makes no claim about the exact byte saving.
+:::
+::::
+
+Reading the figure, the left column has an extra box and an extra arrow: the per-instance dictionary and its table. The right column stores the same three values without that indirection. The trade-off is also visible: the slot layout is fixed at class creation, so an undeclared attribute has nowhere to go, which is the `AttributeError` described above.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the left column | Three boxes: instance, `__dict__`, entries | The dictionary is a separate object reached from the instance |
+| Read the right column | Four boxes: instance and three slots | The values are stored inline in the model |
+| Compare the box counts | The dictionary layout has one extra indirection | The saving is the dictionary object, not the three field values |
+:::
 
 ## Abstract base classes {#abc}
 

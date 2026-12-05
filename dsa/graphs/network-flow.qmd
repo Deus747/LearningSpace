@@ -137,6 +137,27 @@ Each augmentation saturates at least one arc: the bottleneck arc has residual ca
 
 The distance argument is the only place where the shortest-path choice enters; arbitrary augmenting paths can saturate and unsaturate the same arc exponentially often. With real capacities the number of augmentations can still be infinite in pathological Ford–Fulkerson examples, which is why the BFS rule and integer input are the usual hypotheses.
 
+The capacity bound is not the only source of slowness. [](#fig-ff-bad) is the standard instance where Ford–Fulkerson's path order sends one unit across a middle arc at a time, while Edmonds–Karp's shortest paths finish in two augmentations.
+
+:::: {.diagram #fig-ff-bad module="dsa/graphs/flow-proof" view="ff" title="Ford–Fulkerson's path choice against Edmonds–Karp" height="360"}
+Four vertices: source 0, sink 3, intermediate 1 and 2. The arcs 0→1, 0→2, 1→3 and 2→3 have capacity 1000; the middle arc 1→2 has capacity 1 (amber). The bars compare augmentation counts on this network for the adversarial alternating path order (2000) and for Edmonds–Karp (2); both reach value 2000. The initial state is the static comparison.
+
+::: {.fallback}
+Ford–Fulkerson with the alternating paths $0\to1\to2\to3$ and $0\to2\to1\to3$ uses 2000 augmentations; Edmonds–Karp chooses $0\to1\to3$ and $0\to2\to3$ for 2 augmentations. Both flows have value 2000.
+:::
+::::
+
+The middle capacity of 1 is the trap: each alternating path pushes one unit forward through 1→2 and the next pushes it back, so the value rises by 2 every two augmentations instead of reaching 2000 immediately. Edmonds–Karp's BFS chooses the two-edge paths $0\to1\to3$ and $0\to2\to3$, saturating both sides in two steps. The value is the same; only the augmentation count differs, which is why the polynomial bound is stated for Edmonds–Karp and not for arbitrary Ford–Fulkerson.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the two bars. | Ford–Fulkerson 2000; Edmonds–Karp 2. | The alternating path order uses the unit middle arc one unit at a time. |
+| Read the flow value. | Both reach 2000. | The maximum flow is independent of the augmenting-path order. |
+| Compare the middle arc with the side arcs. | Middle capacity 1; side capacities 1000. | The bottleneck of each alternating path is 1, so 2000 paths are needed. |
+| Compare with [](#fig-residual). | The default network's Edmonds–Karp augmentations are 3, with bottlenecks 12, 4 and 7. | Shortest paths pick large bottlenecks here, but the bound is on augmentation count, not on values. |
+:::
+
 :::: {.diagram #fig-residual module="dsa/graphs/residual-cut" title="Residual capacity matrix after each augmentation" height="560"}
 The matrix entry $(u,v)$ is the residual capacity $c_f(u,v)$; highlighted cells lie on the current augmenting path, and the final frame marks the source side of the minimum cut on the diagonal.
 
@@ -144,6 +165,17 @@ The matrix entry $(u,v)$ is the residual capacity $c_f(u,v)$; highlighted cells 
 After the three augmentations the residual capacities of the cut arcs are zero: $1\to3$, $4\to3$ and $4\to5$. The source side is $\{0,1,2,4\}$ and the maximum flow is 23.
 :::
 ::::
+
+The matrix is the residual graph in tabular form. Reading row 0 after the first augmentation, the residual capacity $0\to1$ has fallen from 16 to 4, while the reverse cell $1\to0$ has risen to 12, which is the cancellation capacity created by the flow. The final frame's diagonal marks the reachable side: rows 0, 1, 2 and 4 are in $S$, rows 3 and 5 are in $T$, and every cell from $S$ to $T$ is zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial matrix row 0. | $c(0,1)=16$, $c(0,2)=13$; no reverse capacity. | The zero flow leaves the original capacities. |
+| Press *Next* once. | Augment 12 along $0\to1\to3\to5$; row 0 to 1 becomes 4, reverse cell 1→0 becomes 12. | Augmentation lowers forward residual capacity and raises the reverse. |
+| Press *Next* once more. | Augment 4 along $0\to2\to4\to5$; flow value 16. | The BFS path uses the current residual graph, not the original capacities. |
+| Run to the last frame. | Cut arcs 1→3, 4→3 and 4→5 have residual 0; source side $\{0,1,2,4\}$; flow 23. | No residual arc crosses the cut, which is the min-cut certificate. |
+:::
 
 
 ## Bipartite matching {#matching}
@@ -156,6 +188,27 @@ Integral flows of value $k$ in the reduction correspond bijectively to matchings
 ::: {.proof title="Proof"}
 Given a matching $M$ of size $k$, send one unit along $s\to l\to r\to t$ for each matched edge and zero elsewhere. Capacity is respected (all arcs carry 0 or 1) and conservation holds at every $l$ and $r$ because each is incident to at most one matched edge. Conversely, an integral flow decomposes into $s$–$t$ paths and cycles; each path uses a distinct $l$ and a distinct $r$ by unit capacity, and its middle arc is a matched edge. Discarding cycles leaves a matching of size equal to the flow value. Integrality follows from [](#cor-integral), so the maximum flow value is an integer and equals the maximum matching size.
 :::
+:::
+
+The reduction is small enough to draw in full. [](#fig-matching) shows the source, the two sides, the sink and the three unit-flow paths of a maximum matching.
+
+:::: {.diagram #fig-matching module="dsa/graphs/flow-proof" view="matching" title="Bipartite matching as a unit-capacity flow" height="380"}
+Eight vertices: source 6, left side 0–2, right side 3–5, sink 7. Every arc has capacity 1; green arcs carry one unit and form the matching, grey arcs carry zero. The readout gives the matching size, the maximum flow and the minimum cut. The initial state is the maximum matching, not a partial one.
+
+::: {.fallback}
+The matching is $0\text{–}4$, $1\text{–}3$, $2\text{–}5$; its size is 3. The maximum flow is 3 and the minimum cut has capacity 3, so the matching is maximum.
+:::
+::::
+
+Each green middle arc is one matched pair; the source and sink arcs of those paths are green as well, so the flow decomposition is visible as three disjoint $s\to l\to r\to t$ paths. No left or right vertex has two green arcs, which is exactly the unit-capacity conservation argument. The cut value 3 certifies optimality without enumerating matchings: no larger matching can exist because the cut capacity bounds every flow.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the matched pairs. | `0–4`, `1–3`, `2–5`; matching size 3; max flow 3. | Three disjoint paths carry one unit each. |
+| Count green arcs at vertex 0. | Exactly one: 0–4. | Unit capacity forbids two matched edges at one left vertex. |
+| Read the min-cut value. | 3, equal to the flow value. | [](#thm-maxflow-mincut) certifies maximality. |
+| Compare with [](#fig-flow). | The general network has capacities above 1; here every arc is 0 or 1. | Matching is the integral unit-capacity special case. |
 :::
 
 ## Worked example {#example}
@@ -177,6 +230,27 @@ Edmonds–Karp performs three augmentations:
 After the third augmentation the residual BFS from 0 reaches $\{0,1,2,4\}$ but not 3 or 5. The cut $S=\{0,1,2,4\}$, $T=\{3,5\}$ has crossing arcs $1\to3$ capacity 12 (saturated), $4\to3$ capacity 7 (saturated) and $4\to5$ capacity 4 (saturated), total $12+7+4=23$. By [](#thm-maxflow-mincut) the flow is maximum and the cut is minimum. The value 23 also equals the cut capacity, so no augmenting path remains.
 ::::
 
+The final flow can be checked vertex by vertex. [](#fig-conservation) labels every arc with `flow / capacity` and tabulates the in-flow and out-flow of each internal vertex.
+
+:::: {.diagram #fig-conservation module="dsa/graphs/flow-proof" view="conservation" title="Flow conservation on the maximum flow" height="400"}
+The six-vertex network with every arc labelled `flow / capacity`. Blue vertices are the source and sink; green vertices are internal and must balance. The table lists in-flow, out-flow and an equality mark for vertices 1–4. The initial state is the final maximum flow of value 23.
+
+::: {.fallback}
+Flow value 23. Internal rows: 1 has 12 in and 12 out; 2 has 11 in and 11 out; 3 has 19 in and 19 out; 4 has 11 in and 11 out. Source out = 23, sink in = 23.
+:::
+::::
+
+The source sends 23 and the sink receives 23; each internal row has equal in and out, which is the conservation equation of the definition. This is a stronger check than the value alone: a table with one unbalanced internal vertex would violate feasibility even if the source and sink sums matched. The saturated cut arcs of [](#fig-flow) are visible here as arcs whose flow equals capacity.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read vertex 1. | 12 in, 12 out; equality ✓. | Conservation holds at an internal vertex. |
+| Read vertex 3. | 19 in, 19 out; equality ✓. | The two incoming routes and two outgoing routes balance. |
+| Read the source and sink. | Source out 23; sink in 23; they are not marked as internal. | Conservation is required only away from the terminals. |
+| Compare an arc label with its capacity. | 1→3 is `12 / 12`; 4→5 is `4 / 4`. | Saturated cut arcs carry flow equal to capacity. |
+:::
+
 :::: {.diagram #fig-flow module="dsa/graphs/network-flow" title="Residual capacities and the minimum cut" height="760"}
 Each frame is one BFS augmentation: the path, its bottleneck and the updated residual capacities. The final frame marks the reachable side of the minimum cut and the saturated crossing arcs.
 
@@ -184,6 +258,17 @@ Each frame is one BFS augmentation: the path, its bottleneck and the updated res
 Default network: augmentations of 12 along 0→1→3→5, 4 along 0→2→4→5, and 7 along 0→2→4→3→5 give a maximum flow of 23. The minimum cut has source side {0,1,2,4} and crossing capacities 12 + 7 + 4 = 23.
 :::
 ::::
+
+The third augmentation uses the forward arc $4\to3$: the path $0\to2\to4\to3\to5$ sends 7 units and saturates it. The final cut $S=\{0,1,2,4\}$, $T=\{3,5\}$ crosses 1→3 with flow 12 = capacity, 4→3 with 7 = capacity and 4→5 with 4 = capacity. The three bottleneck values 12, 4 and 7 sum to 23, the flow value and the cut capacity.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once. | Augment 12 on $0\to1\to3\to5$; flow value 12. | The smallest residual capacity on the path is 12. |
+| Press *Next* once more. | Augment 4 on $0\to2\to4\to5$; flow value 16; cut not yet tight. | The bottleneck is 4 on 4→5. |
+| Press *Next* once more. | Augment 7 on $0\to2\to4\to3\to5$; flow value 23; path uses reverse arcs. | The residual graph allows earlier flow to be rerouted. |
+| Run to the final frame. | Cut $S=\{0,1,2,4\}$, $T=\{3,5\}$; crossing capacities 12 + 7 + 4 = 23. | Flow value equals cut capacity, so both are optimal. |
+:::
 
 ## Implementation {#implementation}
 
@@ -307,7 +392,7 @@ Edmonds–Karp is the reference polynomial algorithm: the BFS costs $O(E)$, the 
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Forgetting reverse residual arcs.** Updating only `residual[u][v] -= delta` without `residual[v][u] += delta` makes the algorithm unable to cancel an earlier bad choice. On the worked network the third augmentation uses the reverse residual arc that undoes part of the second path's routing through 4; without it the flow stops at 16.
+**Forgetting reverse residual arcs.** Updating only `residual[u][v] -= delta` without `residual[v][u] += delta` makes the algorithm unable to cancel an earlier bad choice. The matrix in [](#fig-residual) shows the reverse entry 1→0 = 12 created by the first augmentation; deleting the reverse update removes that cell and with it the possibility of rerouting flow through 1 later. The unit-capacity matching reduction is the smallest case: a first match can block a second left vertex until its matched edge is traversed backwards.
 :::
 
 ::: {.pitfall}

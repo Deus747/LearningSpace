@@ -10,6 +10,7 @@
 
   Lab.diagram.define('dsa/analysis/doubling-ratio', {
     requires: ['plots', 'ui', 'dsa-analysis'],
+    styles: ['dsa/analysis/analysis-panels'],
     mount: function (host) {
       const A = Lab.dsa.analysis;
       const el = Lab.el;
@@ -32,27 +33,19 @@
       });
       const logLabel = el('label', {class: 'ui-check', for: 'dsa-ratio-log'}, logBox, ' Log-log axes');
 
-      const presets = el('div', {class: 'ui-controls'},
-        [256, 1024, 4096].map(function (value) {
-          return el('button', {
-            type: 'button', text: 'n max = ' + value,
-            on: {click: function () { state.maxN = value; maxSlider.setValue(value, {silent: true}); update(); }}
-          });
-        }));
       const plotHost = el('div');
       const tableHost = el('div', {class: 'ui-scroll'});
       const listFitRead = Lab.readout({label: 'list fitted exponent', value: '—', tone: 'active'});
       const bisectFitRead = Lab.readout({label: 'binary search fitted exponent', value: '—', tone: 'candidate'});
       const hashFitRead = Lab.readout({label: 'hash fitted exponent', value: '—', tone: 'extra'});
       const status = el('p', {class: 'lab-status', role: 'status', 'aria-live': 'polite'});
-      const plot = new Lab.LinePlot(plotHost, {height: 300, legend: true});
+      const plot = new Lab.LinePlot(plotHost, {height: 220, legend: false});
 
       host.append(
         el('div', {class: 'ui-controls'},
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-ratio-impl', text: 'Table implementation'}), implSelect),
           maxSlider.root, logLabel),
-        presets,
-        el('div', {class: 'lab-grid'}, listFitRead.root, bisectFitRead.root, hashFitRead.root),
+        el('div', {class: 'dsa-analysis-readouts'}, listFitRead.root, bisectFitRead.root, hashFitRead.root),
         plotHost,
         tableHost,
         status,
@@ -78,8 +71,8 @@
         const hashRaw = values.map(function (n) { return {x: n, y: A.membershipCount('hash', n)}; });
         const toPlot = function (points) {
           return state.log
-            ? points.map(function (p) { return {x: Math.log10(p.x), y: Math.log10(Math.max(1, p.y))}; })
-            : points;
+            ? points.map(function (p) { return [Math.log10(p.x), Math.log10(Math.max(1, p.y))]; })
+            : points.map(function (p) { return [p.x, p.y]; });
         };
         plot.update({
           series: [
@@ -105,7 +98,7 @@
             el('td', {text: row.ratio === null ? '—' : row.ratio.toFixed(4)}));
         });
         tableHost.replaceChildren(
-          el('table', null,
+          el('table', {class: 'dsa-analysis-table'},
             el('thead', null, el('tr', null, el('th', {text: 'n'}), el('th', {text: 'count'}), el('th', {text: 'ratio T(2n)/T(n)'}))),
             el('tbody', null, rows))
         );

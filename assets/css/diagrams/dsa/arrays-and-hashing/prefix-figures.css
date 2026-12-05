@@ -1,0 +1,228 @@
+/* Layout for the prefix-sums figures. Colours are only --lab-* tokens. */
+.prefix-fig-controls {
+  align-items: flex-end;
+}
+.prefix-fig-controls input[type="number"] {
+  width: 3.4rem;
+}
+.prefix-fig-controls input[type="text"] {
+  width: 13rem;
+}
+.prefix-fig-rect-svg {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  margin: 0.1rem auto 0;
+  touch-action: none;
+}
+.prefix-fig-cell-text {
+  font-size: 12px;
+  fill: var(--lab-fg);
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-axis {
+  font-size: 10px;
+  fill: var(--lab-muted);
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-corner-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: var(--lab-fg);
+  pointer-events: none;
+}
+.prefix-fig-handle {
+  fill: var(--lab-bg);
+  stroke: var(--lab-active);
+  stroke-width: 2;
+  cursor: grab;
+}
+.prefix-fig-handle.role-candidate {
+  fill: var(--lab-candidate-fill);
+  stroke: var(--lab-candidate);
+}
+.prefix-fig-handle.role-extra {
+  fill: var(--lab-extra-fill);
+  stroke: var(--lab-extra);
+}
+.prefix-fig-handle.role-success {
+  fill: var(--lab-success-fill);
+  stroke: var(--lab-success);
+}
+.prefix-fig-handle:active {
+  cursor: grabbing;
+}
+.prefix-fig-corners {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.28rem;
+  margin: 0.45rem 0 0;
+}
+.prefix-fig-corner-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  padding: 0.25rem 0.2rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-corner-row b {
+  font-size: 0.78rem;
+}
+.prefix-fig-corner-row span:nth-child(2) {
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+}
+.prefix-fig-corner-row.role-candidate {
+  border-color: var(--lab-candidate);
+}
+.prefix-fig-corner-row.role-extra {
+  border-color: var(--lab-extra);
+}
+.prefix-fig-corner-row.role-success {
+  border-color: var(--lab-success);
+}
+.prefix-fig-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.prefix-fig-gridline {
+  stroke: var(--lab-border);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+.prefix-fig-baseline {
+  stroke: var(--lab-muted);
+  stroke-width: 1;
+}
+.prefix-fig-band {
+  fill: var(--lab-active-fill);
+  opacity: 0.45;
+}
+.prefix-fig-prefix-line {
+  fill: none;
+  stroke: var(--lab-active);
+  stroke-width: 2.2;
+}
+.prefix-fig-prefix-dot {
+  fill: var(--lab-active);
+}
+.prefix-fig-prefix-dot.role-candidate {
+  fill: var(--lab-candidate);
+}
+.prefix-fig-prefix-dot.role-success {
+  fill: var(--lab-success);
+}
+.prefix-fig-drop {
+  stroke-dasharray: 3 3;
+  stroke-width: 1.4;
+  stroke: var(--lab-muted);
+}
+.prefix-fig-drop.role-candidate {
+  stroke: var(--lab-candidate);
+}
+.prefix-fig-drop.role-success {
+  stroke: var(--lab-success);
+}
+.prefix-fig-point-label {
+  font-size: 11px;
+  fill: var(--lab-fg);
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-diff-line {
+  stroke: var(--lab-success);
+  stroke-width: 2;
+}
+.prefix-fig-diff-label {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--lab-success);
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-prefix-cells {
+  margin-top: 0.35rem;
+}
+.prefix-fig-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-height: 2.4rem;
+}
+.prefix-fig-map-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  padding: 0.18rem 0.4rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-map-chip small {
+  color: var(--lab-muted);
+  font-size: 0.66rem;
+}
+.prefix-fig-map-chip.role-candidate {
+  border-color: var(--lab-candidate);
+  background: var(--lab-candidate-fill);
+}
+.prefix-fig-map-chip.role-success {
+  border-color: var(--lab-success);
+  background: var(--lab-success-fill);
+}
+.prefix-fig-map-chip.role-extra {
+  border-color: var(--lab-extra);
+}
+.prefix-fig-empty-map {
+  color: var(--lab-muted);
+  font-size: 0.78rem;
+}
+.prefix-fig-pairs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.prefix-fig-pair {
+  padding: 0.16rem 0.38rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-surface);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+.prefix-fig-pair.role-success {
+  border-color: var(--lab-success);
+  background: var(--lab-success-fill);
+}
+.prefix-fig-pair-note {
+  margin-left: 0.35rem;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+}
+.prefix-fig-note {
+  color: var(--lab-muted);
+  font-size: 0.76rem;
+}
+@media (max-width: 520px) {
+  .prefix-fig-corners {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .prefix-fig-controls input[type="text"] {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .prefix-fig-chart .prefix-fig-axis { font-size: 24px; }
+  .prefix-fig-chart .prefix-fig-point-label { font-size: 24px; }
+  .prefix-fig-chart .prefix-fig-diff-label { font-size: 26px; }
+  .prefix-fig-rect-svg .prefix-fig-corner-label { font-size: 12px; }
+  .prefix-fig-rect-svg .prefix-fig-axis { font-size: 13px; }
+}

@@ -10,10 +10,16 @@
  *   prefixFunction(pattern) -> number[]
  *   failureTrace(pattern) -> frames {i, k, pi, action, message}
  *   kmpSearch(text, pattern) -> number[]
+ *   kmpSearchCount(text, pattern) -> {matches, comparisons}
  *   kmpTrace(text, pattern) -> frames {i, q, matches, comparisons, shifts, action, message}
  *   zFunction(s) -> number[]
+ *   zTrace(s) -> frames {i, z, l, r, copied, comparisons, action, message}
  *   zSearch(text, pattern) -> number[]
+ *   zSearchCount(text, pattern) -> {matches, comparisons}
  *   naiveSearch(text, pattern) -> {matches, comparisons}
+ *   naiveTrace(text, pattern) -> frames
+ *       {i, j, comparisons, matches, mismatchAt, action, message}
+ *   adversarialCost(n, m) -> {naive, kmp, z, bound} on text a^n and pattern a^(m-1)b
  *   hashOf(s, base, mod) -> number
  *   rabinKarp(text, pattern, {base, mod}) -> number[]
  *   rabinKarpTrace(text, pattern, {base, mod}) -> frames
@@ -239,10 +245,149 @@
     return frames;
   }
 
+  function kmpSearchCount(text, pattern) {
+    const matches = [];
+    if (pattern.length === 0) return {matches, comparisons: 0};
+    const pi = prefixFunction(pattern);
+    const m = pattern.length;
+    let q = 0;
+    let comparisons = 0;
+    for (let i = 0; i < text.length; i += 1) {
+      while (q > 0 && text[i] !== pattern[q]) {
+        comparisons += 1;
+        q = pi[q - 1];
+      }
+      comparisons += 1;
+      if (text[i] === pattern[q]) q += 1;
+      if (q === m) {
+        matches.push(i - m + 1);
+        q = pi[m - 1];
+      }
+    }
+    return {matches, comparisons};
+  }
+
+  function zTrace(s) {
+    const n = s.length;
+    if (n === 0) {
+      return [{i: 0, z: [], l: 0, r: 0, copied: 0, comparisons: 0, action: 'empty', message: 'Empty string: there are no Z values.'}];
+    }
+    const z = new Array(n).fill(0);
+    z[0] = n;
+    const frames = [];
+    let l = 0, r = 0, comparisons = 0;
+    frames.push({
+      i: 0, z: z.slice(), l: l, r: r, copied: 0, comparisons: 0, action: 'start',
+      message: 'Z[0] = ' + n + ' by convention; the Z-box is empty.'
+    });
+    for (let i = 1; i < n; i += 1) {
+      let copied = 0;
+      if (i < r) {
+        z[i] = Math.min(r - i, z[i - l]);
+        copied = z[i];
+      }
+      while (i + z[i] < n && s[z[i]] === s[i + z[i]]) {
+        z[i] += 1;
+        comparisons += 1;
+      }
+      if (i + z[i] < n) comparisons += 1;
+      let action = copied > 0 ? 'copy' : 'extend';
+      if (i + z[i] > r) {
+        l = i;
+        r = i + z[i];
+        action = 'box';
+      }
+      frames.push({
+        i: i, z: z.slice(), l: l, r: r, copied: copied, comparisons: comparisons, action: action,
+        message: 'i = ' + i + ': Z[' + i + '] = ' + z[i] +
+          (copied > 0 ? ' (copied ' + copied + ' from the box)' : '') +
+          '; box [' + l + ', ' + r + '); ' + comparisons + ' character comparisons so far.'
+      });
+    }
+    return frames;
+  }
+
+  function zCount(s) {
+    const n = s.length;
+    if (n === 0) return {z: [], comparisons: 0};
+    const z = new Array(n).fill(0);
+    z[0] = n;
+    let l = 0, r = 0, comparisons = 0;
+    for (let i = 1; i < n; i += 1) {
+      if (i < r) z[i] = Math.min(r - i, z[i - l]);
+      while (i + z[i] < n && s[z[i]] === s[i + z[i]]) {
+        z[i] += 1;
+        comparisons += 1;
+      }
+      if (i + z[i] < n) comparisons += 1;
+      if (i + z[i] > r) { l = i; r = i + z[i]; }
+    }
+    return {z, comparisons};
+  }
+
+  function zSearchCount(text, pattern) {
+    if (pattern.length === 0) return {matches: [], comparisons: 0};
+    const combined = pattern + '\u0001' + text;
+    const got = zCount(combined);
+    const matches = [];
+    for (let i = pattern.length + 1; i < combined.length; i += 1) {
+      if (got.z[i] >= pattern.length) matches.push(i - pattern.length - 1);
+    }
+    return {matches, comparisons: got.comparisons};
+  }
+
+  function naiveTrace(text, pattern) {
+    const m = pattern.length;
+    const matches = [];
+    let comparisons = 0;
+    const frames = [];
+    if (m === 0) {
+      return [{i: 0, j: 0, comparisons: 0, matches: [], mismatchAt: null, action: 'empty',
+        message: 'Empty pattern: no offsets are examined.'}];
+    }
+    for (let i = 0; i + m <= text.length; i += 1) {
+      let j = 0;
+      while (j < m) {
+        comparisons += 1;
+        if (text[i + j] !== pattern[j]) break;
+        j += 1;
+      }
+      const matched = j === m;
+      if (matched) matches.push(i);
+      frames.push({
+        i: i, j: j, comparisons: comparisons, matches: matches.slice(),
+        mismatchAt: matched ? null : j, action: matched ? 'match' : 'mismatch',
+        message: 'Offset ' + i + ': ' + (matched
+          ? 'all ' + m + ' characters match; report the occurrence and keep the ' + comparisons + ' total.'
+          : 'comparison ' + (j + 1) + ' fails at pattern position ' + j + '; restart at offset ' + (i + 1) + '.')
+      });
+    }
+    frames.push({
+      i: text.length - m + 1, j: 0, comparisons: comparisons, matches: matches.slice(), mismatchAt: null,
+      action: 'done', message: 'No offsets remain: matches at ' + JSON.stringify(matches) + ' after ' + comparisons + ' character comparisons.'
+    });
+    return frames;
+  }
+
+  function adversarialCost(n, m) {
+    const size = Math.max(0, Math.floor(Number(n) || 0));
+    const width = Math.max(1, Math.floor(Number(m) || 1));
+    const text = 'a'.repeat(size);
+    const pattern = 'a'.repeat(width - 1) + 'b';
+    return {
+      n: size, m: width,
+      naive: naiveSearch(text, pattern).comparisons,
+      kmp: kmpSearchCount(text, pattern).comparisons,
+      z: zSearchCount(text, pattern).comparisons,
+      bound: 2 * size + width
+    };
+  }
+
   Lab.dsa = Lab.dsa || {};
   Lab.dsa.strings = {
-    prefixFunction, failureTrace, kmpSearch, kmpTrace, zFunction, zSearch,
-    naiveSearch, hashOf, rabinKarp, rabinKarpTrace
+    prefixFunction, failureTrace, kmpSearch, kmpSearchCount, kmpTrace, zFunction, zTrace,
+    zSearch, zSearchCount, naiveSearch, naiveTrace, adversarialCost,
+    hashOf, rabinKarp, rabinKarpTrace
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

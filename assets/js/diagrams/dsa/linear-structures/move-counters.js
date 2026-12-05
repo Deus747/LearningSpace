@@ -9,7 +9,7 @@
 
   Lab.diagram.define('dsa/linear-structures/move-counters', {
     requires: ['core', 'ui', 'dsa-linear-python'],
-    styles: ['dsa/linear-structures/linear'],
+    styles: ['dsa/linear-structures/linear', 'dsa/linear-structures/linpy'],
     mount: function (host) {
       const Q = Lab.dsa.linearPython;
       const el = Lab.el;
@@ -49,15 +49,14 @@
           : selected === 'deque'
             ? 'a block-based ring buffer moves 0 elements; indexing in the middle is the expensive operation.'
             : 'head and tail pointers give O(1) at both ends; each node is a separate allocation.';
-        status.textContent = 'n = ' + frame.n + ': list moves ' + frame.list + ', deque ' + frame.deque + ', linked list ' + frame.linked + '.';
       }
 
       const stepHost = el('div');
       host.append(
         el('div', {class: 'ui-controls'}, implSeg.root),
         bars,
-        el('div', {class: 'dsa-lin-row'}, movesOut.root, opsOut.root),
-        formula, stepHost, status,
+        el('div', {class: 'linpy-readouts'}, movesOut.root, opsOut.root),
+        formula, stepHost,
         Lab.legend([
           {role: 'active', label: 'selected implementation', glyph: '\u25cf'},
           {role: 'extra', label: 'other implementations', glyph: '\u25cb'}

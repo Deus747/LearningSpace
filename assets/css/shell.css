@@ -408,3 +408,23 @@ html.ls-resizing, html.ls-resizing * { cursor: col-resize !important; user-selec
 @media (max-width: 991.98px) {
   .ls-resizer { display: none; }
 }
+
+/*
+ * Quarto centres "Back to top" at the bottom of the viewport, where it covers figure controls and step counters.
+ * Keep it in the bottom-right corner, styled with the site tokens.
+ */
+body #quarto-back-to-top {
+  left: auto;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  transform: none;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--ls-border-strong);
+  background-color: var(--ls-surface);
+  box-shadow: var(--ls-shadow-sm);
+  color: var(--ls-muted);
+  font-family: var(--ls-font-display);
+  font-size: 0.72rem;
+}
+
+body #quarto-back-to-top:hover { border-color: var(--ls-text); color: var(--ls-text); }

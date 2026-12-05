@@ -41,7 +41,7 @@
         type: 'text', value: state.pattern, maxlength: '12', size: '10',
         'aria-label': 'Pattern to cover, at most 12 characters', on: {input: function () { rebuild(); }}
       });
-      const pairWrap = el('span', {class: 'ui-check'}, 'Array ', arrayInput, ' target ', targetInput);
+      const pairWrap = el('span', {class: 'ui-check window-fig-pair-inputs'}, 'Array ', arrayInput, ' target ', targetInput);
       const textWrap = el('span', {class: 'ui-check'}, 'Text ', textInput);
       const patternWrap = el('span', {class: 'ui-check'}, 'pattern ', patternInput);
 
@@ -143,10 +143,10 @@
 
       const stepHost = el('div');
       host.append(
-        el('div', {class: 'ui-controls'}, modeSeg.root, pairWrap, textWrap, patternWrap, presets),
+        el('div', {class: 'ui-controls window-fig-controls'}, modeSeg.root, pairWrap, textWrap, patternWrap, presets),
         el('div', {class: 'dsa-arr-stage'},
           el('div', {class: 'dsa-arr-panel'}, el('h4', {text: 'Sequence and window'}), cells),
-          el('div', {class: 'dsa-arr-panel'}, el('div', {class: 'dsa-arr-row'}, metric.root, bestOut.root), formula)),
+          el('div', {class: 'dsa-arr-panel'}, el('div', {class: 'dsa-arr-row dsa-arr-readouts'}, metric.root, bestOut.root), formula)),
         stepHost, status,
         Lab.legend([
           {role: 'active', label: 'inside the current window', glyph: '\u25ac'},

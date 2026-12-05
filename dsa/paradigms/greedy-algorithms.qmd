@@ -24,6 +24,28 @@ The exchanged solution $O'$ is optimal because its objective equals that of $O$.
 
 An exchange argument must specify the exchange and prove three things: feasibility of the exchanged solution, no loss in objective, and that the exchanged solution contains the greedy choice. The proofs below follow that pattern.
 
+[](#fig-exchange) shows the mechanics on four intervals: an optimal schedule starting with $B$ is exchanged for the greedy schedule starting with $A$, and the rest of the schedule remains feasible.
+
+:::: {.diagram #fig-exchange module="dsa/paradigms/greedy-proof" view="exchange" title="The exchange step on four intervals" height="340"}
+Four intervals on a time axis: $A=[1,4)$, $B=[2,5)$, $C=[4,6)$, $D=[5,7)$. Green bars are in the displayed schedule, grey bars are not, and the amber bar marks the swapped-in interval after an exchange. The selector switches between the greedy schedule $A,C$, an optimal alternative $B,D$, and the schedule after replacing $B$ by $A$. The initial state is the greedy schedule.
+
+::: {.fallback}
+Greedy selects $A[1,4)$ and $C[4,6)$: 2 intervals. The alternative selects $B[2,5)$ and $D[5,7)$: also 2. After the exchange the schedule is $A,D$: $A$ ends at 4 ≤ 5 = start of $D$, so it is feasible with 2 intervals.
+:::
+::::
+
+The exchange replaces the first interval of the optimal schedule by the greedy first interval. Because $A$ finishes at 4, no later than $B$'s 5, every interval that followed $B$ still starts after $A$'s finish; $D$ at 5 is the tight case. The count stays 2, so the exchanged schedule is still optimal and now contains $A$, which is the first step of the induction.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Stay on *Greedy*. | Green $A[1,4)$ and $C[4,6)$; count 2. | Earliest finish first picks $A$, then the first interval starting at or after 4. |
+| Switch to *Optimal*. | Green $B[2,5)$ and $D[5,7)$; count 2. | A different optimal schedule starts with the later-finishing $B$. |
+| Switch to *After swap*. | Green $A$ and $D$; $A$ is amber; count 2. | Replacing $B$ by $A$ keeps $D$ feasible because $4\le5$. |
+| Compare the counts. | 2, 2, 2. | The exchange preserves the objective. |
+:::
+
+
 ## Interval scheduling {#intervals}
 
 Input: intervals $[s_i,f_i)$ with $s_i<f_i$. A subset is feasible when no two intervals overlap; the objective is maximum cardinality. The greedy rule selects the feasible interval with the earliest finish time, then repeats on intervals starting at or after that finish.
@@ -65,6 +87,28 @@ Let $g$ be the item of highest density, and let $O$ be an optimal solution. If $
 :::
 
 Sorting dominates: $\Theta(n\log n)$ time and $\Theta(n)$ space. The 0/1 version, where each $x_i\in\{0,1\}$, is not solved by density order; the worked example on this page gives an instance.
+
+A greedy rule can also fail without any capacity involved. [](#fig-coins) uses the coin system $\{1,3,4\}$ and asks for 6: taking the largest coin first gives $4+1+1$, three coins, while the optimum is $3+3$, two.
+
+:::: {.diagram #fig-coins module="dsa/paradigms/greedy-proof" view="coins" title="Greedy coin change fails on {1,3,4} for 6" height="320"}
+Two panels show the coins chosen for amount 6: the greedy panel uses red chips $4,1,1$ and the dynamic-programming panel uses green chips $3,3$. The table gives the minimum coin count for every amount from 0 to 6. The initial state is the completed comparison.
+
+::: {.fallback}
+Greedy: $4+1+1$, 3 coins. Optimum: $3+3$, 2 coins. The minimum counts for amounts 0–6 are 0, 1, 2, 1, 1, 2, 2.
+:::
+::::
+
+The greedy rule is locally optimal and globally wrong: after taking 4, the remaining 2 forces two coins, while skipping 4 allows two 3s. The table's entry for 6 is 2, and the recurrence $C(a)=\min_i(C(a-c_i)+1)$ finds it. This is the smallest instance of the failure; a larger amount such as 8 is handled optimally by $4+4$, which is why a single example is not a proof of failure for every amount.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the greedy panel. | Chips $4, 1, 1$; count 3. | The largest coin leaves a remainder that needs two more coins. |
+| Read the optimum panel. | Chips $3, 3$; count 2. | Two 3s cover 6 exactly. |
+| Read the amount-6 table cell. | 2. | The DP recurrence considers all last coins. |
+| Read amount 4 in the table. | Count 1. | The greedy choice is optimal for this amount; failure is instance-dependent. |
+:::
+
 
 ## Huffman coding {#huffman}
 
@@ -122,6 +166,17 @@ Default eleven intervals: the greedy chooses $a,d,h,k$, four intervals, total co
 :::
 ::::
 
+The timeline is ordered by finish time. Green intervals are chosen; an interval that starts before the current finish time is drawn dashed red because it overlaps the last choice and cannot be added. The readout's four labels $a,d,h,k$ are the algorithmic output, not a hand-picked set; the brute-force oracle in the implementation returns the same count.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* until the first choice. | Interval $a$ turns green; its finish becomes the threshold. | The earliest finish is selected first. |
+| Press *Next* a few times. | Intervals overlapping $a$ are dashed red and skipped. | A start before the last finish is infeasible. |
+| Run to the end. | Chosen $a,d,h,k$; count 4; total length 12. | Four is the maximum cardinality. |
+| Compare with [](#fig-exchange). | The same earliest-finish rule on four intervals gives $A,C$. | The rule is independent of the instance size. |
+:::
+
 :::: {.diagram #fig-huffman module="dsa/paradigms/huffman" title="Huffman merging and the final prefix-code tree" height="700"}
 The forest shows the two lightest trees merged at each step; the table gives the final code and length of every symbol. Ties are broken by weight and then by identifier, so the trace is deterministic.
 
@@ -129,6 +184,17 @@ The forest shows the two lightest trees merged at each step; the table gives the
 Default six symbols: merges 5+9=14, 12+13=25, 14+16=30, 25+30=55, 45+55=100; weighted length 224; codes a=0, b=101, c=100, d=111, e=1101, f=1100.
 :::
 ::::
+
+The forest starts as six leaves and loses one tree per merge. The first two merges combine the smallest frequencies 5 and 9, then 12 and 13; the later merges combine trees, not symbols, which is why the code lengths differ even for equal-frequency leaves. The code table is read from the final tree: a left edge appends 0 and a right edge appends 1, and the weighted length recomputes to 224.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Press *Next* once. | Frequencies 5 and 9 merge into a tree of weight 14. | The two smallest weights are merged first. |
+| Press *Next* twice more. | 12 and 13 merge to 25; 14 and 16 merge to 30. | The queue now contains trees; 14 is smaller than 16. |
+| Run to the end. | Root weight 100; codes as in the table; weighted length 224. | Every merge reduces the forest by one. |
+| Check the prefix property. | No code is a prefix of another. | Symbols sit only at leaves; internal nodes are prefixes. |
+:::
 
 ## Implementation {#implementation}
 

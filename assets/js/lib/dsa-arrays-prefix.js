@@ -135,10 +135,114 @@
     return frames;
   }
 
+  function mapEntries(map) {
+    return Array.from(map.entries()).map(function (entry) { return [entry[0], entry[1]]; });
+  }
+
+  /**
+   * Prefix-pair frames for counting subarrays of sum k.
+   * Frame j = -1 is the seeded map; each later frame adds a[j]. The map holds
+   * prefix values P[0..j] after the frame's own prefix P[j+1] has been counted.
+   */
+  function countFrames(a, k, options) {
+    const opt = options || {};
+    const seedEmpty = opt.seedEmpty !== false;
+    const seen = new Map();
+    const frames = [];
+    let running = 0, total = 0;
+    if (seedEmpty) seen.set(0, 1);
+    frames.push({
+      j: -1, prefixIndex: 0, value: null, running: 0, need: -k, hits: 0, total: 0,
+      map: mapEntries(seen), seedEmpty: seedEmpty, action: 'start',
+      message: seedEmpty
+        ? 'Start with the prefix map {0: 1}: P[0] = 0 is the empty prefix.'
+        : 'Start with an empty prefix map: P[0] is missing, so no subarray starting at index 0 can be counted.'
+    });
+    for (let j = 0; j < a.length; j += 1) {
+      running += a[j];
+      const need = running - k;
+      const hits = seen.get(need) || 0;
+      total += hits;
+      const before = seen.get(running) || 0;
+      seen.set(running, before + 1);
+      frames.push({
+        j: j, prefixIndex: j + 1, value: a[j], running: running, need: need, hits: hits,
+        total: total, map: mapEntries(seen), seedEmpty: seedEmpty, action: 'add',
+        message: 'P[' + (j + 1) + '] = ' + (running - a[j]) + ' + ' + a[j] + ' = ' + running +
+          '. P - k = ' + need + '; the map holds ' + hits + ' earlier prefix' + (hits === 1 ? '' : 'es') +
+          ' equal to it, so ' + hits + ' subarray' + (hits === 1 ? ' ends' : 's end') + ' at index ' + j +
+          '. Total ' + total + '.'
+      });
+    }
+    return frames;
+  }
+
+  function rectModel(grid, r1, c1, r2, c2) {
+    const rows = grid.length;
+    const cols = rows ? grid[0].length : 0;
+    const rr1 = Math.max(0, Math.min(rows, Math.floor(Number(r1))));
+    const rr2 = Math.max(rr1, Math.min(rows, Math.floor(Number(r2))));
+    const cc1 = Math.max(0, Math.min(cols, Math.floor(Number(c1))));
+    const cc2 = Math.max(cc1, Math.min(cols, Math.floor(Number(c2))));
+    const S = prefix2D(grid);
+    const corners = [
+      {name: 'A', sign: +1, r: rr1, c: cc1, value: S[rr1][cc1]},
+      {name: 'B', sign: -1, r: rr1, c: cc2, value: S[rr1][cc2]},
+      {name: 'C', sign: -1, r: rr2, c: cc1, value: S[rr2][cc1]},
+      {name: 'D', sign: +1, r: rr2, c: cc2, value: S[rr2][cc2]}
+    ];
+    const sum = S[rr2][cc2] - S[rr1][cc2] - S[rr2][cc1] + S[rr1][cc1];
+    let direct = 0;
+    const region = [];
+    const cells = [];
+    for (let r = 0; r < rows; r += 1) {
+      const line = [];
+      for (let c = 0; c < cols; c += 1) {
+        let tag = 'outside';
+        if (r >= rr1 && r < rr2 && c >= cc1 && c < cc2) tag = 'target';
+        else if (r < rr1 && c >= cc1 && c < cc2) tag = 'top';
+        else if (r >= rr1 && r < rr2 && c < cc1) tag = 'left';
+        else if (r < rr1 && c < cc1) tag = 'corner';
+        line.push(tag);
+        if (tag === 'target') { direct += grid[r][c]; cells.push([r, c]); }
+      }
+      region.push(line);
+    }
+    return {
+      S: S, r1: rr1, c1: cc1, r2: rr2, c2: cc2, corners: corners,
+      sum: sum, direct: direct, cells: cells, region: region, rows: rows, cols: cols,
+      area: (rr2 - rr1) * (cc2 - cc1)
+    };
+  }
+
+  function queryCost(n, q, seed) {
+    const size = Math.max(1, Math.floor(Number(n)));
+    const count = Math.max(0, Math.floor(Number(q)));
+    let state = (Number(seed) || 7) >>> 0;
+    const next = function () {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    let direct = 0;
+    const lengths = [];
+    for (let i = 0; i < count; i += 1) {
+      const lo = next() % (size + 1);
+      const hi = lo + (next() % (size - lo + 1));
+      lengths.push(hi - lo);
+      direct += hi - lo;
+    }
+    return {
+      n: size, q: count, prefixOps: size - 1 + count, directOps: direct,
+      lengths: lengths, avgLength: count ? direct / count : 0,
+      ratio: direct ? (size - 1 + count) / direct : null
+    };
+  }
+
   Lab.dsa = Lab.dsa || {};
   Lab.dsa.prefix = {
     prefixSums, rangeSum, prefix2D, rectSum, difference, fromDifference,
-    applyRange, countSubarraysSumK, prefixFrames, differenceFrames
+    applyRange, countSubarraysSumK, prefixFrames, differenceFrames,
+    countFrames, mapEntries, rectModel, queryCost
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

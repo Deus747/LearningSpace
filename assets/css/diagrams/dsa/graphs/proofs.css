@@ -1,0 +1,126 @@
+/*! Shared layout for the dsa/graphs explanatory figures. */
+
+.dsa-graphs-proofs-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+  margin: 0.8rem 0;
+}
+.dsa-graphs-proofs-panels > * { min-width: 0; }
+
+.dsa-graphs-proofs-panel {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  background: var(--lab-bg);
+}
+.dsa-graphs-proofs-panel > :first-child { margin-top: 0; }
+.dsa-graphs-proofs-panel > :last-child { margin-bottom: 0; }
+
+.dsa-graphs-proofs-title {
+  margin: 0 0 0.55rem;
+  color: var(--lab-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dsa-graphs-proofs-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.4rem;
+  margin: 0.2rem 0 0.9rem;
+}
+.dsa-graphs-proofs-readouts .lab-readout { margin: 0; min-width: 5.5rem; }
+.dsa-graphs-proofs-readouts .lab-readout-value { font-size: 1.45rem; }
+
+.dsa-graphs-proofs-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-graphs-proofs-table th,
+.dsa-graphs-proofs-table td {
+  padding: 0.34rem 0.55rem;
+  text-align: left;
+  border-bottom: 1px solid var(--lab-border);
+  white-space: nowrap;
+}
+.dsa-graphs-proofs-table th { color: var(--lab-muted); font-weight: 650; }
+.dsa-graphs-proofs-table tr:last-child td { border-bottom: 0; }
+.dsa-graphs-proofs-table td.num { text-align: right; }
+
+.dsa-graphs-proofs-matrix {
+  display: grid;
+  gap: 4px;
+  justify-content: start;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-graphs-proofs-matrix-cell {
+  display: grid;
+  place-items: center;
+  min-width: 2.1rem;
+  min-height: 1.9rem;
+  padding: 0.15rem;
+  border: 1px solid var(--lab-border);
+  border-radius: 4px;
+  background: var(--lab-bg);
+  color: var(--lab-muted);
+  font-size: 0.8rem;
+}
+.dsa-graphs-proofs-matrix-cell.on {
+  color: var(--lab-fg);
+  border-color: var(--lab-active);
+  background: var(--lab-active-fill);
+  font-weight: 700;
+}
+.dsa-graphs-proofs-matrix-cell.diag { opacity: 0.55; }
+.dsa-graphs-proofs-matrix-head {
+  display: grid;
+  place-items: center;
+  min-width: 2.1rem;
+  color: var(--lab-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.dsa-graphs-proofs-list { margin: 0; padding: 0; list-style: none; font-size: 0.84rem; }
+.dsa-graphs-proofs-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.32rem 0;
+  border-bottom: 1px solid var(--lab-border);
+  font-variant-numeric: tabular-nums;
+}
+.dsa-graphs-proofs-list li:last-child { border-bottom: 0; }
+.dsa-graphs-proofs-list .key { min-width: 1.4rem; color: var(--lab-active); font-weight: 700; }
+.dsa-graphs-proofs-list .val { color: var(--lab-fg); }
+.dsa-graphs-proofs-list .note { margin-left: auto; color: var(--lab-muted); font-size: 0.76rem; }
+
+.dsa-graphs-proofs-interval { overflow-x: auto; }
+.dsa-graphs-proofs-interval svg { display: block; max-width: 100%; height: auto; }
+
+.dsa-graphs-proofs-arrows { display: flex; align-items: center; gap: 0.4rem; color: var(--lab-muted); font-size: 0.82rem; }
+.dsa-graphs-proofs-swatch { display: inline-block; width: 0.8rem; height: 0.5rem; border-radius: 2px; background: var(--role-fill); border: 1px solid var(--role-color); }
+.dsa-graphs-proofs-bars { display: grid; gap: 0.5rem; margin: 0.4rem 0; }
+.dsa-graphs-proofs-bar-row { display: grid; grid-template-columns: 8.5rem 1fr 3rem; gap: 0.6rem; align-items: center; font-size: 0.82rem; }
+.dsa-graphs-proofs-bar { height: 0.9rem; border-radius: 3px; background: var(--lab-active-fill); border: 1px solid var(--lab-active); }
+.dsa-graphs-proofs-bar-val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dsa-graphs-proofs-note { margin: 0.4rem 0 0; color: var(--lab-muted); font-size: 0.8rem; }
+
+@media (max-width: 760px) {
+  .dsa-graphs-proofs-panels { grid-template-columns: minmax(0, 1fr); }
+  .dsa-graphs-proofs-bar-row { grid-template-columns: 7rem 1fr 2.6rem; }
+}
+
+/* The page supplies a semantic legend; hide GraphView's generic one inside these stages. */
+.dsa-graphs-proofs-managed-legend .lab-graph-view .lab-viz-legend { display: none; }
+
+/* Node labels use the foreground colour in both schemes; active keeps white on blue. */
+.dsa-graphs-proofs-managed-legend .lab-graph-node-label { fill: var(--lab-fg); stroke: none; }
+.dsa-graphs-proofs-managed-legend .lab-graph-node.role-active .lab-graph-node-label { fill: #ffffff; stroke: var(--lab-active); stroke-width: 0.6px; paint-order: stroke; }

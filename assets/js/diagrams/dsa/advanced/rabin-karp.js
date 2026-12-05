@@ -27,7 +27,7 @@
       let stepper = null;
 
       const textInput = el('input', {
-        type: 'text', value: text, maxlength: '24', size: '20', 'aria-label': 'Text, at most 24 characters',
+        type: 'text', value: text, maxlength: '24', size: '26', 'aria-label': 'Text, at most 24 characters',
         on: {input: function () { rebuild(); }}
       });
       const patInput = el('input', {
@@ -38,7 +38,8 @@
         label: 'Hash', value: '10/1000003',
         items: [
           {value: '10/1000003', label: 'base 10, mod 1000003'},
-          {value: '3/97', label: 'base 3, mod 97'}
+          {value: '3/97', label: 'base 3, mod 97'},
+          {value: '10/97', label: 'base 10, mod 97'}
         ],
         onChange: function (value) {
           const parts = value.split('/');
@@ -50,38 +51,39 @@
       function rebuild() {
         const p = patInput.value.slice(0, 8);
         const t = textInput.value.slice(0, 24);
-        if (!p.length) { status.textContent = 'The pattern must not be empty.'; return; }
+        if (!p.length) { formula.textContent = 'The pattern must not be empty.'; return; }
         text = t; pattern = p;
         frames = S.rabinKarpTrace(text, pattern, {base: base, mod: mod});
         stepper.setFrames(frames);
-        status.textContent = 'Matches ' + JSON.stringify(S.rabinKarp(text, pattern, {base: base, mod: mod})) +
-          ' with base ' + base + ' and modulus ' + mod + '.';
       }
 
       function render(frame) {
         cells.replaceChildren();
         const start = frame.i;
         for (let i = 0; i < text.length; i += 1) {
-          let role = 'default';
+          let role = 'inactive';
           if (frame.patternHash !== null && i >= start && i < start + pattern.length) role = 'active';
           if (frame.matches.some((m) => i >= m && i < m + pattern.length)) role = 'success';
           cells.append(el('div', {class: 'dsa-adv-cell role-' + role},
             el('b', {text: text[i]}), el('small', {text: String(i)})));
         }
-        hashOut.set(frame.hash === null ? '\u2013' : String(frame.hash));
+        const done = frame.action === 'done';
+        hashOut.set(frame.hash === null || done ? '\u2013' : String(frame.hash));
         targetOut.set(frame.patternHash === null ? '\u2013' : String(frame.patternHash));
         checksOut.set(String(frame.checks));
-        formula.textContent = frame.patternHash === null
-          ? 'Pattern longer than the text: no window.'
-          : 'window "' + text.slice(start, start + pattern.length) + '" at ' + start + ': hash ' + frame.hash +
-            (frame.hit ? (frame.verified ? ' = target, characters match.' : ' = target, but characters differ (false positive).') : ' differs from target ' + frame.patternHash + '.');
+        formula.textContent = done
+          ? 'All windows processed: matches ' + JSON.stringify(frame.matches) + ' after ' + frame.checks + ' hash hit(s).'
+          : frame.patternHash === null
+            ? 'Pattern longer than the text: no window.'
+            : 'window "' + text.slice(start, start + pattern.length) + '" at ' + start + ': hash ' + frame.hash +
+              (frame.hit ? (frame.verified ? ' = target, characters match.' : ' = target, but characters differ (false positive).') : ' differs from target ' + frame.patternHash + '.');
       }
 
       const presets = el('div', {class: 'ui-seg', role: 'group', 'aria-label': 'Rolling-hash presets'},
         el('span', {class: 'ui-seg-label', text: 'Presets'}),
         el('button', {type: 'button', text: '4152', on: {click: function () { textInput.value = '2359023141526739921'; patInput.value = '4152'; rebuild(); }}}),
         el('button', {type: 'button', text: 'overlap', on: {click: function () { textInput.value = 'aaaaaa'; patInput.value = 'aa'; rebuild(); }}}),
-        el('button', {type: 'button', text: 'false positive', on: {click: function () { textInput.value = 'abcdef'; patInput.value = 'bac'; rebuild(); }}})
+        el('button', {type: 'button', text: 'collision q=97', on: {click: function () { textInput.value = '3197'; patInput.value = '100'; base = 10; mod = 97; baseSeg.set('10/97'); rebuild(); }}})
       );
 
       const stepHost = el('div');
@@ -90,8 +92,8 @@
           el('label', {class: 'ui-check'}, 'Pattern ', patInput), baseSeg.root, presets),
         el('div', {class: 'dsa-adv-panel'},
           el('h4', {text: 'Text and current window'}), cells,
-          el('div', {class: 'dsa-adv-row'}, hashOut.root, targetOut.root, checksOut.root), formula),
-        stepHost, status,
+          el('div', {class: 'dsa-adv-readouts'}, hashOut.root, targetOut.root, checksOut.root), formula),
+        stepHost,
         Lab.legend([
           {role: 'active', label: 'current window', glyph: '\u25ac'},
           {role: 'success', label: 'verified occurrence', glyph: '\u2713'},

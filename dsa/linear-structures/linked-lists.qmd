@@ -6,23 +6,95 @@ toc: true
 toc-depth: 2
 ---
 
-A linked list stores each element in a node that also holds a reference to the next node (and, in a doubly linked list, the previous one). The structure trades the array's address arithmetic for explicit links: inserting or deleting a node given its predecessor is $O(1)$, but reaching position $i$ costs $i$ link traversals, and the nodes need not be contiguous. This page proves the two pointer algorithms whose loop invariants are delicate — iterative reversal and Floyd's cycle detection — and derives the exact number of link updates. The cost model is the word-RAM with $O(1)$ per node access; $n$ is the number of nodes and lists are singly linked unless stated.
+A linked list stores each element in a node that also holds a reference to the next node, and in a doubly linked list to the previous one. The structure trades the array's address arithmetic for explicit links: inserting or deleting a node given its predecessor is $O(1)$, but reaching position $i$ costs $i$ link traversals. The three layouts below share the same node idea, and every later argument reads one of their fields. [](#fig-layout) fixes the vocabulary before the cost model.
+
+:::: {.diagram #fig-layout module="dsa/linear-structures/list-layout" title="Singly linked, doubly linked, and circular with a header sentinel" height="320"}
+Three node rows. Squares are element nodes labelled with an id and their links; the purple `H` square is the header sentinel, which is not an element. The singly linked row has one `next` field per node and terminates at $\varnothing$; the doubly linked row shows both `prev` and `next` references as arrows in each direction; the circular row closes through `H`, with `head = H.next` and `tail = H.prev`. Initial values are $10,20,30$ with ids $0,1,2$.
+
+::: {.fallback}
+Singly: node #1 (value 20) has `next #2`. Doubly: node #1 has `prev #0` and `next #2`. Sentinel: `H.next #0`, `H.prev #2`, and following `next` from `H` four times returns `H`.
+:::
+::::
+
+**Reading the figure.** The singly linked row exposes the only forward path: from the head, node $i$ is reached after $i$ visits, and node #2's link is the terminator. The doubly linked row adds the reverse path; deleting node #1 rewrites the two neighbouring links and clears node #1's own two fields. The sentinel row removes the boundary: `H` plays the role of the predecessor of the first element and the successor of the last, so the same splice works at either end.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the singly linked panel from `head`. | Node #1 prints `next #2`; two `next` steps from #0 reach #2 (value 30). | A singly linked node stores one forward reference, so position $i$ costs $i$ visits after the head. |
+| Read the doubly linked panel at node #1. | `prev #0` and `next #2`; both neighbours are named. | A doubly linked node stores two references, which is what makes deletion of a known node local. |
+| In the sentinel panel, follow `next` from `H`. | `H \to #0 \to #1 \to #2 \to H`: four steps return to `H`. | The header is part of the circular chain but not an element; `head = H.next` and `tail = H.prev`. |
+:::
 
 ## Definitions {#definitions}
 
 ::: {.definition #def-node title="Singly linked list"}
-A **node** is a record with a `value` field and a `next` field that is either another node or `null`. A **singly linked list** is a pair $(head, n)$ where following `next` from $head$ visits exactly $n$ distinct nodes and then reaches `null`. The list is **circular** if the last node's `next` is an earlier node instead of `null`; the first node of the cycle is its **entry**, the number of nodes before it is $\mu$, and the number of nodes in it is $\lambda$.
+A **node** is a record with a `value` field and a `next` field that is either another node or `null`. A **singly linked list** is a pair $(head, n)$ where following `next` from $head$ visits exactly $n$ distinct nodes and then reaches `null`; [](#fig-layout) draws this chain. The list is **circular** if the last node's `next` is an earlier node instead of `null`; the first node of the cycle is its **entry**, the number of nodes before it is $\mu$, and the number of nodes in it is $\lambda$.
 :::
 
 ::: {.definition #def-doubly title="Doubly linked list and sentinels"}
-A **doubly linked list** adds a `prev` field with `prev.next == node` and `next.prev == node` for every adjacent pair. A **sentinel** is a distinguished node that is not an element: a header sentinel's `next` is the first element (or itself when empty), and a tail sentinel's `prev` is the last. Sentinels remove the empty-list and first/last special cases from insertion and deletion.
+A **doubly linked list** adds a `prev` field with `prev.next == node` and `next.prev == node` for every adjacent pair. A **sentinel** is a distinguished node that is not an element: a header sentinel's `next` is the first element (or itself when empty), and its `prev` is the last. Sentinels remove the empty-list and first/last special cases from insertion and deletion; [](#fig-layout) shows the circular header form.
 :::
 
 ::: {.definition #def-listcost title="Cost model for lists"}
-Reaching the node at position $i$ from the head costs $i+1$ node visits. Inserting or deleting a node when a reference to its predecessor is already held costs $O(1)$ pointer updates. A search by value costs the number of nodes visited until the match. A list of $n$ nodes uses $\Theta(n)$ node objects; each node has one value and one or two references in addition to the object header.
+Reaching the node at position $i$ from the head costs $i+1$ node visits. Inserting or deleting a node when a reference to its predecessor is already held costs $O(1)$ pointer updates. A search by value costs the number of nodes visited until the match. A list of $n$ nodes uses $\Theta(n)$ node objects; each node has one value and one or two references in addition to the object header. The cost model is the word-RAM with $O(1)$ per node access.
 :::
 
+## Insertion and the array trade-off {#costs}
+
+The first quantitative question is where a linked list repays its extra references. Inserting at position $i$ into an array shifts the suffix; inserting after the predecessor in a list rewrites two links but must walk to that predecessor first. [](#fig-array-vs-list) plots both counts, plus the two-rewrite cost when the predecessor is already held.
+
+:::: {.diagram #fig-array-vs-list module="dsa/linear-structures/list-cost-map" title="Insertion cost by position: array shifts against list visits and rewrites" height="430"}
+The horizontal axis is the insertion index $i$ for a list of length $n$; the vertical axis is counted operations. Amber is the array's $n-i$ suffix shifts, blue is the list's $i$ visits plus two `next` rewrites, and the dashed green line is the two rewrites alone. The default marker is $n=16$, $i=8$.
+
+::: {.fallback}
+At $n=16$, $i=8$: the array shifts 8 references; the list walks 8 nodes and rewrites 2 links, 10 operations; with the predecessor held it performs 2 rewrites. The two full-cost curves cross at $i=7$, where both count 9.
+:::
+::::
+
+**Reading the figure.** The amber line falls with $i$ because a later insertion shifts a shorter suffix; at $i=n$ it is zero. The blue line rises with the walk from the head; the dashed green line is flat at two, the cost once the predecessor is held. Left of the crossing the list is cheaper, right of it the array is, and holding the predecessor moves the comparison to the flat line.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $n=16$, $i=8$. | Array shifts 8, list visits 8, list rewrites 2; crossing index 7. | The array moves $16-8=8$ references; the list walks 8 nodes and performs two assignments, so 10 operations. |
+| Set $i=0$ with $n=16$. | Array shifts 16, list visits 0, list rewrites 2. | Head insertion shifts the whole array; splicing at the head needs no walk. |
+| Set $n=8$, $i=4$. | Array shifts 4, list visits 4, list rewrites 2; crossing index 3. | The crossing formula is $i=(n-2)/2$ when $n$ is even. |
+| Set $i=n=16$. | Array shifts 0, list visits 16, list rewrites 2. | Appending into spare array capacity moves nothing; a head-only list must walk to the tail. The model counts shifts, not resizing. |
+:::
+
+::: {.proposition #prop-insert-cost title="Insertion cost at position i"}
+Inserting into a dynamic array of length $n$ at index $i$ moves $n-i$ references. Inserting into a singly linked list with only a head reference visits $i$ nodes and rewrites two `next` fields. The list is cheaper exactly when $i+2<n-i$, that is $i<(n-2)/2$; for even $n$ the costs tie at $i=(n-2)/2$.
+
+::: {.proof title="Derivation"}
+The array shifts positions $i,\dots,n-1$ one cell right: $n-i$ writes. The list reaches the predecessor after $i$ `next` traversals, then executes `new.next = curr` and `prev.next = new`, two writes. Comparing $i+2$ with $n-i$ gives $2i<n-2$; [](#fig-array-vs-list) plots both sides and marks the crossing. With a predecessor reference already held, the visit count is zero and the list performs two writes at every position, the dashed line.
+:::
+:::
+
+The comparison counts operations, not time. Array traversal reads consecutive addresses while list nodes may be scattered; that constant-factor effect depends on the allocator and cache, and this page makes no timing claim.
+
 ## Reversal {#reversal}
+
+Iterative reversal is the smallest pointer surgery that has a delicate invariant: three references move through the list while the link behind them is rewritten. [](#fig-pointers) runs the operation one node at a time.
+
+:::: {.diagram #fig-pointers module="dsa/linear-structures/list-pointer" title="Pointer surgery for reversal, insertion and deletion" height="560"}
+One node row with every id and `next` target printed. Blue is `curr`, the node being rewired; amber is `prev`, the head of the already reversed prefix; green marks a newly inserted node. The default reverses $1,2,3,4$; the operation selector switches to insertion at an index or deletion of an index. The link-update readout counts `next` assignments, including the head update.
+
+::: {.fallback}
+Reversing $1,2,3,4$ rewrites four `next` fields and ends with head node #3 (value 4), order $4,3,2,1$. Inserting 15 at index 1 of $10,20,30$ performs two updates and leaves $10,15,20,30$; deleting index 0 performs two updates and leaves $20,30$.
+:::
+::::
+
+**Reading the figure.** At each reversal step the blue node is detached from the untouched suffix before its `next` is overwritten; the amber chain behind it is the reversed prefix. When the loop ends, blue is `null` and amber heads the whole list. The same row shows why insertion needs the predecessor: the new node is spliced between amber and blue, and the count of link updates is two regardless of where the splice occurs. Deletion is the mirror image: the predecessor's `next` skips the blue node.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Reverse `1, 2, 3, 4` and step to the end. | Four link updates; head #3 (value 4); order `4, 3, 2, 1`. | One `next` rewrite per node, and the last processed node becomes the head. |
+| Insert 15 at index 1 of `10, 20, 30`. | Two link updates; output `10, 15, 20, 30`. | The predecessor is node #0; the new node's `next` and the predecessor's `next` are the only writes. |
+| Delete index 0 of `10, 20, 30`. | Two link updates; head #1; output `20, 30`. | The head moves to the old second node and the detached node's `next` is cleared. |
+| Delete index 0 of a one-node list. | Two updates; head `null`; empty list. | The head and the removed node's only link are both updated; there is no separate tail field to fix. |
+:::
 
 ::: {.theorem #thm-reverse title="Iterative reversal"}
 The procedure below reverses a singly linked list in one pass, uses $O(1)$ extra words, and performs exactly one `next` rewrite per node.
@@ -46,18 +118,105 @@ The invariant at the top of each iteration is:
 
 *Initialisation:* no node is processed, `prev = null`, and `curr = head` heads the whole list.
 
-*Maintenance:* let `next` be `curr.next` before the rewrite. After `curr.next = prev`, `curr` becomes the new head of the reversed prefix and the suffix starts at `next`; advancing `prev = curr` and `curr = next` restores the invariant.
+*Maintenance:* let `next` be `curr.next` before the rewrite. After `curr.next = prev`, `curr` becomes the new head of the reversed prefix and the suffix starts at `next`; advancing `prev = curr` and `curr = next` restores the invariant. The blue and amber regions in [](#fig-pointers) are exactly parts 1 and 2, and the saved `next` is the third reference the step needs.
 
 *Termination:* `curr` reaches `null` after exactly $n$ iterations, so the processed prefix is the whole list and `prev` is its reversal. Each iteration reads and writes one `next` pointer, giving $n$ rewrites and $O(n)$ time.
 :::
 :::
 
-The order of the three assignments matters. Writing `curr.next = prev` before saving `next` loses the rest of the list; saving `next` first is the invariant's maintenance step. A recursive reversal has the same pointer updates but uses $\Theta(n)$ stack frames and fails on lists longer than the recursion limit.
+The order of the three assignments matters. Writing `curr.next = prev` before saving `next` loses the rest of the list; saving `next` first is the maintenance step. A recursive reversal performs the same updates but uses $\Theta(n)$ stack frames.
+
+## Sentinels and doubly linked deletion {#sentinels}
+
+A doubly linked list makes deletion local only if the boundary cases are handled. The header sentinel turns the first, last and only elements into the same splice. [](#fig-sentinel) runs the edge-case deletions with and without it, and with a deliberate missed case.
+
+:::: {.diagram #fig-sentinel module="dsa/linear-structures/list-sentinel" title="Doubly linked deletion: sentinel, plain head/tail, and a missed tail update" height="760"}
+Each chip is a node with its id, value and both links; `H` is the purple header sentinel. Blue is the node about to be removed, amber its two neighbours, grey a removed or unreachable node, and red a stale tail. The fixed sequence deletes the head, the tail, the last element, attempts a deletion on the empty list, then appends 40. The selector switches between the header sentinel, the correct plain list, and a plain list that forgets the tail on the single-node case.
+
+::: {.fallback}
+Sentinel: the three deletions all take the same `header splice` branch and update four pointer fields; the append is a header append; final reachable values `[40]`. Plain: the branches are `head`, `tail`, `single` and `empty`; final `[40]`. Buggy: deleting the last element leaves `tail #1` pointing at a detached node, so appending 40 makes it unreachable; final reachable values `[]`.
+:::
+::::
+
+**Reading the figure.** In the sentinel panel the deleted node always has a predecessor and a successor: at the head they are `H` and node #1, at the tail node #1 and `H`, and at the only element both are `H`. The splice is the same four assignments every time, and `Delete cases` stays at one. The plain panel branches on which end was hit and reaches three. The buggy panel shows the missed branch: the removed node disappears from the reachable chain, the red tail still points at it, and the append writes through that detached reference.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Header sentinel, run to the end. | `Delete cases 1`; each deletion reports `header splice` and 4 fields; final reachable `[40]`. | `H` supplies both boundary neighbours, so head, tail and single-node deletion share one path. |
+| Switch to plain head/tail. | `Delete cases 3`; branches `head`, `tail`, `single`, then `empty`; final `[40]`. | Without a sentinel the head, tail and single-node cases need separate updates. |
+| Switch to plain, tail missed. | After the third deletion `head = ∅` but `tail #1` is red; appending 40 leaves reachable `[]`. | The missed single-node branch leaves a stale tail; the append writes through it and the new node is unreachable. |
+| Choose the one-element preset in sentinel mode. | Deleting the head empties the list in one `header splice`; the other deletions are `empty`. | With one element both `H` links point at the same node; removing it restores `H.next = H.prev = H`. |
+:::
+
+::: {.proposition #prop-sentinel title="Branch-free deletion with a header sentinel"}
+In a circular doubly linked list with a header sentinel, deleting the first, last or only element executes the same four field writes: `pred.next = succ`, `succ.prev = pred`, `node.prev = null`, `node.next = null`. It requires no test of whether the node is the head, the tail or the only element. Without a sentinel, three separate cases are required, and omitting the single-node case leaves a stale tail.
+
+::: {.proof title="Proof by cases"}
+Every element has a predecessor and a successor in the circular chain, because the header occupies both boundary positions when the list has one element. If the target is the first element, `pred = H`; if it is the last, `succ = H`; if it is the only element, both are `H`. The two splice writes therefore have valid targets, and clearing the removed node's fields detaches it. The plain list has `prev = null` at the head and `next = null` at the tail, so the same splice would dereference `null`; [](#fig-sentinel) shows the three branches and the red stale tail produced by omitting the single-node one.
+:::
+:::
+
+The sentinel is not an element: its value is never returned, `len` must not count it, and iteration starts at `H.next`. [](#fig-layout) prints `H` as a separate role for exactly this reason.
+
+## Merging sorted lists {#merge}
+
+Merging is the operation that makes linked lists the natural output of a merge sort: the output reuses the input nodes and only the links change. [](#fig-merge) shows the two fronts and the comparison counter.
+
+:::: {.diagram #fig-merge module="dsa/linear-structures/list-merge" title="Merging two sorted linked lists" height="560"}
+Three rows: input list $a$, input list $b$, and the output chain. Amber marks the current front $a[i]$ or $b[j]$; green marks the last emitted output node; grey nodes are waiting. The comparison counter increments once per front comparison, and the default inputs are $a=[1,3,5]$, $b=[2,3,6]$.
+
+::: {.fallback}
+The default emits $1,2,3,3,5,6$ with 5 comparisons. Ties take from $a$ first: $a=[1,3]$, $b=[1,2]$ emits $1,1,2,3$ with 3 comparisons. One empty input performs 0 comparisons and copies the other list.
+:::
+::::
+
+**Reading the figure.** Only the two amber fronts are candidates. The smaller front is appended and its index advances, so the output prefix stays sorted and every emitted value is at most every remaining value. The counter rises only while both inputs are non-empty; once one row is exhausted the other is drained without comparisons. On a tie the `≤` rule takes from $a$, which is the stability condition: equal values keep their input order.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Merge `1, 3, 5` with `2, 3, 6`. | Output `1, 2, 3, 3, 5, 6`; 5 comparisons. | Each comparison emits one node; the final 6 is drained without a comparison. |
+| Merge `1, 3` with `1, 2`. | Output `1, 1, 2, 3`; 3 comparisons; the first 1 is from $a$. | On equality the `a[i] <= b[j]` branch emits $a$ first, preserving input order. |
+| Merge `1, 2, 3` with `4, 5, 6`. | Output `1, 2, 3, 4, 5, 6`; 3 comparisons. | After three comparisons $a$ is exhausted and $b$ is drained. |
+| Merge the empty list with `2, 5`. | Output `2, 5`; 0 comparisons. | There is no front to compare against; the non-empty list is already sorted. |
+:::
+
+::: {.theorem #thm-merge title="Merge of two sorted lists"}
+Given two singly linked lists whose values are non-decreasing, repeatedly appending the smaller head to the output produces a non-decreasing list containing every node of both inputs. The procedure performs at most $n+m-1$ comparisons of values and $O(1)$ pointer updates per output node.
+
+::: {.proof title="Proof by the output invariant"}
+At each step, let $A$ and $B$ be the unprocessed suffixes. The invariant is that the output is sorted and every emitted value is at most every value remaining in $A\cup B$; initially the output is empty and the claim is vacuous.
+
+If $A$ is empty or $B$ is non-empty and $B.value<A.value$, the smallest remaining value is $B.value$ (because each list is sorted, so $B.value$ is the minimum of $B$ and $A.value$ is the minimum of $A$). Emitting it preserves the invariant. The symmetric case is identical. When one list is exhausted, the other is already sorted, so appending it preserves sortedness. Each comparison removes one node from an input, so there are at most $n+m-1$ comparisons. [](#fig-merge) draws the two fronts at every step; the amber node is always the smaller front, so the emitted green prefix is exactly the invariant's output.
+:::
+:::
 
 ## Cycle detection {#cycles}
 
+Floyd's method uses no hash set and no length field: two pointers at different speeds meet inside the cycle, and a reset locates its entry. The reason the meeting time is a multiple of $\lambda$ is visible as a table of positions modulo $\lambda$ in [](#fig-floyd).
+
+:::: {.diagram #fig-floyd module="dsa/linear-structures/floyd-cycle" title="Tortoise and hare: positions modulo the cycle length" height="760"}
+Top: a rho-shaped list of $\mu+\lambda$ nodes, each printing its id and `next`; blue is the slow pointer `S`, amber the fast pointer `F`, green a node holding both, and the purple `↺` is the cycle-closing edge. Bottom: one row per step $t$, with each pointer's node and its residue in the cycle once it has entered. The sliders set $\mu\in[0,5]$ and $\lambda\in[1,7]$; the default is $\mu=2$, $\lambda=4$.
+
+::: {.fallback}
+With $\mu=2$, $\lambda=4$ the first meeting is at $t=4$ on node #4, with both residues 2; resetting one pointer to the head reaches the entry #2 after 2 steps. With $\mu=3$, $\lambda=5$ the meeting is $t=5$ on node #5 and the entry is #3. With $\mu=0$, $\lambda=3$ the meeting is $t=3$ on the head #0.
+:::
+::::
+
+**Reading the figure.** Before a pointer enters the cycle its residue column reads `tail`; after that the column is its distance from the entry modulo $\lambda$. The slow residue advances by one per step, the fast residue by two, so the difference changes by one modulo $\lambda$. The highlighted row is the first positive $t$ that is a multiple of $\lambda$ and at least $\mu$: both pointers are then on the same node. That node can be anywhere in the cycle; the entry readout is produced by the separate reset phase.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Set $\mu=2$, $\lambda=4$. | $t^*=4$, meeting node #4, entry #2; at $t=2$ slow residue 0 and fast residue 2. | The first positive multiple of 4 that is at least 2 is 4; the residues match only at multiples of 4. |
+| Set $\mu=3$, $\lambda=5$. | $t^*=5$, meeting node #5, entry #3. | The first positive multiple of 5 at least 3 is 5. |
+| Set $\mu=0$, $\lambda=3$. | $t^*=3$, meeting node #0 (the head), entry #0. | The start at $t=0$ is not a loop step; after three advances both pointers return to the head. |
+| Set $\mu=5$, $\lambda=1$. | $t^*=5$, meeting node #5, entry #5; both residues 0. | Every step is a multiple of 1; the pointers meet as soon as the slow one enters the cycle. |
+:::
+
 ::: {.theorem #thm-floyd title="Tortoise and hare"}
-Run two pointers from the head, one advancing one node per step and the other two. If the list is acyclic the fast pointer reaches `null` in at most $\lceil n/2\rceil$ steps. If it contains a cycle, the pointers meet after at most $\mu+\lambda$ steps; after a meeting, resetting one pointer to the head and advancing both one step at a time makes them meet at the cycle entry after exactly $\mu$ further steps.
+Run two pointers from the head, one advancing one node per step and the other two. If the list is acyclic the fast pointer reaches `null` in at most $\lceil n/2\rceil$ steps. If it contains a cycle, the pointers meet after at most $\mu+\lambda$ steps; the first meeting found by the advancing loop is at the smallest positive multiple of $\lambda$ that is at least $\mu$. After a meeting, resetting one pointer to the head and advancing both one step at a time makes them meet at the cycle entry after exactly $\mu$ further steps.
 
 ::: {.proof title="Proof of the meeting and the entry"}
 Let $\mu$ be the number of nodes before the cycle and $\lambda$ the cycle length. Distance is measured from the head along `next`. For $t\ge\mu$ the slow pointer is at
@@ -68,7 +227,7 @@ and the fast pointer, which has taken $2t$ steps, is at
 $$
 f(t)=\mu+\bigl((2t-\mu)\bmod\lambda\bigr).
 $$
-Both are in the cycle, so they coincide exactly when $t\equiv 2t\pmod\lambda$, i.e. $t\equiv0\pmod\lambda$. Once the slow pointer has entered the cycle, the difference $f(t)-s(t)$ changes by $1$ modulo $\lambda$ per step, so a multiple of $\lambda$ is reached within $\lambda$ steps; the first meeting occurs at some $t=k\lambda$ with $t\ge\mu$, hence $t\le\mu+\lambda$.
+Both are in the cycle, so they coincide exactly when $t\equiv 2t\pmod\lambda$, i.e. $t\equiv0\pmod\lambda$. Before the slow pointer enters the cycle it is in the tail while the fast pointer is either ahead in the tail or already in the cycle, so no earlier step meets. Once the slow pointer has entered, the difference $f(t)-s(t)$ changes by $1$ modulo $\lambda$ per step, so a multiple of $\lambda$ is reached within $\lambda$ steps; the first meeting is therefore at the smallest positive multiple of $\lambda$ that is at least $\mu$, hence at most $\mu+\lambda$. The residue table in [](#fig-floyd) shows the two residues becoming equal exactly at that row.
 
 At that meeting the slow pointer is at distance
 $$
@@ -84,58 +243,22 @@ If the list is acyclic, the fast pointer advances two nodes per step and reaches
 :::
 :::
 
-The algorithm uses $O(1)$ extra words and $O(n)$ time. A hash set of visited nodes also finds the entry but uses $O(n)$ space and requires hashing node identity; Floyd's method is the constant-space alternative.
-
-## Merging sorted lists {#merge}
-
-::: {.theorem #thm-merge title="Merge of two sorted lists"}
-Given two singly linked lists whose values are non-decreasing, repeatedly appending the smaller head to the output produces a non-decreasing list containing every node of both inputs. The procedure performs at most $n+m-1$ comparisons of values and $O(1)$ pointer updates per output node.
-
-::: {.proof title="Proof by the output invariant"}
-At each step, let $A$ and $B$ be the unprocessed suffixes. The invariant is that the output is sorted and every emitted value is at most every value remaining in $A\cup B$; initially the output is empty and the claim is vacuous.
-
-If $A$ is empty or $B$ is non-empty and $B.value<A.value$, the smallest remaining value is $B.value$ (because each list is sorted, so $B.value$ is the minimum of $B$ and $A.value$ is the minimum of $A$). Emitting it preserves the invariant. The symmetric case is identical. When one list is exhausted, the other is already sorted, so appending it preserves sortedness. Each comparison removes one node from an input, so there are at most $n+m-1$ comparisons.
-:::
-:::
-
-::: {.proposition #proposition-listops title="Operation costs"}
-For a singly linked list of $n$ nodes with head and tail references: access at index $i$ is $\Theta(i)$; search by value is $O(n)$; insertion or deletion at the head is $O(1)$; insertion or deletion after a known node is $O(1)$; appending at the tail is $O(1)$; deleting the tail without a predecessor reference is $\Theta(n)$. A doubly linked list makes tail deletion $O(1)$ but doubles the link storage.
-:::
+The algorithm uses $O(1)$ extra words and $O(n)$ time. A hash set of visited nodes also finds the entry but uses $O(n)$ space; Floyd's method is the constant-space alternative. The acyclic exit is the fast pointer leaving the chain, which is why both `fast` and `fast.next` are tested.
 
 ## Worked example {#example}
 
-**Reversal.** On $1\to2\to3\to4$: initially `prev=null, curr=1`. Step 1 saves `next=2`, sets $1\to\text{null}$, `prev=1, curr=2`. Step 2 saves `next=3`, sets $2\to1$, `prev=2, curr=3`. Step 3 sets $3\to2$, `prev=3, curr=4`. Step 4 sets $4\to3$, `prev=4, curr=null`. The result is $4\to3\to2\to1$ after four rewrites.
-
 **Floyd.** Take the six nodes with values $1,\dots,6$ and let node $6$ point back to node $3$ (0-based index $2$). Then $\mu=2$ and $\lambda=4$. The pointers:
 $$
-\begin{array}{c|cccccc}
+\begin{array}{c|ccccc}
 t & 0&1&2&3&4\\
 \hline
 \text{slow}&0&1&2&3&4\\
 \text{fast}&0&2&4&2&4
 \end{array}
 $$
-They meet at node $4$ after $t=4$ steps. Reset one pointer to node $0$ and keep the other at $4$: after one step they are at $1$ and $5$; after two steps both are at $2$, the entry. The cycle length is measured by walking from $2$: $2\to3\to4\to5\to2$, four nodes.
+They meet at node $4$ after $t=4$ steps. The cycle residues at $t=4$ are $(4-2)\bmod4=2$ for both, matching the first meeting row of [](#fig-floyd). Reset one pointer to node $0$ and keep the other at $4$: after one step they are at $1$ and $5$; after two steps both are at $2$, the entry. The cycle length is measured by walking from $2$: $2\to3\to4\to5\to2$, four nodes.
 
-**Merge.** Merging $(1,3,5)$ and $(2,3,6)$: compare $1<2$ take $1$; $3>2$ take $2$; $3\le3$ take the first $3$ (stability); $5>3$ take the second $3$; $5<6$ take $5$; then drain $6$. The output is $(1,2,3,3,5,6)$.
-
-:::: {.diagram #fig-pointers module="dsa/linear-structures/list-pointer" title="Pointer surgery for reversal, insertion and deletion" height="560"}
-The default reverses $1,2,3,4$. Blue marks `curr`, amber `prev`, and every node prints its `next` id, so the invariant “prev heads the reversed prefix, curr heads the untouched suffix” is visible at each step.
-
-::: {.fallback}
-Reversing $1,2,3,4$ rewrites four pointers and ends with head node $3$ (value $4$), order $4,3,2,1$. Inserting $15$ at index $1$ of $10,20,30$ splices between the first and second nodes; deleting index $0$ of $10,20,30$ leaves $20,30$.
-:::
-::::
-
-:::: {.diagram #fig-floyd module="dsa/linear-structures/floyd-cycle" title="Tortoise and hare on a rho-shaped list" height="520"}
-The default is six nodes with node $6$ pointing to index $2$: $\mu=2$, $\lambda=4$. Blue is the slow pointer, amber the fast pointer, purple the closing edge. The meeting and the reset argument are announced in the status line.
-
-::: {.fallback}
-Default: slow and fast meet at node $4$ after 4 steps; the reset-to-head phase gives $\mu=2$ and $\lambda=4$, so the cycle starts at index $2$ and contains four nodes.
-:::
-::::
-
-## Implementation {#implementation}
+The other figures' defaults use exact counts: [](#fig-pointers) reverses $1,2,3,4$ in four link updates, [](#fig-merge) merges $(1,3,5)$ with $(2,3,6)$ in five comparisons to $(1,2,3,3,5,6)$, and [](#fig-sentinel) performs four field writes for each sentinel deletion.
 
 ```python
 from __future__ import annotations
@@ -286,7 +409,7 @@ assert length(merged) == 4
 check_acyclic(merged)
 ```
 
-## Complexity and comparison {#costs}
+## Complexity and comparison {#comparison}
 
 | Operation | Singly linked | Doubly linked | Dynamic array |
 |:--|:--|:--|:--|
@@ -299,28 +422,24 @@ check_acyclic(merged)
 | Extra memory | one link per node | two links per node | contiguous block, capacity slack |
 | Locality | nodes may be scattered | nodes may be scattered | consecutive cells |
 
-The locality row is qualitative: array traversal reads consecutive addresses, while list traversal follows pointers to nodes that the allocator may place anywhere. That can make the array faster per visited element even when both are $O(n)$, but the size of the effect depends on the allocator, the cache and the workload; this page makes no timing claim.
+The table summarizes [](#prop-insert-cost): the array wins on access and locality, the list wins on splicing once the position is found, and the doubly linked list makes tail deletion $O(1)$ at the cost of one more reference per node.
 
 ## Failure modes and edge cases {#edge-cases}
 
 ::: {.pitfall}
-**Losing the suffix during reversal.** `curr.next = prev` must be preceded by `nxt = curr.next`. Reversing the order of those two statements breaks the only link to the rest of the list and truncates it to one node.
+**Losing the suffix during reversal.** `curr.next = prev` must be preceded by `nxt = curr.next`. Reversing the order of those two statements breaks the only link to the rest of the list and truncates it to one node. The blue node's saved `next` in [](#fig-pointers) is the reference that prevents this.
 :::
 
 ::: {.pitfall}
-**Dereferencing `fast.next` before checking `fast`.** The loop condition must test both `fast is not None` and `fast.next is not None`; checking only the second raises `AttributeError` on an even-length acyclic list.
+**Dereferencing `fast.next` before checking `fast`.** The loop condition must test both `fast is not None` and `fast.next is not None`; checking only the second raises `AttributeError` on an even-length acyclic list. [](#fig-floyd) is cyclic by construction, so the acyclic exit is exercised by the implementation's `floyd` on the 20-node chain.
 :::
 
 ::: {.pitfall}
-**Tail pointer after deletion.** Deleting the last node of a singly linked list requires its predecessor, which costs $\Theta(n)$ unless a doubly linked list or a tail predecessor is maintained. Updating `head` without updating `tail` leaves an append that writes into a detached node.
+**A missed single-node deletion leaves a stale tail.** Without a sentinel, deleting the last element must set both `head` and `tail` to `null`. Omitting the tail update leaves a reference that the next append writes through, and the new node is unreachable from the head; [](#fig-sentinel) shows the red tail and the empty reachable chain.
 :::
 
 ::: {.pitfall}
-**Circular list traversal.** Any traversal that assumes `null` termination loops forever on a cycle. Either use Floyd's test first, bound the number of steps by the known node count, or keep an explicit size. The `to_list` helper above uses a limit for exactly this reason.
-:::
-
-::: {.pitfall}
-**Sentinel counted as an element.** A header sentinel is not part of the logical list; `len` must not count it, and iteration must start at `header.next`. Mixing sentinel and non-sentinel code paths is a common source of off-by-one errors at the head.
+**Counting the sentinel as an element.** A header sentinel is not part of the logical list; `len` must not count it, and iteration must start at `header.next`. Mixing sentinel and non-sentinel code paths is a common source of off-by-one errors at the head. [](#fig-layout) labels `H` separately from the element ids.
 :::
 
 ## Practice {#practice}
@@ -334,7 +453,7 @@ Start `(null, 7, –)`. Iteration 1: `next=8`, set $7\to\text{null}$, state `(7,
 **Problem 2 — Meeting point.** A list has $\mu=3$, $\lambda=5$. At which step do the pointers first meet, and which node is the meeting node relative to the entry?
 
 ::: {.solution title="Solution"}
-The first meeting is at the smallest multiple of $5$ that is at least $3$, namely $t=5$. The meeting node is at distance $\mu+((-\mu)\bmod\lambda)=3+2=5$ from the head, i.e. two nodes after the entry (entry is distance $3$; cycle positions $3,4,5,6,7$; distance $5$ is cycle offset $2$).
+The first meeting is at the smallest positive multiple of $5$ that is at least $3$, namely $t=5$. The meeting node is at distance $\mu+((-\mu)\bmod\lambda)=3+2=5$ from the head, i.e. two nodes after the entry (entry is distance $3$; cycle positions $3,4,5,6,7$; distance $5$ is cycle offset $2$).
 :::
 
 **Problem 3 — Merge comparisons.** How many value comparisons does merging lists of lengths $n$ and $m$ perform in the worst case, and when is the bound attained?
@@ -346,7 +465,7 @@ At most $n+m-1$: each comparison emits one node, and after $n+m-1$ emissions one
 **Problem 4 — Why a sentinel.** Show how a header sentinel removes the empty-list case from insertion at the head.
 
 ::: {.solution title="Solution"}
-With a header $h$ whose `next` is the first element or `h` itself when empty, insertion at the head is always `new.next = h.next; h.next = new`. For an empty list `h.next == h`, so the same two assignments create a one-node circular link through the header and the new node becomes the first element. Without a sentinel, the empty case needs a separate branch that assigns `head = new`.
+With a header $h$ whose `next` is the first element or $h$ itself when empty, insertion at the head is always `new.next = h.next; h.next = new`. For an empty list `h.next == h`, so the same two assignments create a one-node circular link through the header and the new node becomes the first element. Without a sentinel, the empty case needs a separate branch that assigns `head = new`.
 :::
 
 ## Quick revision {#quick-revision}
@@ -355,11 +474,12 @@ With a header $h$ whose `next` is the first element or `h` itself when empty, in
 |:--|:--|
 | Node | value plus `next` (and `prev` in a doubly linked list). |
 | Access | $\Theta(i)$ from the head; insertion after a known node is $O(1)$. |
+| Insertion cost | array $n-i$ shifts; list $i$ visits plus 2 rewrites; list wins for $i<(n-2)/2$. |
 | Reversal | save `next`, rewrite `curr.next`, advance; $n$ rewrites, $O(1)$ extra space. |
-| Floyd meeting | after at most $\mu+\lambda$ steps; first meeting at a multiple of $\lambda$. |
+| Floyd meeting | first positive multiple of $\lambda$ at least $\mu$; at most $\mu+\lambda$ steps. |
 | Floyd entry | reset one pointer to head and advance both one step; meet after $\mu$ steps. |
 | Merge | take the smaller head; at most $n+m-1$ comparisons; stable on ties with `<=`. |
-| Sentinels | remove empty-list and head/tail special cases at the cost of one dummy node. |
+| Sentinel | one splice path for head, tail and single-node deletion; four field writes. |
 | Locality | arrays are contiguous; list nodes may be scattered, a qualitative constant-factor effect. |
 
 ::: {.quiz title="Check: reversal"}
@@ -397,7 +517,7 @@ With a header $h$ whose `next` is the first element or `h` itself when empty, in
     {"front": "Singly linked node?", "back": "A value and a reference to the next node, or null."},
     {"front": "Reversal invariant?", "back": "prev heads the reversed prefix, curr heads the untouched suffix, and together they contain every node."},
     {"front": "Reversal cost?", "back": "n next-pointer rewrites, O(n) time, O(1) extra words."},
-    {"front": "Floyd meeting time?", "back": "At most μ + λ steps; the first meeting time is a multiple of λ."},
+    {"front": "Floyd meeting time?", "back": "The smallest positive multiple of λ that is at least μ; at most μ + λ steps."},
     {"front": "Locating the cycle entry?", "back": "Reset one pointer to the head and advance both one step; after μ steps both are at the entry."},
     {"front": "Merge bound?", "back": "At most n + m − 1 comparisons; take the smaller head each time."},
     {"front": "Singly linked tail deletion?", "back": "Θ(n) without a predecessor reference; O(1) in a doubly linked list."},

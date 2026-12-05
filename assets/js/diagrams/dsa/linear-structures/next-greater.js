@@ -9,7 +9,7 @@
 
   Lab.diagram.define('dsa/linear-structures/next-greater', {
     requires: ['core', 'ui', 'dsa-arrays', 'dsa-linear-monotonic'],
-    styles: ['dsa/linear-structures/linear'],
+    styles: ['dsa/linear-structures/linear', 'dsa/linear-structures/mono'],
     mount: function (host) {
       const A = Lab.dsa.arrays;
       const M = Lab.dsa.monotonic;
@@ -31,11 +31,10 @@
 
       function rebuild() {
         const parsed = A.parseIntList(input.value, {min: -99, max: 99, maxLen: 12});
-        if (!parsed.ok) { status.textContent = parsed.error; return; }
+        if (!parsed.ok) { formula.textContent = parsed.error; return; }
         values = parsed.values;
         frames = M.nextGreaterTrace(values);
         stepper.setFrames(frames);
-        status.textContent = 'Next strictly greater element for ' + JSON.stringify(values) + ': ' + JSON.stringify(M.nextGreater(values)) + '.';
       }
 
       function render(frame) {
@@ -77,8 +76,8 @@
           el('h4', {text: 'Array'}), cells,
           el('h4', {text: 'Monotonic stack (indices)'}), stackRow,
           el('h4', {text: 'Answers'}), answersRow,
-          el('div', {class: 'dsa-lin-row'}, popsOut.root), formula),
-        stepHost, status,
+          el('div', {class: 'mono-readouts'}, popsOut.root), formula),
+        stepHost,
         Lab.legend([
           {role: 'active', label: 'current index i', glyph: '\u25cf'},
           {role: 'candidate', label: 'index popped by a[i]', glyph: '\u2191'},

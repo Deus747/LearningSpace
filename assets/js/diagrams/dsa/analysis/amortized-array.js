@@ -10,6 +10,7 @@
 
   Lab.diagram.define('dsa/analysis/amortized-array', {
     requires: ['plots', 'ui', 'dsa-analysis'],
+    styles: ['dsa/analysis/analysis-panels'],
     mount: function (host) {
       const A = Lab.dsa.analysis;
       const el = Lab.el;
@@ -49,7 +50,7 @@
           el('div', {class: 'lab-slider'}, el('label', {class: 'lab-slider-label', for: 'dsa-amort-model', text: 'Structure'}), modelSelect),
           stepsSlider.root),
         presets,
-        el('div', {class: 'lab-grid'}, costRead.root, amortRead.root, potentialRead.root, totalRead.root),
+        el('div', {class: 'dsa-analysis-readouts'}, costRead.root, amortRead.root, potentialRead.root, totalRead.root),
         plotHost,
         bitsHost,
         stepHost,
@@ -64,13 +65,14 @@
 
       function rebuild() {
         trace = state.model === 'array' ? A.dynamicArrayFrames(state.steps) : A.binaryCounterFrames(state.steps);
-        if (!plot) plot = new Lab.BarChart(plotHost, {height: 280});
+        if (!plot) plot = new Lab.BarChart(plotHost, {height: 210});
         const frames = trace.frames.slice(1);
         plot.update({
           categories: frames.map(function (frame) { return '#' + frame.step; }),
           values: frames.map(function (frame) { return state.model === 'array' ? frame.cost : frame.flipped; }),
           tones: frames.map(function (frame, index) { return index === frames.length - 1 ? 'active' : 'candidate'; }),
           valueDigits: 0,
+          legend: [],
           caption: state.model === 'array'
             ? 'Bars are actual append costs: one write plus a copy of the old contents when the capacity doubles.'
             : 'Bars are the number of bits flipped by each increment.'
@@ -87,6 +89,7 @@
           values: frames.map(function (entry) { return state.model === 'array' ? entry.cost : entry.flipped; }),
           tones: frames.map(function (entry, i) { return i === index ? 'active' : 'candidate'; }),
           valueDigits: 0,
+          legend: [],
           caption: state.model === 'array'
             ? 'Step #' + frame.step + ': size ' + frame.size + ', capacity ' + frame.capacity + ', copied ' + frame.copies + '.'
             : 'Step #' + frame.step + ': ' + frame.flipped + ' bit(s) flip; counter value ' + frame.step + '.'

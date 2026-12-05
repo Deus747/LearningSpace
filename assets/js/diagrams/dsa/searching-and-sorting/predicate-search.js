@@ -14,7 +14,6 @@
     mount: function (stage, ctx) {
       const el = Lab.el;
       const S = Lab.dsa.search;
-      const {chip} = Lab.ui;
 
       const PREFIX = [4, 7, 2, 9, 5, 1];
       const prefixSums = PREFIX.map(function (_, i) {
@@ -32,9 +31,9 @@
       const targetInput = el('input', {type: 'number', id: 'dsa-pred-target', class: 'dsa-sort-input dsa-sort-small', value: 50, min: 1, max: 400, step: 1});
       const apply = el('button', {type: 'button', class: 'dsa-sort-button', text: 'Apply target'});
       const error = el('p', {class: 'dsa-sort-error', role: 'status', 'aria-live': 'polite'});
-      const strip = el('div', {class: 'dsa-sort-row', 'aria-label': 'Answer space'});
+      const strip = el('div', {class: 'dsa-sort-row dsa-pred-row', 'aria-label': 'Answer space'});
       const evaluations = Lab.readout({label: 'Predicate evaluations', value: '0', tone: 'active'});
-      const answer = chip('Answer', '—');
+      const answer = Lab.readout({label: 'Answer', value: '—', tone: 'success'});
 
       function config() {
         if (state.preset === 'prefix') {
@@ -85,11 +84,10 @@
           if (!frame.done && i === frame.hi) marks.push('hi');
           if (!frame.done && i === frame.mid) marks.push('mid');
           if (frame.done && i === frame.result) marks.push('answer');
-          strip.append(el('div', {class: 'dsa-sort-cell role-' + role, 'data-index': String(i)},
+          strip.append(el('div', {class: 'dsa-sort-cell role-' + role, 'data-index': String(i), title: 'P(' + i + ') ' + truth},
             el('span', {class: 'dsa-sort-marker', text: marks.join(' · ')}),
             el('span', {class: 'dsa-sort-glyph', 'aria-hidden': 'true', text: glyph}),
-            el('span', {class: 'dsa-sort-value', text: String(i)}),
-            el('span', {class: 'dsa-sort-index', text: truth})
+            el('span', {class: 'dsa-sort-value', text: String(i)})
           ));
         }
         evaluations.set(String(frame.evaluations));

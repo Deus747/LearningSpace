@@ -8,6 +8,28 @@ toc-depth: 2
 
 Two pointers replace a quadratic enumeration of intervals with a single scan in which each pointer moves in one direction. The replacement is valid only when the predicate is monotone: when a window fails, every larger window containing it must also fail (or every smaller one must succeed). This page states that condition, proves the three standard algorithms under it, derives the $O(n)$ bound from the total pointer movement, and gives inputs where the monotonicity fails. The cost model is the word-RAM; $n$ is the sequence length and windows are half-open $[l,r)$. String characters are compared in $O(1)$.
 
+For the distinct-character predicate, the feasible $(l,r)$ pairs occupy a staircase: each left endpoint has one maximal right endpoint, and increasing $l$ never decreases that endpoint. [](#fig-staircase) draws the staircase and the path the two pointers take along it.
+
+:::: {.diagram #fig-staircase module="dsa/arrays-and-hashing/window-staircase" title="The feasible (l, r) staircase and the pointer path" height="590"}
+The default text is `abcabcbb`. Rows are left endpoints $l$, columns are right endpoints $r$; green cells are feasible windows with distinct characters, grey cells are infeasible, and cells with $r\le l$ are dashed and excluded. The amber step is the maximal $r$ for each $l$, blue is the order in which the pointers visit cells, and the initial state is the empty window at $(0,0)$.
+
+::: {.fallback}
+Default result: maxR $=(3,4,5,6,6,7,7,8)$, 18 feasible cells, longest window `abc` of length 3.
+:::
+::::
+
+The boundary is monotone because removing the leftmost character cannot turn a distinct window into a repeated one; therefore maxR is non-decreasing in $l$. The scan follows the lower edge of the green region and never backtracks: when $r$ advances into a repeated character, $l$ advances until the window is green again. The path's vertical steps are the shrinks, and the readout's best length is the widest green row reached so far.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial state. | Window $[0,0)$, feasible cells 18, best 0. | An empty window has no repeated character. |
+| Step to the frame with window $[1,4)$. | The path has moved right to 4 and left to 1; best stays 3. | After the second `a`, $l$ moves past the first `a`. |
+| Run to the end. | Best 3, window `abc`, path ends at $[7,8)$. | The maximal distinct windows all have length 3. |
+| Choose *abba*. | maxR $=(2,2,4,4)$, feasible cells 6, best 2. | The repeated `b` forces $l$ past both earlier characters at once. |
+| Choose *all distinct*. | maxR $=(6,6,6,6,6,6)$, 21 feasible cells, best 6. | With no repeats every window is feasible and the staircase is flat. |
+:::
+
 ## Definitions {#definitions}
 
 ::: {.definition #def-window title="Window and feasible window"}
@@ -42,8 +64,29 @@ The invariant is: if a solution exists, a solution exists inside $[l,r]$.
 
 *Maintenance:* suppose $s=a_l+a_r<t$. For every $j\le r$, sortedness gives $a_l+a_j\le a_l+a_r<t$, so no pair with first index $l$ sums to $t$; every solution in $[l,r]$ must have first index $>l$, hence lies in $[l+1,r]$. If $s>t$, for every $i\ge l$, $a_i+a_r\ge a_l+a_r>t$, so no solution uses $r$; every solution lies in $[l,r-1]$. If $s=t$ the pair is returned.
 
-*Termination:* each iteration increments $l$ or decrements $r$, so at most $n-1$ iterations occur; if the loop ends with $l\ge r$ no pair remains, and by the invariant none existed.
+*Termination:* each iteration increments $l$ or decrements $r$, so at most $n-1$ iterations occur; if the loop ends with $l\ge r$ no pair remains, and by the invariant none existed. [](#fig-pair-grid) draws each elimination as a crossed-out row or column of the pair grid.
 :::
+:::
+
+[](#fig-pair-grid) shows the eliminated-pair invariant as a surviving rectangle. The current cell is the pair being compared; a sum below the target crosses out its row, a sum above crosses out its column, and the returned cell is green.
+
+:::: {.diagram #fig-pair-grid module="dsa/arrays-and-hashing/window-pair-grid" title="Pair sum eliminating one row or column per comparison" height="600"}
+The default sorted array is $(1,3,4,6,8,10)$ with target 10. Each upper-triangular cell holds $a_i+a_j$; the current pair $(l,r)$ is amber, crossed cells belong to an eliminated row or column, and the dashed rectangle contains every pair that can still be a solution. The initial state is $(l,r)=(0,5)$, whose sum is 11.
+
+::: {.fallback}
+Default result: comparisons $11,9,11,9,10$; rows 0 and 1 and columns 5 and 4 are eliminated; the returned pair is $(2,3)$ with $4+6=10$ after 5 comparisons.
+:::
+::::
+
+The eliminated region is not a heuristic: sortedness makes every remaining entry in the crossed row at most the tested sum, and every remaining entry in the crossed column at least it. After five comparisons the surviving rectangle is the single cell $(2,3)$. With no pair, the rectangle empties when $l$ and $r$ meet.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the first frame. | $(l,r)=(0,5)$, $1+10=11>10$; column 5 is the first elimination. | Every pair using $a_5=10$ sums to more than 10. |
+| Press *Next* four times. | Rows 0 and 1 and columns 5 and 4 are crossed out; $(l,r)=(2,3)$. | Each comparison removes one whole row or column. |
+| Press *Next* once more. | $4+6=10$; cell $(2,3)$ turns green; comparisons 5. | The surviving rectangle has one cell and it is the answer. |
+| Choose *No pair* with target 20. | After 3 comparisons $l$ and $r$ meet and the result is `none`. | The rectangle is empty; the invariant says no pair was missed. |
 :::
 
 The sortedness hypothesis is essential. On $a=(3,2,1)$ and $t=3$, the scan computes $a_0+a_2=4>3$, moves $r$ to $1$, computes $5>3$, moves $r$ to $0$, and stops; the valid pair $(1,2)$ with $a_1+a_2=3$ was eliminated. Sorting first costs $\Theta(n\log n)$, which is worse than the $\Theta(n^2)$ scan only for small $n$; for one query, sorting is not worthwhile unless the array is already sorted.
@@ -65,7 +108,7 @@ return best
 ::: {.proof title="Proof of the invariant and maximality"}
 The invariant at the start of iteration $r$ is that $s[l:r]$ has distinct characters. When $s[r]$ is already present, it occurs at some position $p\in[l,r)$; removing characters from the left until $l=p+1$ restores distinctness, and the loop stops at the first such $p$ (the previous occurrence). Adding $s[r]$ then keeps the window distinct.
 
-For the fixed right end $r$, a distinct window ending at $r$ cannot start at or before $p$, because it would contain both occurrences of $s[r]$. The smallest admissible start is $p+1$, which is exactly the value the loop reaches; it gives the longest distinct window ending at $r$. Every distinct window has some right end $r$, so taking the maximum over $r$ gives the global longest. Each index enters and leaves the set once, so the loop runs in $O(n)$ expected time.
+For the fixed right end $r$, a distinct window ending at $r$ cannot start at or before $p$, because it would contain both occurrences of $s[r]$. The smallest admissible start is $p+1$, which is exactly the value the loop reaches; it gives the longest distinct window ending at $r$. Every distinct window has some right end $r$, so taking the maximum over $r$ gives the global longest. Each index enters and leaves the set once, so the loop runs in $O(n)$ expected time. [](#fig-staircase) shows the maximal distinct windows as the staircase boundary, and [](#fig-window) traces this scan on `abcabcbb`.
 :::
 :::
 
@@ -90,11 +133,32 @@ return best
 ::: {.proof title="Proof"}
 Call a window **covering** if every character $c$ occurs at least $\operatorname{need}(c)$ times in it. The counter `missing` equals $\sum_c\max(0,\operatorname{need}(c)-\operatorname{have}(c))$: adding a character that is still needed decreases it, and removing one below its requirement increases it. Hence `missing == 0` exactly when the window is covering.
 
-For a fixed right end $r$, covering is monotone under extension on the left: if $[l,r]$ covers, every $[l',r]$ with $l'\le l$ also covers. The inner loop removes from the left while the window covers, so it stops at the smallest $l$ for which $[l,r]$ covers; that is the shortest covering window ending at $r$. Every covering window has some right end, so the recorded minimum over all $r$ is global. Each index is added once and removed at most once; the counters are $O(1)$ per step, giving $O(n+\lvert t\rvert)$.
+For a fixed right end $r$, covering is monotone under extension on the left: if $[l,r]$ covers, every $[l',r]$ with $l'\le l$ also covers. The inner loop removes from the left while the window covers, so it stops at the smallest $l$ for which $[l,r]$ covers; that is the shortest covering window ending at $r$. Every covering window has some right end, so the recorded minimum over all $r$ is global. Each index is added once and removed at most once; the counters are $O(1)$ per step, giving $O(n+\lvert t\rvert)$. [](#fig-window) traces the `ADOBECODEBANC` cover and the shrink loop.
 :::
 :::
 
 Covering a multiset is a counting predicate, not a sum predicate: the proof uses only that counts increase when characters are added, so it remains valid for arbitrary characters and does not depend on any order among them.
+
+[](#fig-window) traces all three mechanisms on the same stage: pair sum, longest distinct window and minimum cover. The pair-sum mode shows the two endpoints; the string modes show the window, the maintained set or counter and the best result.
+
+:::: {.diagram #fig-window module="dsa/arrays-and-hashing/window-stepper" title="Pair sum, longest distinct window and minimum covering window" height="500"}
+The default mode is pair sum on $(1,2,3,4,6)$ with target $8$. Amber marks the left pointer $l$, blue marks the right pointer or the cells inside the window, and green marks the best result found. The string modes reuse the same cells: a blue cell is inside $[l,r)$, a grey cell is outside, and green cells belong to the recorded best window. The initial state is $l=0$, $r=4$ for pair sum.
+
+::: {.fallback}
+Pair-sum default: $a=(1,2,3,4,6)$, $t=8$, result $(1,4)$ with $2+6=8$. Longest-distinct preset `abcabcbb` gives length $3$ (`abc`). Minimum-cover preset `ADOBECODEBANC` with `ABC` gives `BANC`, length $4$.
+:::
+::::
+
+The pair-sum panel's readout is the compared sum, and the green result appears only when $a_l+a_r=t$; the string panels replace the sum with the window text and a best length. In the longest-distinct mode, a repeated character forces $l$ past its previous occurrence, which is the vertical step of the staircase. In the minimum-cover mode, the readout reports the number of required characters still missing, so the shrink loop is visible as the count falling to zero.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the pair-sum mode to the end. | Result $(1,4)$; $a_1+a_4=2+6=8$. | Two comparisons: the first eliminates index 0, the second matches. |
+| Switch to *Longest unique* with `abcabcbb`. | Best length 3 and the best window `abc`. | The distinct staircase's widest row has width 3. |
+| Switch to *Minimum cover* with `ADOBECODEBANC`, pattern `ABC`. | Best 4 and window `BANC`. | The first cover is length 6; the shrink loop reaches the minimal window later. |
+| Clear the pattern. | The status line rejects the empty pattern and the previous frames remain. | The covering predicate is undefined without required characters. |
+:::
 
 ## Fixed windows and the amortised bound {#amortised}
 
@@ -133,16 +197,6 @@ The bound counts pointer moves, not comparisons of window contents. The longest-
 **Minimum cover.** On `ADOBECODEBANC` with pattern `ABC`, the first cover is `ADOBEC` (length 6), then shrinking gives `DOBEC`; the scan later reaches `BANC` (length 4), which is minimal. The answer is `BANC`.
 
 **Fixed window.** On $a=(2,1,5,1,3,2)$ with $k=3$: the initial sum is $8$; sliding gives $1+5+1=7$, $5+1+3=9$, $1+3+2=6$; the maximum is $9$ starting at index $2$.
-
-## Diagrams {#diagrams}
-
-:::: {.diagram #fig-window module="dsa/arrays-and-hashing/window-stepper" title="Pair sum, longest distinct window and minimum covering window" height="620"}
-The default mode is pair sum on $(1,2,3,4,6)$ with target $8$. Blue marks the current window or the right pointer, amber the left pointer, and green the best result found. Switching mode changes the sequence and the maintained quantity.
-
-::: {.fallback}
-Pair-sum default: $a=(1,2,3,4,6)$, $t=8$, result $(1,4)$ with $2+6=8$. Longest-distinct preset `abcabcbb` gives length $3$ (`abc`). Minimum-cover preset `ADOBECODEBANC` with `ABC` gives `BANC`, length $4$.
-:::
-::::
 
 ## Implementation {#implementation}
 
@@ -337,7 +391,26 @@ for _ in range(100):
 | Brute force pair sum | any | $O(n^2)$ | $O(1)$ | none |
 | Brute force minimum window | any | $O(n^2)$ windows plus counting | $O(\lvert\Sigma\rvert)$ | none |
 
-The linear claims are all of the form “each index moves once”. They do not follow from the window being small at any single step.
+The linear claims are all of the form “each index moves once”. They do not follow from the window being small at any single step. [](#fig-cost) counts the moves on seeded strings and overlays the $2n$ bound of [](#thm-linear).
+
+:::: {.diagram #fig-cost module="dsa/arrays-and-hashing/window-cost" title="Pointer moves against the 2n bound and brute-force comparisons" height="660"}
+The chart plots counted operations against string length $n$ for a fixed four-letter alphabet and seed 5. Green is the number of pointer moves in the longest-distinct scan; the dashed grey line is $2n$; amber is the number of character comparisons in the cubic brute-force scan. The vertical line marks $n=24$; the initial state has $n=24$, 44 moves and 110 brute-force comparisons.
+
+::: {.fallback}
+At $n=24$ the scan moves a pointer 44 times (bound 48) and the brute-force scan compares 110 characters. At $n=8$ the counts are 12 and 30.
+:::
+::::
+
+The green curve stays below $2n$ because each step advances $r$ once or advances $l$ once, and $l$ can advance at most once per input character. It is not a straight line: repeated characters cause extra shrinks at short lengths, and the constant settles as $n$ grows. The amber curve is quadratic in this family, so the gap between the two is the reuse of the window instead of re-scanning it.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the default state. | $n=24$, moves 44, bound 48, brute 110. | Each pointer moves at most $n$ times; the brute force re-scans windows. |
+| Move $n$ to 8. | Moves 12, bound 16, brute 30. | The 2n bound is slack on this seeded string. |
+| Move $n$ to 40. | Moves 76, bound 80, brute 190. | The pointer count stays linear while the comparison count grows faster. |
+| Compare the two curves at large $n$. | The gap widens; the green curve remains under the dashed line. | The amortised argument bounds moves, not the number of character comparisons in a brute-force alternative. |
+:::
 
 ## Failure modes and edge cases {#edge-cases}
 
@@ -346,7 +419,28 @@ The linear claims are all of the form “each index moves once”. They do not f
 :::
 
 ::: {.pitfall}
-**Negative values in a sum window.** A scan that maintains “window sum $\le k$” and shrinks whenever the sum exceeds $k$ is invalid with negative entries. On $a=(2,-3,2)$ and $k=1$, the full array sums to $1$ and is the longest valid window, but the scan discards the first element when it sees $2>1$ and never considers the full range. The running sum can decrease when the window grows, so the predicate is not monotone.
+**Negative values in a sum window.** A scan that maintains “window sum $\le k$” and shrinks whenever the sum exceeds $k$ is invalid with negative entries. On $a=(2,-3,2)$ and $k=1$, the full array sums to $1$ and is the longest valid window, but the scan discards the first element when it sees $2>1$ and never considers the full range. The running sum can decrease when the window grows, so the predicate is not monotone. [](#fig-negative) runs the failing scan against the brute-force answer and shows the lost window.
+:::
+
+[](#fig-negative) is the concrete counterexample: the greedy scan reports length 2 at $[1,3)$, while the full array $[0,3)$ has sum 1 and length 3.
+
+:::: {.diagram #fig-negative module="dsa/arrays-and-hashing/window-negative" title="A negative entry breaking the window-shrink rule" height="670"}
+The default array is $(2,-3,2)$ with bound $k=1$. Solid blue marks the current greedy window, the dashed amber outline marks the greedy best, and the green outline marks the brute-force best. The strip below lists every window with its sum; valid windows are blue and the longest is green. The initial state is before the first element, with an empty window.
+
+::: {.fallback}
+Default result: greedy length 2 at $[1,3)$ with sum $-1$; brute-force length 3 at $[0,3)$ with sum $1$.
+:::
+::::
+
+The first frame adds $a_0=2$, whose sum already exceeds $k$, so the scan removes it before seeing the $-3$ that would bring the window back under the bound. The full window is never a candidate after that removal, even though its sum is valid. The all-positive preset has no such step: every removal lowers the sum, so the greedy window is the longest valid window for each right endpoint.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Read the initial state. | Empty window; greedy 0, brute 0. | No prefix has been added yet. |
+| Step until the scan removes the first 2. | Window $[1,1)$, sum 0; the first cell is outside. | The rule shrinks whenever the sum exceeds 1, even before seeing the negative. |
+| Run to the last frame. | Greedy 2 at $[1,3)$; brute 3 at $[0,3)$. | The full window's sum is 1, but it was discarded. |
+| Choose *All positive* with $(2,1,1)$ and $k=4$. | Greedy 3 and brute 3 at $[0,3)$. | With non-negative entries removing a value cannot make a lost larger window valid. |
 :::
 
 ::: {.pitfall}
