@@ -185,6 +185,7 @@ The block defines merge sort and quicksort, checks them against `sorted` on seed
 import bisect
 import heapq
 import random
+import sys
 from functools import cmp_to_key
 
 
@@ -325,6 +326,8 @@ assert counter.comparisons > 0
 assert counter.comparisons <= 2 * len(data) * (len(data).bit_length())
 
 # --- the measured counts quoted by the cost figure --------------------------------
+# Runs cost n - 1 comparisons on every CPython; the random-input count is version-specific (122 at n = 32 on
+# 3.11 and 3.12, 124 on 3.13 and 3.14), so the exact value is pinned only where it was measured.
 n = 32
 for ordered in (list(range(n)), list(range(n, 0, -1))):
     c = Counter()
@@ -334,7 +337,9 @@ c = Counter()
 r = random.Random(20240521 + n)
 data = [r.randrange(0, 1 << 30) for _ in range(n)]
 sorted([CountedKey(x, c) for x in data])
-assert c.comparisons == 122
+assert n - 1 < c.comparisons <= n * n.bit_length()
+if sys.version_info[:2] in ((3, 11), (3, 12)):
+    assert c.comparisons == 122
 
 # --- bisect and heapq --------------------------------------------------------------
 ordered = [1, 3, 3, 5, 8]
@@ -365,7 +370,7 @@ assert heapq.nlargest(2, [9, 1, 5, 3, 7]) == [9, 7]
 | `heapq.heapify` | $O(n)$ | n/a | yes | bottom-up construction |
 | `heapq.nsmallest(k, ...)` | $O(n\log k)$ typical | returns sorted | no | result equals the first $k$ of a full sort |
 
-The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort. The portable language guarantee is stability; the comparison counts are measured, not promised by the language. The comparator adapter in [](#fig-cmp) makes one Python call per comparison. [](#fig-cost) repeats the measurement through a counting key at several sizes.
+The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort. The portable language guarantee is stability; the comparison counts are measured, not promised by the language. The quoted counts are from CPython 3.11.9 and agree on 3.12; on 3.13 and 3.14 random input costs slightly more ($124$ against $122$ at $n=32$), while sorted and reversed input still cost $n-1$. The comparator adapter in [](#fig-cmp) makes one Python call per comparison. [](#fig-cost) repeats the measurement through a counting key at several sizes.
 
 :::: {.diagram #fig-cost module="dsa/searching-and-sorting/pyapi-cost" title="Comparison counts of sorted() on three input families" height="500"}
 The lines are comparison counts of CPython's `sorted` through a counting key on sorted (amber), reversed (dashed amber), and random input (purple), with the $n\log_2 n$ reference (dashed green). The slider sets the largest $n$; readouts give each count at that size. The initial state is $n\le128$.
@@ -381,7 +386,7 @@ At $n=128$: sorted $127$, reversed $127$, random $736$, reference $128\log_2 128
 | Do | Observe | Why |
 |:--|:--|:--|
 | Keep $n\le128$. | Sorted $127$, reversed $127$, random $736$, reference $896$. | One run costs $n-1$; random input needs merges. |
-| Set $n\le32$. | $31$, $31$, $122$, reference $160$. | The page's implementation block asserts the same $122$. |
+| Set $n\le32$. | $31$, $31$, $122$, reference $160$. | The page's implementation block asserts the same $122$ on CPython 3.11 and 3.12. |
 | Set $n\le2048$. | $2047$, $2047$, $19861$, reference $22528$. | The adaptive advantage grows with $n$; the worst case stays below $n\log_2 n$. |
 :::
 
