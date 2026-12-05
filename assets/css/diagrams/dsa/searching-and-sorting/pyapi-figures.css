@@ -1,0 +1,63 @@
+/*
+ * Figure styles for the Python-sorting page. Prefix: dsa-pyapi-.
+ * Colours only from --lab-* tokens.
+ */
+
+.dsa-pyapi-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 0.6rem; margin: 0.35rem 0 0.6rem; }
+.dsa-pyapi-panel { min-width: 0; border: 1px solid var(--lab-border); border-radius: var(--lab-radius-sm); padding: 0.4rem 0.5rem; background: var(--lab-bg); }
+.dsa-pyapi-panel h4 { margin: 0 0 0.15rem; font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--lab-muted); }
+.dsa-pyapi-sub { margin: 0 0 0.3rem; font-size: 0.7rem; color: var(--lab-muted); line-height: 1.3; }
+.dsa-pyapi-panelbody { min-height: 4.6rem; }
+.dsa-pyapi-empty { margin: 0.2rem 0; color: var(--lab-muted); font-size: 0.78rem; }
+
+.dsa-pyapi-table { font-size: 0.78rem; }
+.dsa-pyapi-table th, .dsa-pyapi-table td { padding: 0.18rem 0.28rem; }
+.dsa-pyapi-num { font-variant-numeric: tabular-nums; }
+.dsa-pyapi-tie td { background: var(--lab-candidate-fill); }
+.dsa-pyapi-current td { background: var(--lab-active-fill); font-weight: 700; }
+
+.dsa-pyapi-pairs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dsa-pyapi-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.18rem 0.3rem;
+  border: 1px solid var(--lab-border);
+  border-radius: var(--lab-radius-sm);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.dsa-pyapi-pair.is-sorted { border-color: var(--lab-candidate); }
+.dsa-pyapi-pair.is-final { border-color: var(--lab-success); background: var(--lab-success-fill); font-weight: 700; }
+.dsa-pyapi-arrow { color: var(--lab-muted); }
+.dsa-pyapi-keyval { color: var(--lab-candidate); font-weight: 700; }
+
+.dsa-pyapi-duel { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0.3rem 0 0.5rem; }
+.dsa-pyapi-record {
+  min-width: 7.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--role-color, var(--lab-border));
+  border-radius: var(--lab-radius-sm);
+  background: var(--role-fill, var(--lab-bg));
+}
+.dsa-pyapi-record.is-empty { border-style: dashed; color: var(--lab-muted); }
+.dsa-pyapi-recordname { font-weight: 700; font-size: 1rem; }
+.dsa-pyapi-recordfield { color: var(--lab-muted); font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+.dsa-pyapi-versus { color: var(--lab-muted); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; }
+.dsa-pyapi-done { width: 100%; }
+
+.dsa-pyapi-logwrap { width: 100%; overflow-x: auto; max-height: 13rem; overflow-y: auto; margin: 0.2rem 0 0.4rem; }
+
+.dsa-pyapi-bounds { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.4rem 0 0.6rem; }
+.dsa-pyapi-boundrow h4 { margin: 0 0 0.2rem; font-size: 0.72rem; color: var(--lab-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.dsa-pyapi-insert { border-style: dashed; background: var(--lab-surface); }
+
+.dsa-pyapi-tiesgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 0.6rem; margin: 0.4rem 0 0.6rem; }
+
+.dsa-pyapi-table { border-collapse: separate; border-spacing: 1px; }
+.dsa-pyapi-logwrap { max-height: 17rem; }
+
+.dsa-pyapi-bisect-steps { max-height: none; }

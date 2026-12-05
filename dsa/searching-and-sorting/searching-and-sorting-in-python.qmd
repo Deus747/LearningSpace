@@ -6,12 +6,32 @@ toc: true
 toc-depth: 2
 ---
 
-Python exposes sorting and searching through a small interface with strong guarantees: `sorted` and `list.sort` are stable, `bisect` maintains sorted order on a list, and `heapq` provides a priority queue on a plain list. This page implements the algorithms of this section in Python, checks them against the built-ins, and explains the engineering decisions behind the interface. The theory is not repeated: comparison lower bounds and the algorithms are in [](comparison-sorts.qmd), binary search variants are in [](binary-search.qmd), and the amortised cost of list growth is in [](../analysis/amortized-analysis.qmd). The page is about CPython's documented behaviour and measured operation counts, not wall-clock speed.
+Python exposes sorting and searching through a small interface with strong guarantees: `sorted` and `list.sort` are stable, `bisect` maintains sorted order on a list, and `heapq` provides a priority queue on a plain list. This page implements the algorithms of this section in Python, checks them against the built-ins, and explains the engineering decisions behind the interface. The theory is not repeated: comparison lower bounds and the algorithms are in [comparison sorts](comparison-sorts.qmd), binary search variants are in [binary search](binary-search.qmd), and the amortised cost of list growth is in [amortized analysis](../analysis/amortized-analysis.qmd). The page reports CPython's documented behaviour and operation counts, not wall-clock speed.
+
+A key function is the interface's central idea. The sort calls it once per element, stores the resulting keys, orders the pairs, and drops the keys. [](#fig-decorate) executes those three phases.
+
+:::: {.diagram #fig-decorate module="dsa/searching-and-sorting/pyapi-decorate" title="Decorate, sort and undecorate with a key function" height="520"}
+Four panels trace one sort: the input records, the extracted `(record, key)` pairs, the pairs sorted by the stored key, and the undecorated output. The key selector switches between `grade` and `city`; the preset offers records with many equal grades. The key-call readout counts how often the key function ran; the initial state is the classroom preset with `grade`.
+
+::: {.fallback}
+For the five classroom records and `grade`, decorate makes $5$ key calls with keys $85,90,85,90,78$; sorting the pairs gives $78,85,85,90,90$; undecorating gives E, A, C, B, D. With `city` the output is C, B, E, A, D.
+:::
+::::
+
+**Reading the figure.** The decorate panel is the only place the key function runs: its `5 key calls` label does not change in the sort or undecorate panels. Sorting compares stored integers, not records, so no further key extraction happens. Undecorate reads the records out in pair order and keeps the stable tie order of the pair sort, which is the guarantee of [](#def-python-stability).
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Run the classroom preset on `grade` to the end. | $5$ key calls; output E, A, C, B, D. | The keys $78,85,85,90,90$ determine the order; the two 85s keep input order. |
+| Switch the key to `city`. | $5$ key calls; output C, B, E, A, D. | Berlin first, then the Lima tie B before E, then the Oslo tie A before D. |
+| Choose *Many equal grades* on `grade`. | Output P, Q, R, S, T; the $70$ and $80$ groups stay in input order. | The pair sort is stable, so an already ordered key leaves the records untouched. |
+:::
 
 ## Definitions {#definitions}
 
 ::: {.definition #def-key-function title="Key function and comparison function"}
-A **key function** maps each record to a value that is compared in place of the record: `key(record)`. A **comparison function** `cmp(a, b)` returns a negative number, zero or a positive number according to whether $a<b$, $a=b$ or $a>b$. Python's sort accepts a key function directly and a comparison function through `functools.cmp_to_key`.
+A **key function** maps each record to a value compared in place of the record: `key(record)`. A **comparison function** `cmp(a, b)` returns a negative number, zero or a positive number according to whether $a<b$, $a=b$ or $a>b$. Python's sort accepts a key function directly and a comparison function through `functools.cmp_to_key`.
 :::
 
 ::: {.definition #def-python-stability title="The stability guarantee"}
@@ -19,21 +39,21 @@ A **key function** maps each record to a value that is compared in place of the 
 :::
 
 ::: {.definition #def-timsort title="Runs and adaptivity"}
-A **run** is a maximal nondecreasing or strictly decreasing contiguous segment of the input. CPython's `list.sort` is Timsort, a stable merge sort that detects runs, extends short runs by insertion sort, and merges runs according to a stack invariant. It is adaptive: an already sorted list is detected as one run and costs $O(n)$ comparisons, while the worst case remains $O(n\log n)$.
+A **run** is a maximal nondecreasing or strictly decreasing contiguous segment of the input. CPython's `list.sort` is Timsort, a stable merge sort that detects runs, extends short runs by insertion sort, and merges runs under a stack invariant. It is adaptive: an already sorted list is one run and costs $O(n)$ comparisons, while the worst case remains $O(n\log n)$.
 :::
 
 ## The interface {#interface}
 
-`sorted(iterable, *, key=None, reverse=False)` builds a new list and leaves the input unchanged. `list.sort(*, key=None, reverse=False)` sorts in place and returns `None`; assigning its result to a name therefore replaces the list with `None`, a common error. Both accept the same keyword-only arguments, so a key function written for one works with the other.
+`sorted(iterable, *, key=None, reverse=False)` builds a new list and leaves the input unchanged. `list.sort(*, key=None, reverse=False)` sorts in place and returns `None`; assigning its result to a name replaces the list with `None`, a common error. Both accept the same keyword-only arguments, so a key function written for one works with the other.
 
-The key function is called exactly once per element, and the resulting keys are stored alongside the records during the sort. This decorate-sort-undecorate arrangement is why a key function that returns a tuple implements lexicographic order without a custom comparator:
+The key function is called exactly once per element, and the keys are stored alongside the records during the sort. A key returning a tuple implements lexicographic order without a custom comparator:
 
 ```text
 records = [("Ada", 90, "Lima"), ("Bo", 85, "Oslo"), ("Cy", 90, "Berlin")]
 by_grade_city = sorted(records, key=lambda r: (r[1], r[2]))
 ```
 
-The tuple comparison first compares grades; equal grades fall through to cities. The same order can be produced by two stable passes, the least significant key first:
+The tuple comparison first compares grades; equal grades fall through to cities. The same order can be produced by two stable passes, least significant key first:
 
 ```text
 pass1 = sorted(records, key=lambda r: r[2])   # city
@@ -44,27 +64,102 @@ pass2 = sorted(pass1, key=lambda r: r[1])     # grade, stable
 Let the sort be stable. Sorting a sequence by keys $k_d,k_{d-1},\dots,k_1$ in that order, where $k_1$ is applied last, produces the lexicographic order by $(k_1,k_2,\dots,k_d)$.
 
 ::: {.proof title="Induction on the number of passes"}
-After the first pass the sequence is sorted by $k_d$. Assume that after pass $t$ it is sorted by the suffix $(k_{d-t+1},\dots,k_d)$. Pass $t+1$ stably sorts by $k_{d-t}$. For two records with different $k_{d-t}$, their order is now correct. For two records with equal $k_{d-t}$, stability keeps their previous order, which by the induction hypothesis is the correct order by the remaining keys. Hence after the pass the sequence is sorted by $(k_{d-t},\dots,k_d)$. After $d$ passes it is sorted by the full tuple.
+After the first pass the sequence is sorted by $k_d$. Assume that after pass $t$ it is sorted by the suffix $(k_{d-t+1},\dots,k_d)$. Pass $t+1$ stably sorts by $k_{d-t}$. For records with different $k_{d-t}$ the order is now correct. For records with equal $k_{d-t}$, stability keeps their previous order, which by induction is the correct order by the remaining keys. After $d$ passes the sequence is sorted by the full tuple. [](#fig-stability) executes the two-key case and marks the tie groups.
 :::
 :::
 
-The approach costs $d$ stable sorts and is useful when the keys are computed in separate stages or when the data structure only exposes one key at a time. A single key function returning a tuple is faster in Python because it calls the key function once per element and performs one sort; the multi-pass form calls it $d$ times and performs $d$ sorts.
+The default five records have two tie groups, so the second pass decides them; [](#fig-stability) executes the two passes.
+
+:::: {.diagram #fig-stability module="dsa/searching-and-sorting/stability-explorer" title="Stable passes on two keys" height="640"}
+The default records are the five classroom records, the primary key is grade and the secondary key is city. The first frame is the input order; the next is the result of the stable secondary pass; the last is the result of the stable primary pass. Rows in a tie group of the current key carry a `◐` and the tied value; the readout counts the tie groups. Presets and key selectors change the data and the two passes.
+
+::: {.fallback}
+For the five records with primary grade and secondary city, the first stable pass by city gives C, B, E, A, D; the second stable pass by grade gives E, C, A, B, D. The final tie groups are grade 85 at positions 2–3 (C, A) and grade 90 at positions 4–5 (B, D).
+:::
+::::
+
+**Reading the figure.** The city pass fixes the secondary order C, B, E, A, D. The grade pass then moves E to the front and groups the 85s before the 90s without disturbing the city order inside each group: the two 85s remain C then A, and the two 90s remain B then D. That is the induction step of [](#prop-multikey) with $d=2$.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the classroom preset. | City pass C, B, E, A, D; grade pass E, C, A, B, D; two tie groups. | The grade pass is stable, so the city order survives inside each grade. |
+| Choose *Many equal grades*. | Three $70$s and two $80$s; the city order inside each group is preserved. | A larger tie group makes the stability guarantee visible. |
+| Set the primary key to `city` and the secondary to `grade`. | The final order is by city first; the grade tie inside Lima keeps E before B. | Swapping the passes swaps which key dominates. |
+:::
+
+`reverse=True` reverses key order but keeps the stability guarantee. Slicing the ascending result reverses the whole list, including every equal-key group.
 
 ::: {.proposition #prop-reverse title="Reversing a stable key sort"}
 For `reverse=True`, CPython's sort preserves the input order of records with equal keys. Consequently, `sorted(a, key=f, reverse=True)` is not in general equal to `sorted(a, key=f)[::-1]`: the latter reverses equal-key groups as well.
 
 ::: {.proof title="Argument for the key comparison"}
-Reversing the order reverses every strict comparison between different keys, so distinct keys appear in descending order. Equal keys are not strictly ordered by either direction; a stable algorithm leaves them in input order. Slicing the ascending result with `[::-1]` reverses the whole list, including each equal-key group, and therefore changes tie order. The two results agree only when all keys are distinct.
+Reversing the order reverses every strict comparison between different keys, so distinct keys appear in descending order. Equal keys are not strictly ordered in either direction; a stable algorithm leaves them in input order. Slicing the ascending result with `[::-1]` reverses the whole list, including each equal-key group, and therefore changes tie order. [](#fig-ties) shows the two outputs side by side on the classroom records.
 :::
 :::
 
-`functools.cmp_to_key` adapts a two-argument comparison function to a key object. It is the correct tool for legacy comparison functions and for orders that are not expressible as a tuple, such as case-insensitive comparison with a custom tie-break. It is slower than a key function because every comparison calls back into Python.
+:::: {.diagram #fig-ties module="dsa/searching-and-sorting/pyapi-ties" title="reverse=True against reversing the ascending result" height="460"}
+Three tables: the input order, `sorted(..., reverse=True)`, and `sorted(...)[::-1]`, with the same records and key. Rows in an equal-key group carry `◐`; the verdict readout says whether the two descending orders agree. The key selector switches to `city`; the initial state is the classroom preset on `grade`.
+
+::: {.fallback}
+On `grade` the stable descending sort gives B, D, A, C, E and the reversed ascending sort gives D, B, C, A, E. The 90 group changes from B, D to D, B and the 85 group from A, C to C, A, so the results differ.
+:::
+::::
+
+**Reading the figure.** Both descending outputs place 90 before 85 before 78. Inside the 90 group the stable reverse keeps B before D, while the slice produces D before B; inside the 85 group the stable reverse keeps A before C and the slice produces C before A. The `Tie order` readout reads `reversed` exactly when a tie group exists.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep the classroom preset on `grade`. | `reverse=True` B, D, A, C, E; slice D, B, C, A, E; verdict `reversed`. | Both tie groups are inverted by the slice. |
+| Choose *Three equal grades*. | `reverse=True` S, T, P, Q, R; slice T, S, R, Q, P. | The three equal $70$s are reversed by the slice and preserved by the flag. |
+| Switch the key to `city`. | `reverse=True` A, D, B, E, C; slice D, A, E, B, C. | Equal city groups (Oslo A, D and Lima B, E) are inverted by the slice. |
+:::
+
+`functools.cmp_to_key` adapts a two-argument comparison function to a key object. It is the correct tool for legacy comparison functions and for orders not expressible as a tuple, such as case-insensitive comparison with a custom tie-break. Every comparison calls back into Python, so it is slower than a key function. [](#fig-cmp) traces the comparator calls of one stable sort.
+
+:::: {.diagram #fig-cmp module="dsa/searching-and-sorting/pyapi-cmp" title="cmp_to_key: one comparator call per comparison" height="540"}
+The stepper runs a stable merge sort on the five classroom records through `cmp_to_key`. The two record cards are the current `compare(left, right)` arguments; the log lists every call with its result. Readouts give the running comparator calls and the key form's five key calls. The initial state is before the first comparison.
+
+::: {.fallback}
+The stable merge sort makes $8$ comparator calls for the five records and returns E, C, A, B, D; the key form makes $5$ key calls. The first call is `compare(A, B) = -1`, the last `compare(B, D) = -1`.
+:::
+::::
+
+**Reading the figure.** Each row of the log is one Python callback: the adapter does not compare stored keys, it calls the comparator. The key form in [](#fig-decorate) pays $n=5$ calls; the comparator form pays a call per comparison, here $8$, and the count grows with the sort's comparison count rather than with $n$. The final order equals the lexicographic order of `(grade, city, name)` from `compareGradeCity`.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Observe the initial state. | Call 1: A vs B returns $-1$; calls readout `1`. | The first merge compares the first two records. |
+| Press Next three times. | Call 4: C vs D returns $-1$; calls readout `4`. | The merge path reaches the second 90 before the first. |
+| Run to the end. | $8$ calls; order E, C, A, B, D. | The comparator form makes one call per comparison, more than the five key calls. |
+:::
 
 ### Searching and selection helpers {#helpers}
 
-`bisect_left` and `bisect_right` implement the two bounds of [](binary-search.qmd) on a sorted list. `bisect.insort_left` and `insort_right` combine the bound with `list.insert`; the search is $O(\log n)$ but the insertion shifts up to $n$ elements, so one insertion is $O(n)$ in the worst case and a sequence of $n$ insertions is $O(n^2)$. A balanced tree or a Fenwick tree over a compressed coordinate set is the alternative when many insertions are required.
+`bisect_left` and `bisect_right` implement the two bounds of [binary search](binary-search.qmd) on a sorted list. `bisect.insort_left` and `insort_right` combine the bound with `list.insert`; the search is $O(\log n)$ but the insertion shifts up to $n$ elements, so one insertion is $O(n)$ in the worst case and a sequence of $n$ insertions is $O(n^2)$. [](#fig-bisect) locates both bounds on a list with duplicates.
 
-`heapq` maintains a min-heap on a plain list: `heappush`, `heappop`, `heapify` and `heapreplace` are $O(\log n)$ except `heapify`, which is $O(n)$. `heapq.nsmallest(k, iterable, key=None)` returns the $k$ smallest elements as a sorted list and is equivalent to `sorted(iterable, key=key)[:k]` for the result, with a different internal strategy depending on $k$. `heapq.nlargest` is the mirror image.
+:::: {.diagram #fig-bisect module="dsa/searching-and-sorting/pyapi-bisect" title="bisect_left and bisect_right on duplicates" height="760"}
+Two rows show the sorted list $[1,3,3,5,8]$ with the lower and the upper insertion point for the chosen $x$; the target cell is marked `⌖`. The table below lists the binary-search steps for both bounds; the slider sets $x$ from $0$ to $9$. The initial state is $x=3$, so both bounds fall inside the duplicate pair.
+
+::: {.fallback}
+For $x=3$, `bisect_left` returns $1$ and `bisect_right` returns $3$; two entries equal $x$. `insort_left(3)` gives $[1,3,3,3,5,8]$. For $x=4$, both return $3$ and the insertion gives $[1,3,3,4,5,8]$.
+:::
+::::
+
+**Reading the figure.** The lower bound stops with `hi` on the first index whose value is at least $x$; the upper bound stops with `lo` on the first index whose value is strictly greater. On duplicates the two indices differ by the number of equal entries, which is the readout. The search interval halves each row, so the table has $\lfloor\log_2 5\rfloor+1=3$ steps per bound.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep $x=3$. | Left $1$, right $3$, equal entries $2$; `insort_left` gives $[1,3,3,3,5,8]$. | Both bounds bracket the two 3s. |
+| Set $x=4$. | Left $3$, right $3$, equal entries $0$. | No entry equals 4; both bounds are the same gap. |
+| Set $x=0$. | Left $0$, right $0$. | The value is below every entry. |
+| Set $x=9$. | Left $5$, right $5$. | The value is above every entry, so the bound is the list length. |
+:::
+
+`heapq` maintains a min-heap on a plain list: `heappush`, `heappop`, `heapify` and `heapreplace` are $O(\log n)$ except `heapify`, which is $O(n)$. `heapq.nsmallest(k, iterable, key=None)` returns the $k$ smallest elements as a sorted list and agrees with `sorted(iterable, key=key)[:k]`, with a different internal strategy depending on $k$.
 
 ## Worked example {#worked-example}
 
@@ -78,21 +173,13 @@ Take the records
 | D | 90 | Oslo |
 | E | 78 | Lima |
 
-Sorting by grade alone with a stable sort gives E, A, C, B, D: E has 78, then the 85s in input order (A before C), then the 90s in input order (B before D).
+Sorting by grade alone gives E, A, C, B, D: E has 78, then the 85s in input order (A before C), then the 90s in input order (B before D).
 
-Sorting by city first gives C (Berlin), B (Lima), E (Lima), A (Oslo), D (Oslo). The Lima tie keeps B before E, and the Oslo tie keeps A before D. The second stable pass by grade gives E (78), then C (85, Berlin) before A (85, Oslo), then B (90, Lima) before D (90, Oslo), i.e. E, C, A, B, D. This is exactly the lexicographic order by (grade, city). Reversing the grade order gives D, B, A, C, E: within the 90s, B still precedes D because the reverse pass is stable, and within the 85s, A still precedes C.
-
-:::: {.diagram #fig-stability module="dsa/searching-and-sorting/stability-explorer" title="Stable passes on two keys" height="640"}
-The default records are the five above, the primary key is grade and the secondary key is city. The first frame is the input order; the next frame is the result of the stable secondary pass; the last frame is the result of the stable primary pass. Rows in a tie group of the current key are marked with a glyph and the tied value; the readout counts the tie groups. The presets and the key selectors change the data and the two passes.
-
-::: {.fallback}
-For the five records with primary grade and secondary city, the first stable pass by city gives C, B, E, A, D; the second stable pass by grade gives E, C, A, B, D. The tie groups in the final pass are grade 85 at positions 2–3 (C, A) and grade 90 at positions 4–5 (B, D).
-:::
-::::
+Sorting by city first gives C (Berlin), B (Lima), E (Lima), A (Oslo), D (Oslo). The Lima tie keeps B before E, and the Oslo tie keeps A before D. The second stable pass by grade gives E (78), then C (85, Berlin) before A (85, Oslo), then B (90, Lima) before D (90, Oslo), i.e. E, C, A, B, D, the lexicographic order by (grade, city). Reversing the grade order gives D, B, A, C, E: within the 90s, B still precedes D, and within the 85s, A still precedes C.
 
 ## Implementation {#implementation}
 
-The block defines merge sort and quicksort, checks them against `sorted` on seeded data, verifies the stability and multi-key claims, counts comparisons through a key wrapper, and exercises `bisect` and `heapq`. The sorting functions return `(result, comparisons)` so the counts are explicit rather than hidden in global state.
+The block defines merge sort and quicksort, checks them against `sorted` on seeded data, verifies the stability and multi-key claims, counts comparisons through a key wrapper, and exercises `bisect` and `heapq`. The sorting functions return `(result, comparisons)` so the counts are explicit.
 
 ```python
 import bisect
@@ -237,6 +324,18 @@ assert [key.value for key in result] == sorted(data)
 assert counter.comparisons > 0
 assert counter.comparisons <= 2 * len(data) * (len(data).bit_length())
 
+# --- the measured counts quoted by the cost figure --------------------------------
+n = 32
+for ordered in (list(range(n)), list(range(n, 0, -1))):
+    c = Counter()
+    sorted([CountedKey(x, c) for x in ordered])
+    assert c.comparisons == n - 1
+c = Counter()
+r = random.Random(20240521 + n)
+data = [r.randrange(0, 1 << 30) for _ in range(n)]
+sorted([CountedKey(x, c) for x in data])
+assert c.comparisons == 122
+
 # --- bisect and heapq --------------------------------------------------------------
 ordered = [1, 3, 3, 5, 8]
 assert bisect.bisect_left(ordered, 3) == 1
@@ -266,7 +365,25 @@ assert heapq.nlargest(2, [9, 1, 5, 3, 7]) == [9, 7]
 | `heapq.heapify` | $O(n)$ | n/a | yes | bottom-up construction |
 | `heapq.nsmallest(k, ...)` | $O(n\log k)$ typical | returns sorted | no | result equals the first $k$ of a full sort |
 
-The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort implementation. The language guarantee that matters for portability is stability; a different implementation could have different constants or adaptivity. The number of comparisons is at most proportional to $n\log n$ in the worst case, and a key function is called once per element, so `key=` is preferable to `cmp_to_key` when both express the same order.
+The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort. The portable language guarantee is stability; the comparison counts are measured, not promised by the language. The comparator adapter in [](#fig-cmp) makes one Python call per comparison. [](#fig-cost) repeats the measurement through a counting key at several sizes.
+
+:::: {.diagram #fig-cost module="dsa/searching-and-sorting/pyapi-cost" title="Comparison counts of sorted() on three input families" height="500"}
+The lines are comparison counts of CPython's `sorted` through a counting key on sorted (amber), reversed (dashed amber), and random input (purple), with the $n\log_2 n$ reference (dashed green). The slider sets the largest $n$; readouts give each count at that size. The initial state is $n\le128$.
+
+::: {.fallback}
+At $n=128$: sorted $127$, reversed $127$, random $736$, reference $128\log_2 128=896$. At $n=32$: sorted $31$, reversed $31$, random $122$, reference $160$. At $n=2048$: $2047$, $2047$, $19861$, reference $22528$.
+:::
+::::
+
+**Reading the figure.** Sorted and reversed inputs cost exactly $n-1$ comparisons because Timsort recognises each as one run, so the two lines coincide on the $n-1$ diagonal far below the reference. Random input sits between $n-1$ and $n\log_2 n$, approaching the reference as $n$ grows. The random points are reproducible: seed $20240521+n$ and keys in $[0,2^{30})$, the method of the implementation block.
+
+::: {.remark title="Experiments"}
+| Do | Observe | Why |
+|:--|:--|:--|
+| Keep $n\le128$. | Sorted $127$, reversed $127$, random $736$, reference $896$. | One run costs $n-1$; random input needs merges. |
+| Set $n\le32$. | $31$, $31$, $122$, reference $160$. | The page's implementation block asserts the same $122$. |
+| Set $n\le2048$. | $2047$, $2047$, $19861$, reference $22528$. | The adaptive advantage grows with $n$; the worst case stays below $n\log_2 n$. |
+:::
 
 ## Failure modes and edge cases {#edge-cases}
 
@@ -275,7 +392,7 @@ The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort implementation
 :::
 
 ::: {.pitfall}
-**Reversing a sorted list to reverse the order.** `sorted(a, key=f)[::-1]` reverses equal-key groups; `sorted(a, key=f, reverse=True)` preserves their input order. The two differ whenever a key repeats, as the record example shows.
+**Reversing a sorted list to reverse the order.** `sorted(a, key=f)[::-1]` reverses equal-key groups; `sorted(a, key=f, reverse=True)` preserves their input order. [](#fig-ties) shows both outputs on the same records.
 :::
 
 ::: {.pitfall}
@@ -283,7 +400,7 @@ The $O(n\log n)$ and $O(n)$ statements describe CPython's Timsort implementation
 :::
 
 ::: {.pitfall}
-**Many `bisect.insort` calls.** Each insertion shifts the tail of the list, so inserting $n$ items into a sorted list costs $\Theta(n^2)$ even though each binary search is $O(\log n)$. Build the list and sort once, or use a balanced structure, when $n$ is large.
+**Many `bisect.insort` calls.** Each insertion shifts the tail of the list, so inserting $n$ items into a sorted list costs $\Theta(n^2)$ even though each binary search is $O(\log n)$. The step table in [](#fig-bisect) shows the logarithmic search; the shift is not shown because it is linear.
 :::
 
 ::: {.pitfall}
@@ -305,7 +422,7 @@ Key: `sorted(words, key=lambda s: (len(s), s))` gives `["a", "bb", "dd", "ccc"]`
 **Problem 2 — Stability of reverse.** For `records = [(1, "a"), (1, "b"), (2, "c")]`, give `sorted(records, key=lambda r: r[0], reverse=True)` and `sorted(records, key=lambda r: r[0])[::-1]`.
 
 ::: {.solution title="Solution"}
-The stable reverse sort gives `[(2, "c"), (1, "a"), (1, "b")]`: the equal key 1 keeps a before b. The ascending sort gives `[(1, "a"), (1, "b"), (2, "c")]`; reversing it gives `[(2, "c"), (1, "b"), (1, "a")]`, which reverses the tie. The two results differ exactly in the equal-key group.
+The stable reverse sort gives `[(2, "c"), (1, "a"), (1, "b")]`: the equal key 1 keeps a before b. The ascending sort gives `[(1, "a"), (1, "b"), (2, "c")]`; reversing it gives `[(2, "c"), (1, "b"), (1, "a")]`, which reverses the tie. The two results differ exactly in the equal-key group, as in [](#fig-ties).
 :::
 
 **Problem 3 — Cost of insertions.** A sorted list of 1,000 elements receives 1,000 `bisect.insort_left` calls. Give the order of growth of the total element shifts and explain why the binary search does not dominate.

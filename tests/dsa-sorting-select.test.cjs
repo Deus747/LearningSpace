@@ -96,3 +96,89 @@ test('invalid ranks are rejected', () => {
   assert.throws(() => S.medianOfMedians([1, 2], 2), RangeError);
   assert.throws(() => S.traceMedianOfMedians([], 0), RangeError);
 });
+
+test('select rounds reproduce the worked example and its 8, 3, 1 sizes', () => {
+  const r = S.selectRounds([5, 1, 8, 3, 7, 2, 6, 4], 2, 'last');
+  assert.equal(r.value, 3);
+  assert.deepEqual(r.sizes, [8, 3, 1]);
+  assert.equal(r.totalComparisons, 9);
+  assert.deepEqual(r.rounds.map((round) => round.pivotIndex), [3, 1, 2]);
+});
+
+test('a sorted input with the last-element pivot is quadratic for the minimum', () => {
+  const sorted = [1, 2, 3, 4, 5, 6, 7, 8];
+  const last = S.selectRounds(sorted, 0, 'last');
+  assert.deepEqual(last.sizes, [8, 7, 6, 5, 4, 3, 2, 1]);
+  assert.equal(last.totalComparisons, 28);
+  const middle = S.selectRounds(sorted, 0, 'middle');
+  assert.deepEqual(middle.sizes, [8, 3, 1]);
+  assert.equal(middle.totalComparisons, 9);
+});
+
+test('equal keys defeat both pivot rules under the <= partition', () => {
+  const equal = new Array(9).fill(1);
+  for (const rule of ['last', 'middle']) {
+    const r = S.selectRounds(equal, 0, rule);
+    assert.deepEqual(r.sizes, [9, 8, 7, 6, 5, 4, 3, 2, 1], rule);
+    assert.equal(r.totalComparisons, 36, rule);
+  }
+  assert.throws(() => S.selectRounds([1], 0, 'median-of-three'), RangeError);
+});
+
+test('every select-round frame keeps the rank inside the active range', () => {
+  const rnd = Lab.rng(31415);
+  for (let trial = 0; trial < 40; trial += 1) {
+    const n = rnd.int(1, 24);
+    const values = Array.from({length: n}, () => rnd.int(-5, 10));
+    const k = rnd.int(0, n);
+    for (const rule of ['last', 'middle']) {
+      const r = S.selectRounds(values, k, rule);
+      assert.equal(r.value, oracle(values, k));
+      let previous = n + 1;
+      for (const round of r.rounds) {
+        assert.ok(round.lo <= k && k <= round.hi);
+        assert.ok(round.size < previous);
+        assert.equal(round.lo + round.size - 1, round.hi);
+        previous = round.size;
+      }
+      assert.equal(r.rounds[r.rounds.length - 1].pivotIndex, k);
+    }
+  }
+});
+
+test('median-of-medians and merge-sort counts are exact comparison counts', () => {
+  const worked = [5, 1, 8, 3, 7, 2, 6, 4];
+  const counts = S.selectionCounts(worked, 2);
+  assert.equal(counts.value, 3);
+  assert.equal(counts.quickselect, 9);
+  assert.equal(counts.mom, 26);
+  assert.equal(counts.mergeSort, 17);
+  assert.equal(S.mergeSortComparisons([1, 2, 3, 4, 5, 6, 7, 8]), 12);
+  assert.equal(S.mergeSortComparisons([]), 0);
+  const consecutive = Array.from({length: 25}, (_, i) => i + 1);
+  const mom = S.medianOfMediansCount(consecutive, 12);
+  assert.equal(mom.value, 13);
+  assert.equal(mom.comparisons, 61);
+  const rnd = Lab.rng(2718);
+  for (let trial = 0; trial < 40; trial += 1) {
+    const n = rnd.int(1, 20);
+    const values = Array.from({length: n}, () => rnd.int(-8, 12));
+    const k = rnd.int(0, n);
+    assert.equal(S.medianOfMediansCount(values, k).value, oracle(values, k));
+    assert.equal(S.selectionCounts(values, k).value, oracle(values, k));
+  }
+});
+
+test('median-of-medians levels form a 9/10 geometric series below 10n', () => {
+  const {levels, total, bound} = S.momLevels(100);
+  assert.equal(levels[0].work, 100);
+  assert.ok(Math.abs(levels[1].work - 90) < 1e-9);
+  assert.ok(Math.abs(levels[1].cumulative - 190) < 1e-9);
+  assert.ok(Math.abs(levels[4].work - 65.61) < 1e-9);
+  assert.ok(total < bound);
+  assert.ok(Math.abs(bound - 1000) < 1e-9);
+  for (let i = 1; i < levels.length; i += 1) {
+    assert.ok(levels[i].work / levels[i - 1].work < 0.91);
+  }
+  assert.throws(() => S.momLevels(0), RangeError);
+});

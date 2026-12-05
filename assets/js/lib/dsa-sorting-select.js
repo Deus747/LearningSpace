@@ -229,12 +229,181 @@
     return {pivotIndex: i, comparisons: comparisons};
   }
 
+  /* ------------------------------------------------------------------------
+   * Figure support: round sizes, exact MoM and merge-sort counts, levels.
+   * --------------------------------------------------------------------- */
+
+  /**
+   * Quickselect rounds with a choice of pivot rule.
+   * rule 'last' takes a[hi]; rule 'middle' swaps the middle element to hi first.
+   * Returns every round's active size, final pivot index and comparison count.
+   */
+  function selectRounds(input, k, rule) {
+    const a = input.slice();
+    if (!Number.isInteger(k) || k < 0 || k >= a.length) throw new RangeError('k must be a valid 0-based rank');
+    if (rule !== 'last' && rule !== 'middle') throw new RangeError("rule must be 'last' or 'middle'");
+    let lo = 0;
+    let hi = a.length - 1;
+    let total = 0;
+    const rounds = [];
+    for (;;) {
+      const size = hi - lo + 1;
+      const chosen = rule === 'last' ? hi : (lo + hi) >>> 1;
+      if (chosen !== hi) {
+        const tmp = a[chosen]; a[chosen] = a[hi]; a[hi] = tmp;
+      }
+      const pivotValue = a[hi];
+      let i = lo;
+      let comparisons = 0;
+      for (let j = lo; j < hi; j += 1) {
+        comparisons += 1;
+        if (a[j] <= pivotValue) {
+          const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+          i += 1;
+        }
+      }
+      const tmp = a[i]; a[i] = a[hi]; a[hi] = tmp;
+      total += comparisons;
+      rounds.push({
+        lo: lo, hi: hi, size: size, chosen: chosen, pivotIndex: i, pivotValue: pivotValue,
+        comparisons: comparisons, totalComparisons: total
+      });
+      if (i === k) {
+        return {value: a[i], rounds: rounds, sizes: rounds.map(function (r) { return r.size; }), totalComparisons: total, comparisons: total};
+      }
+      if (k < i) hi = i - 1;
+      else lo = i + 1;
+    }
+  }
+
+  /** Insertion sort comparison count for a small group (MoM's constant-size median step). */
+  function groupSortCount(items) {
+    let comparisons = 0;
+    for (let i = 1; i < items.length; i += 1) {
+      const key = items[i];
+      let j = i - 1;
+      while (j >= 0) {
+        comparisons += 1;
+        if (items[j] <= key) break;
+        items[j + 1] = items[j];
+        j -= 1;
+      }
+      items[j + 1] = key;
+    }
+    return comparisons;
+  }
+
+  /**
+   * Median of medians with an explicit comparison count for its group sorts and
+   * partition tests. Returns {value, comparisons}; k is a 0-based rank.
+   */
+  function medianOfMediansCount(values, k) {
+    if (!Number.isInteger(k) || k < 0 || k >= values.length) throw new RangeError('k must be a valid 0-based rank');
+    let comparisons = 0;
+
+    function select(items, rank) {
+      if (items.length <= 5) {
+        comparisons += groupSortCount(items);
+        return items[rank];
+      }
+      const medians = [];
+      for (let i = 0; i < items.length; i += 5) {
+        const group = items.slice(i, i + 5);
+        comparisons += groupSortCount(group);
+        medians.push(group[(group.length - 1) >>> 1]);
+      }
+      const pivot = select(medians, (medians.length - 1) >>> 1);
+      const less = [];
+      const equal = [];
+      const greater = [];
+      for (const value of items) {
+        if (value < pivot) {
+          comparisons += 1;
+          less.push(value);
+        } else {
+          comparisons += 1;
+          if (value > pivot) {
+            comparisons += 1;
+            greater.push(value);
+          } else {
+            equal.push(value);
+          }
+        }
+      }
+      if (rank < less.length) return select(less, rank);
+      if (rank < less.length + equal.length) return pivot;
+      return select(greater, rank - less.length - equal.length);
+    }
+
+    const value = select(values.slice(), k);
+    return {value: value, comparisons: comparisons};
+  }
+
+  /** Stable merge sort comparison count on a copy of `values`. */
+  function mergeSortComparisons(values) {
+    const a = values.slice();
+    const buffer = new Array(a.length);
+    let comparisons = 0;
+    function sort(lo, hi) {
+      if (hi - lo <= 1) return;
+      const mid = (lo + hi) >>> 1;
+      sort(lo, mid);
+      sort(mid, hi);
+      let i = lo;
+      let j = mid;
+      let out = lo;
+      while (i < mid && j < hi) {
+        comparisons += 1;
+        if (a[i] <= a[j]) buffer[out++] = a[i++];
+        else buffer[out++] = a[j++];
+      }
+      while (i < mid) buffer[out++] = a[i++];
+      while (j < hi) buffer[out++] = a[j++];
+      for (let t = lo; t < hi; t += 1) a[t] = buffer[t];
+    }
+    sort(0, a.length);
+    return comparisons;
+  }
+
+  /** Exact comparison counts of quickselect, median of medians and merge sort on one input. */
+  function selectionCounts(values, k) {
+    if (!Number.isInteger(k) || k < 0 || k >= values.length) throw new RangeError('k must be a valid 0-based rank');
+    const quick = quickselect(values, k);
+    const mom = medianOfMediansCount(values, k);
+    const merge = mergeSortComparisons(values);
+    return {
+      n: values.length, k: k, value: quick.value,
+      quickselect: quick.comparisons, mom: mom.comparisons, mergeSort: merge
+    };
+  }
+
+  /** Per-level work of T(n) <= T(n/5) + T(7n/10) + cn with ratio 9/10. */
+  function momLevels(n, ratio) {
+    if (!Number.isInteger(n) || n < 1) throw new RangeError('n must be a positive integer');
+    const r = ratio === undefined ? 0.9 : Number(ratio);
+    if (!(r > 0 && r < 1)) throw new RangeError('ratio must lie in (0, 1)');
+    const levels = [];
+    let work = n;
+    let total = 0;
+    while (work >= 0.5) {
+      total += work;
+      levels.push({level: levels.length, work: work, cumulative: total, ratio: levels.length === 0 ? 1 : r});
+      work *= r;
+    }
+    return {levels: levels, total: total, bound: n / (1 - r), n: n, ratio: r};
+  }
+
   dsa.select = {
     quickselect: quickselect,
     traceQuickselect: traceQuickselect,
     medianOfMedians: medianOfMedians,
     traceMedianOfMedians: traceMedianOfMedians,
-    partition: partition
+    partition: partition,
+    selectRounds: selectRounds,
+    medianOfMediansCount: medianOfMediansCount,
+    mergeSortComparisons: mergeSortComparisons,
+    selectionCounts: selectionCounts,
+    momLevels: momLevels
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;

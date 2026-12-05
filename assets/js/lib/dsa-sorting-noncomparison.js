@@ -174,13 +174,135 @@
     return frames[frames.length - 1].result;
   }
 
+  /* ------------------------------------------------------------------------
+   * Figure support: slot ownership, bucket loads, cost model, stability demo.
+   * --------------------------------------------------------------------- */
+
+  /** Prefix sums as slot ownership: key j owns output slots [start, end). */
+  function prefixIntervals(input, k) {
+    const values = input.slice();
+    checkCounting(values, k);
+    const n = values.length;
+    const raw = new Array(k + 1).fill(0);
+    for (const value of values) raw[value] += 1;
+    const prefix = new Array(k + 1).fill(0);
+    let running = 0;
+    for (let key = 0; key <= k; key += 1) {
+      running += raw[key];
+      prefix[key] = running;
+    }
+    const next = prefix.slice();
+    const slots = new Array(n).fill(null);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      const key = values[i];
+      next[key] -= 1;
+      slots[next[key]] = i;
+    }
+    const keys = [];
+    for (let key = 0; key <= k; key += 1) {
+      const start = key === 0 ? 0 : prefix[key - 1];
+      const placements = [];
+      for (let position = start; position < prefix[key]; position += 1) {
+        placements.push({outputIndex: position, inputIndex: slots[position]});
+      }
+      keys.push({key: key, count: raw[key], start: start, end: prefix[key], placements: placements});
+    }
+    return {values: values, k: k, raw: raw, prefix: prefix, slots: slots, keys: keys};
+  }
+
+  /** Bucket loads for keys in [0, 1): counts, maximum load and insertion comparisons. */
+  function bucketLoads(values, buckets) {
+    if (!Number.isInteger(buckets) || buckets < 1 || buckets > 64) throw new RangeError('buckets must be an integer in [1, 64]');
+    const counts = new Array(buckets).fill(0);
+    for (const value of values) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value >= 1) {
+        throw new RangeError('bucket keys must be finite numbers in [0, 1)');
+      }
+      counts[Math.min(buckets - 1, Math.floor(value * buckets))] += 1;
+    }
+    let comparisons = 0;
+    let maxLoad = 0;
+    let empty = 0;
+    for (const count of counts) {
+      comparisons += count * (count - 1) / 2;
+      if (count > maxLoad) maxLoad = count;
+      if (count === 0) empty += 1;
+    }
+    return {counts: counts, comparisons: comparisons, maxLoad: maxLoad, empty: empty, buckets: buckets, n: values.length};
+  }
+
+  /** Map a uniform draw to a skewed key in [0, 1): exponent 1 is uniform, larger clusters at 0. */
+  function skewKey(u, exponent) {
+    if (!(u >= 0 && u <= 1)) throw new RangeError('u must lie in [0, 1]');
+    if (!(exponent >= 1)) throw new RangeError('exponent must be at least 1');
+    return Math.pow(Math.min(u, 1 - 1e-12), exponent);
+  }
+
+  /** Operation counts for the cost explorer: counting sort, radix sort and the n log2 n bound. */
+  function operationCounts(n, k, d, base) {
+    if (!Number.isInteger(n) || n < 1) throw new RangeError('n must be a positive integer');
+    if (!Number.isInteger(k) || k < 0) throw new RangeError('k must be a non-negative integer');
+    if (!Number.isInteger(d) || d < 1) throw new RangeError('d must be a positive integer');
+    if (!Number.isInteger(base) || base < 2) throw new RangeError('base must be an integer at least 2');
+    const counting = 2 * n + k;
+    const radix = d * (2 * n + base);
+    const comparison = n > 1 ? n * Math.log2(n) : 0;
+    return {
+      n: n, k: k, d: d, base: base,
+      counting: counting, radix: radix, comparison: comparison,
+      ratioCounting: comparison > 0 ? counting / comparison : Infinity,
+      ratioRadix: comparison > 0 ? radix / comparison : Infinity
+    };
+  }
+
+  /** One radix pass; `stable` false reverses every equal-digit bucket. */
+  function radixPass(values, place, base, stable) {
+    const buckets = Array.from({length: base}, function () { return []; });
+    for (const value of values) buckets[digitAt(value, place, base)].push(value);
+    const output = [];
+    for (const bucket of buckets) {
+      const taken = stable ? bucket : bucket.slice().reverse();
+      for (const value of taken) output.push(value);
+    }
+    return output;
+  }
+
+  /** Per-pass arrays for a stable and an unstable LSD radix sort on the same input. */
+  function radixVariants(input, base) {
+    const values = input.slice();
+    checkRadix(values, base);
+    const digits = numberOfDigits(Math.max.apply(null, values.concat([0])), base);
+    let stable = values.slice();
+    let unstable = values.slice();
+    const passes = [];
+    for (let pass = 0; pass < digits; pass += 1) {
+      const place = Math.pow(base, pass);
+      stable = radixPass(stable, place, base, true);
+      unstable = radixPass(unstable, place, base, false);
+      passes.push({pass: pass + 1, place: place, stable: stable.slice(), unstable: unstable.slice()});
+    }
+    const sorted = values.slice().sort(function (a, b) { return a - b; });
+    const same = function (a, b) { return a.length === b.length && a.every(function (v, i) { return v === b[i]; }); };
+    return {
+      values: values, base: base, digits: digits, passes: passes,
+      stableResult: stable, unstableResult: unstable, sorted: sorted,
+      stableOK: same(stable, sorted), unstableOK: same(unstable, sorted)
+    };
+  }
+
   dsa.noncomparison = {
     traceCounting: traceCounting,
     countingSort: countingSort,
     traceRadix: traceRadix,
     radixSort: radixSort,
     digitAt: digitAt,
-    numberOfDigits: numberOfDigits
+    numberOfDigits: numberOfDigits,
+    prefixIntervals: prefixIntervals,
+    bucketLoads: bucketLoads,
+    skewKey: skewKey,
+    operationCounts: operationCounts,
+    radixPass: radixPass,
+    radixVariants: radixVariants
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Lab;

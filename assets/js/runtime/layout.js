@@ -195,7 +195,13 @@
         place();
       });
       if (typeof root.ResizeObserver === 'function') {
-        const observer = new root.ResizeObserver(place);
+        // Place on the next frame: repositioning inside the callback changes observed boxes and triggers the browser's
+        // "ResizeObserver loop completed with undelivered notifications" error.
+        let frame = 0;
+        const observer = new root.ResizeObserver(function () {
+          if (frame) return;
+          frame = root.requestAnimationFrame(function () { frame = 0; place(); });
+        });
         Object.keys(handles).forEach(function (kind) { observer.observe(hosts[kind]()); });
       }
       root.setTimeout(place, 300);

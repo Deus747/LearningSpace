@@ -78,7 +78,7 @@
           else if (index === frame.index) role = 'candidate';
           else if (frame.phase === 'place' && index > frame.index && frame.index !== null) role = 'inactive';
           const digit = frame.pass >= 1 ? N.digitAt(value, place, state.base) : '—';
-          arrayRow.append(cell(value, index, role, 'a[' + index + '] · d=' + digit));
+          arrayRow.append(cell(value, index, role, frame.pass >= 1 ? 'a' + index + '·d' + digit : 'a' + index));
         });
         frame.counts.forEach(function (count, digit) {
           let role = 'inactive';
@@ -165,7 +165,7 @@
       stage.append(
         el('div', {class: 'dsa-sort-form'},
           el('label', {class: 'dsa-sort-field', for: 'dsa-radix-preset'}, el('span', {text: 'Preset'}), preset),
-          el('label', {class: 'dsa-sort-field', for: 'dsa-radix-array'}, el('span', {text: 'Values 0…999 (≤ 8)'}), arrayInput),
+          el('label', {class: 'dsa-sort-field dsa-radix-field', for: 'dsa-radix-array'}, el('span', {text: 'Values 0…999 (≤ 8)'}), arrayInput),
           el('label', {class: 'dsa-sort-field', for: 'dsa-radix-base'}, el('span', {text: 'Base'}), baseSelect),
           apply,
           random

@@ -1,0 +1,29 @@
+/*
+ * Figure styles for selection. Prefix: dsa-selection-.
+ * Colours only from --lab-* tokens.
+ */
+
+.dsa-selection-bandwrap { position: relative; padding-bottom: 1.1rem; }
+.dsa-selection-bands {
+  display: flex;
+  gap: 0.35rem;
+  width: max-content;
+  min-width: 100%;
+  padding-top: 0.25rem;
+}
+.dsa-selection-bandcell {
+  flex: 0 0 auto;
+  width: 3.1rem;
+  text-align: center;
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--role-color, var(--lab-muted));
+  border-top: 2px solid var(--role-color, transparent);
+  padding-top: 0.15rem;
+  white-space: nowrap;
+}
+.dsa-selection-bandcell.role-inactive { color: var(--lab-muted); border-top-style: dashed; opacity: 0.7; }
+.dsa-selection-bandcell.role-candidate { font-weight: 700; }
+.dsa-selection-bandcell.role-extra { font-weight: 700; }
+
+.dsa-selection-note { margin: 0.3rem 0 0.5rem; color: var(--lab-muted); font-size: 0.84rem; line-height: 1.5; }

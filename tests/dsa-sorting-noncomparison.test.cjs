@@ -90,3 +90,81 @@ test('radix sort rejects invalid bases and negative values', () => {
   assert.throws(() => N.traceRadix([-1, 2], 10), RangeError);
   assert.throws(() => N.traceRadix([1.5, 2], 10), RangeError);
 });
+
+test('prefix intervals own exactly one slot per key occurrence', () => {
+  const info = N.prefixIntervals([4, 2, 2, 8, 3, 3, 1], 8);
+  assert.deepEqual(info.raw, [0, 1, 2, 2, 1, 0, 0, 0, 1]);
+  assert.deepEqual(info.prefix, [0, 1, 3, 5, 6, 6, 6, 6, 7]);
+  const two = info.keys[2];
+  assert.equal(two.start, 1);
+  assert.equal(two.end, 3);
+  assert.deepEqual(two.placements, [{outputIndex: 1, inputIndex: 1}, {outputIndex: 2, inputIndex: 2}]);
+  assert.deepEqual(info.slots, [6, 1, 2, 4, 5, 0, 3]);
+  for (let position = 0; position < info.values.length; position += 1) {
+    assert.equal(info.values[info.slots[position]], info.values.slice().sort((a, b) => a - b)[position]);
+  }
+  const empty = info.keys[5];
+  assert.equal(empty.start, 6);
+  assert.equal(empty.end, 6);
+  assert.deepEqual(empty.placements, []);
+});
+
+test('bucket loads count every key, the maximum load and insertion comparisons', () => {
+  const loads = N.bucketLoads([0.05, 0.15, 0.16, 0.95, 0.99], 10);
+  assert.equal(loads.counts.reduce((a, b) => a + b, 0), 5);
+  assert.equal(loads.counts[0], 1);
+  assert.equal(loads.counts[1], 2);
+  assert.equal(loads.counts[9], 2);
+  assert.equal(loads.maxLoad, 2);
+  assert.equal(loads.empty, 7);
+  assert.equal(loads.comparisons, 2);
+  assert.throws(() => N.bucketLoads([1], 10), RangeError);
+  assert.throws(() => N.bucketLoads([-0.1], 10), RangeError);
+  assert.throws(() => N.bucketLoads([0.5], 0), RangeError);
+});
+
+test('the skew map keeps keys in [0, 1) and concentrates mass as the exponent grows', () => {
+  assert.equal(N.skewKey(0.5, 1), 0.5);
+  assert.ok(N.skewKey(0.5, 4) < 0.1);
+  assert.ok(N.skewKey(0.999999, 8) < 1);
+  assert.throws(() => N.skewKey(1.1, 1), RangeError);
+  assert.throws(() => N.skewKey(0.5, 0.5), RangeError);
+});
+
+test('operation counts follow the derived 2n+k and d(2n+b) formulas', () => {
+  const row = N.operationCounts(16, 16, 4, 256);
+  assert.equal(row.counting, 48);
+  assert.equal(row.radix, 4 * (32 + 256));
+  assert.equal(row.comparison, 64);
+  assert.equal(N.operationCounts(1, 0, 1, 2).comparison, 0);
+  assert.throws(() => N.operationCounts(0, 1, 1, 2), RangeError);
+  assert.throws(() => N.operationCounts(8, -1, 1, 2), RangeError);
+  assert.throws(() => N.operationCounts(8, 1, 0, 2), RangeError);
+});
+
+test('an unstable radix pass is detected on the 121/112 witness', () => {
+  const variants = N.radixVariants([121, 112], 10);
+  assert.equal(variants.digits, 3);
+  assert.equal(variants.stableOK, true);
+  assert.equal(variants.unstableOK, false);
+  assert.deepEqual(variants.stableResult, [112, 121]);
+  assert.deepEqual(variants.unstableResult, [121, 112]);
+  for (const pass of variants.passes) {
+    assert.deepEqual(pass.stable.slice().sort((a, b) => a - b), [112, 121]);
+    assert.deepEqual(pass.unstable.slice().sort((a, b) => a - b), [112, 121]);
+  }
+});
+
+test('the stable variant always matches the built-in sort while the unstable one can fail', () => {
+  const rnd = Lab.rng(9182);
+  let failures = 0;
+  for (let trial = 0; trial < 80; trial += 1) {
+    const n = rnd.int(1, 8);
+    const values = Array.from({length: n}, () => rnd.int(0, 100));
+    const variants = N.radixVariants(values, 10);
+    assert.deepEqual(variants.stableResult, expected(values));
+    assert.equal(variants.stableOK, true);
+    if (!variants.unstableOK) failures += 1;
+  }
+  assert.ok(failures > 0, 'some seeded input must expose the unstable variant');
+});
